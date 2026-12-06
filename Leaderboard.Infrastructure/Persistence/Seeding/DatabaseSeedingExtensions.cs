@@ -39,7 +39,22 @@ public static class DatabaseSeedingExtensions
             cancellationToken
         );
         await SeedDevelopmentHeroesAsync(context, demoPlayerId, demoPlayerName, cancellationToken);
-        await SeedDevelopmentStatisticsAsync(context, cancellationToken);
+        var heroes = await context
+            .HeroRankings.AsNoTracking()
+            .Where(hero =>
+                hero.HeroId.StartsWith("demo-hero-") || DemoPlayerHeroIds.Contains(hero.HeroId)
+            )
+            .ToListAsync(cancellationToken);
+        if (heroes.Count > 0)
+        {
+            await SeedDevelopmentStatisticsAsync(context, heroes, cancellationToken);
+            await DevelopmentRankingPeriods.SeedAsync(
+                context,
+                heroes,
+                DateTimeOffset.UtcNow,
+                cancellationToken
+            );
+        }
     }
 
     private static async Task RepairDevelopmentHeroIdsAsync(
@@ -211,15 +226,10 @@ public static class DatabaseSeedingExtensions
 
     private static async Task SeedDevelopmentStatisticsAsync(
         LeaderboardDbContext context,
+        IReadOnlyCollection<HeroRanking> heroes,
         CancellationToken cancellationToken
     )
     {
-        List<HeroRanking> heroes = await context
-            .HeroRankings.AsNoTracking()
-            .Where(hero =>
-                hero.HeroId.StartsWith("demo-hero-") || DemoPlayerHeroIds.Contains(hero.HeroId)
-            )
-            .ToListAsync(cancellationToken);
         var existing = (
             await context
                 .HeroStatisticValues.AsNoTracking()

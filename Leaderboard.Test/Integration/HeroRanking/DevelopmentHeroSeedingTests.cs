@@ -49,6 +49,29 @@ public sealed class DevelopmentHeroSeedingTests
             )
         );
         Assert.Equal(3300, await context.HeroStatisticValues.CountAsync(cancellationToken));
+        var periods = await context.RankingPeriods.ToListAsync(cancellationToken);
+        Assert.Equal(2, periods.Count(period => period.Kind == RankingPeriod.Week));
+        Assert.Equal(2, periods.Count(period => period.Kind == RankingPeriod.Season));
+        Assert.Single(periods, period => period.Kind == RankingPeriod.AllTime);
+        var closedWeek = periods
+            .Where(period => period.Kind == RankingPeriod.Week)
+            .MinBy(period => period.StartsAt)!;
+        var weeklyScores = await context
+            .HeroPeriodScores.Where(score => score.PeriodId == closedWeek.Id)
+            .ToListAsync(cancellationToken);
+        Assert.NotEmpty(weeklyScores);
+        Assert.All(
+            weeklyScores,
+            score =>
+            {
+                Assert.True(score.Xp > 0);
+                Assert.InRange(
+                    score.LastActivityAt!.Value,
+                    closedWeek.StartsAt,
+                    closedWeek.EndsAt.AddTicks(-1)
+                );
+            }
+        );
         Assert.Equal(
             0.642,
             await context
