@@ -33,6 +33,12 @@ public sealed class DevelopmentHeroSeedingTests
             );
             Assert.Equal(0.642, warrior.WinRate);
             warrior.WinRate = 0.64;
+            var brenna = await initial.HeroRankings.SingleAsync(
+                hero => hero.HeroId == "demo-hero-001",
+                cancellationToken
+            );
+            Assert.Equal(61, brenna.Level);
+            brenna.Level = 60;
             await initial.SaveChangesAsync(cancellationToken);
         }
         await services.MigrateDevelopmentDatabaseAsync(cancellationToken);
@@ -49,6 +55,13 @@ public sealed class DevelopmentHeroSeedingTests
             )
         );
         Assert.Equal(3300, await context.HeroStatisticValues.CountAsync(cancellationToken));
+        var brennaDetail = await new HeroRankingQueries(context).GetDetailAsync(
+            "demo-hero-001",
+            cancellationToken
+        );
+        Assert.NotNull(brennaDetail);
+        Assert.Equal(61, brennaDetail.Level);
+        Assert.Equal(1_919, brennaDetail.XpIntoLevel);
         var periods = await context.RankingPeriods.ToListAsync(cancellationToken);
         Assert.Equal(2, periods.Count(period => period.Kind == RankingPeriod.Week));
         Assert.Equal(2, periods.Count(period => period.Kind == RankingPeriod.Season));

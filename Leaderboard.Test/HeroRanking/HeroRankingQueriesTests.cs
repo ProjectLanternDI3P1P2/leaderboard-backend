@@ -8,6 +8,34 @@ namespace Leaderboard.Test.HeroRanking;
 public sealed class HeroRankingQueriesTests
 {
     [Theory]
+    [InlineData(1_499_999, 60, 24_999)]
+    [InlineData(1_500_000, 61, 0)]
+    [InlineData(1_501_919, 61, 1_919)]
+    public async Task Hero_detail_reports_the_xp_earned_inside_the_current_level(
+        long totalXp,
+        int level,
+        long levelXp
+    )
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using LeaderboardDbContext database = CreateDatabase();
+        var hero = Hero("brenna", "mage", "owner", totalXp, null, null);
+        hero.Level = level;
+        database.HeroRankings.Add(hero);
+        await database.SaveChangesAsync(cancellationToken);
+
+        var detail = await new HeroRankingQueries(database).GetDetailAsync(
+            hero.HeroId,
+            cancellationToken
+        );
+
+        Assert.NotNull(detail);
+        Assert.Equal(level, detail.Level);
+        Assert.Equal(levelXp, detail.XpIntoLevel);
+        Assert.Equal(25_000, detail.XpForNextLevel);
+    }
+
+    [Theory]
     [InlineData("week", "mage", "total-xp", "aster", 1, 1, false)]
     [InlineData("week", null, "total-xp", "aster", 2, 0, false)]
     [InlineData("week", "mage", "win-rate", "aster", 3, -2, false)]

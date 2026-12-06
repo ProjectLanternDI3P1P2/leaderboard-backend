@@ -125,8 +125,8 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             hero.Level,
             hero.Level / 30,
             hero.CreatedAt,
-            hero.Level >= 60 ? 25_000 : hero.AllTimeXp % 25_000,
-            25_000,
+            hero.AllTimeXp % HeroRanking.XpPerLevel,
+            HeroRanking.XpPerLevel,
             runs,
             bossesDefeated,
             hero.Runs == 0 ? 0
