@@ -154,8 +154,10 @@ The public ranking accepts the same query controls as the authenticated hero
 ranking. `class` accepts `warrior`, `shaman` or `mage`. `period` accepts
 `all-time` (default), `season` or `week`. `search` matches hero and player
 names without regard to case. `sort` accepts `total-xp` (default), `level`,
-`win-rate` or `last-activity`. Filters and sorting apply before pagination.
-Each hero's rank is its XP position for the selected period. The podium, top
+`win-rate` or `last-activity`. The backend selects the class and period, sorts
+the heroes, and assigns their ranks. Ties in other sort modes use period XP,
+then hero ID. Name search filters the ranked results before pagination and
+preserves their ranks. The podium, top
 heroes and class leaders describe the full filtered and sorted result.
 
 The hero ranking projection reads validated `HeroCreated`, `XpAwarded` and `LevelUp`

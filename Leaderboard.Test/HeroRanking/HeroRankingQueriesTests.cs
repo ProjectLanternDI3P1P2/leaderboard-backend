@@ -67,18 +67,31 @@ public sealed class HeroRankingQueriesTests
         Assert.Equal(1, pages[0].LeadersByClass[0].Entry?.Rank);
     }
 
-    [Fact]
-    public async Task Public_ranking_applies_period_class_search_and_order_before_pagination()
+    [Theory]
+    [InlineData("level")]
+    [InlineData("win-rate")]
+    [InlineData("last-activity")]
+    public async Task Public_ranking_calculates_positions_before_name_search_and_pagination(
+        string sort
+    )
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await using LeaderboardDbContext database = CreateDatabase();
-        database.HeroRankings.AddRange(
-            Hero("aster-warrior", "warrior", "other", 800, 600, 10),
-            Hero("aster-the-mage", "mage", "other", 300, 500, 20),
-            Hero("shadow", "mage", "other", 600, 400, 40),
-            Hero("moonlight", "mage", "ASTERRA", 900, 300, 30),
-            Hero("aster-out-of-season", "mage", "other", 1000, null, null)
-        );
+        var warrior = Hero("aster-warrior", "warrior", "other", 1000, 600, 10);
+        var mage = Hero("aster-the-mage", "mage", "other", 300, 500, 20);
+        var shadow = Hero("shadow", "mage", "other", 600, 400, 40);
+        var moonlight = Hero("moonlight", "mage", "ASTERRA", 900, 300, 30);
+        var outOfSeason = Hero("aster-out-of-season", "mage", "other", 1000, null, null);
+        DateTimeOffset now = DateTimeOffset.UnixEpoch.AddDays(10);
+        warrior.LastActivityAt = outOfSeason.LastActivityAt = now;
+        moonlight.LastActivityAt = now.AddDays(-1);
+        shadow.LastActivityAt = now.AddDays(-2);
+        mage.LastActivityAt = now.AddDays(-3);
+        warrior.WinRate = outOfSeason.WinRate = 1;
+        moonlight.WinRate = 0.9;
+        shadow.WinRate = 0.6;
+        mage.WinRate = 0.4;
+        database.HeroRankings.AddRange(warrior, mage, shadow, moonlight, outOfSeason);
         await database.SaveChangesAsync(cancellationToken);
 
         var queries = new HeroRankingQueries(database);
@@ -86,7 +99,7 @@ public sealed class HeroRankingQueriesTests
             "mage",
             "season",
             " Aster ",
-            "level",
+            sort,
             1,
             1,
             cancellationToken
@@ -95,7 +108,7 @@ public sealed class HeroRankingQueriesTests
             "mage",
             "season",
             " Aster ",
-            "level",
+            sort,
             2,
             1,
             cancellationToken
@@ -107,9 +120,11 @@ public sealed class HeroRankingQueriesTests
         Assert.Equal("moonlight", leader.HeroId);
         Assert.Equal("ASTERRA", leader.PlayerId);
         Assert.Equal(300, leader.TotalXp);
-        Assert.Equal(4, leader.Rank);
-        Assert.Equal("aster-the-mage", Assert.Single(second.Entries).HeroId);
-        Assert.Equal([4, 2], first.Podium.Select(hero => hero.Rank));
+        Assert.Equal(1, leader.Rank);
+        var next = Assert.Single(second.Entries);
+        Assert.Equal("aster-the-mage", next.HeroId);
+        Assert.Equal(3, next.Rank);
+        Assert.Equal([1, 3], first.Podium.Select(hero => hero.Rank));
         Assert.Equal(first.Podium, second.Podium);
         Assert.Equal(first.Podium, first.Top);
         var classLeader = Assert.Single(first.LeadersByClass, item => item.Entry is not null);
@@ -137,7 +152,7 @@ public sealed class HeroRankingQueriesTests
     }
 
     [Fact]
-    public async Task Ranking_keeps_xp_rank_when_filtered_and_highlights_authenticated_player()
+    public async Task Ranking_reranks_the_selected_class_and_highlights_authenticated_player()
     {
         await using LeaderboardDbContext database = CreateDatabase();
         database.HeroRankings.AddRange(
@@ -160,8 +175,9 @@ public sealed class HeroRankingQueriesTests
         );
 
         Assert.Equal(2, result.TotalCount);
-        Assert.Equal([2, 3], result.Entries.Select(entry => entry.Rank));
+        Assert.Equal([1, 2], result.Entries.Select(entry => entry.Rank));
         Assert.Single(result.Me);
+        Assert.Equal(1, result.Me[0].Rank);
         Assert.Equal("me", result.Me[0].PlayerId);
         Assert.Equal("second", result.Me[0].HeroId);
 
