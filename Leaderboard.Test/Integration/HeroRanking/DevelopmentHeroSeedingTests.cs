@@ -72,6 +72,19 @@ public sealed class DevelopmentHeroSeedingTests
                 );
             }
         );
+        var weeklyRanking = await new HeroRankingQueries(context).GetPublicAsync(
+            null,
+            RankingPeriod.Week,
+            null,
+            "total-xp",
+            1,
+            50,
+            cancellationToken
+        );
+        Assert.All(
+            weeklyRanking.Entries,
+            entry => Assert.True(entry.IsNew || entry.RankDelta.HasValue)
+        );
         Assert.Equal(
             0.642,
             await context

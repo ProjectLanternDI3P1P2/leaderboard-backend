@@ -12,7 +12,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
     private sealed record RankingData(
         List<HeroRanking> Heroes,
         DateTimeOffset? ConsolidatedAt,
-        bool IsEventProjection
+        bool IsEventProjection,
+        string ScorePeriod,
+        List<HeroRanking>? Comparison = null,
+        RankingSeason? DemoSeason = null
     );
 
     public async Task<HeroRankingPage> GetPageAsync(
@@ -26,10 +29,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         CancellationToken cancellationToken
     )
     {
-        RankingData data = await ReadRankingAsync(cancellationToken);
+        RankingData data = await ReadRankingAsync(period, cancellationToken);
 
         // The authenticated player's identity is represented by the Player route alias.
-        List<HeroRankingEntry> matching = Search(Rank(data.Heroes, heroClass, period, sort), search)
+        List<HeroRankingEntry> matching = Search(RankWithTrend(data, heroClass, sort), search)
             .Select(entry => entry.PlayerId == playerId ? entry with { PlayerId = "me" } : entry)
             .ToList();
 
@@ -56,8 +59,8 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         CancellationToken cancellationToken
     )
     {
-        RankingData data = await ReadRankingAsync(cancellationToken);
-        List<HeroRankingEntry> entries = Search(Rank(data.Heroes, heroClass, period, sort), search)
+        RankingData data = await ReadRankingAsync(period, cancellationToken);
+        List<HeroRankingEntry> entries = Search(RankWithTrend(data, heroClass, sort), search)
             .ToList();
         return new PublicHeroRanking(
             data.ConsolidatedAt,
@@ -227,7 +230,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
                 )
         )?.ActiveGenerationId;
 
-    private async Task<RankingData> ReadRankingAsync(CancellationToken cancellationToken)
+    private async Task<RankingData> ReadRankingAsync(
+        string period,
+        CancellationToken cancellationToken
+    )
     {
         WarehouseState? state = await dbContext
             .WarehouseState.AsNoTracking()
@@ -241,14 +247,102 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             return new RankingData(
                 snapshots.Select(hero => FromSnapshot(hero, state.ActivatedAt)).ToList(),
                 state.ActivatedAt,
-                true
+                true,
+                period
             );
         }
         List<HeroRanking> seeded = await dbContext
             .HeroRankings.AsNoTracking()
             .ToListAsync(cancellationToken);
-        return new RankingData(seeded, ConsolidatedAt(seeded), false);
+        return await ReadDemoRankingAsync(seeded, period, cancellationToken);
     }
+
+    private async Task<RankingData> ReadDemoRankingAsync(
+        List<HeroRanking> heroes,
+        string period,
+        CancellationToken cancellationToken
+    )
+    {
+        DateTimeOffset? consolidatedAt = ConsolidatedAt(heroes);
+        List<RankingPeriod> periods = await dbContext
+            .RankingPeriods.AsNoTracking()
+            .Where(item => item.Id.StartsWith("demo-"))
+            .ToListAsync(cancellationToken);
+        if (periods.Count == 0)
+            return new RankingData(heroes, consolidatedAt, false, period);
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var season = periods.SingleOrDefault(item =>
+            item.Kind == RankingPeriod.Season && item.StartsAt <= now && now < item.EndsAt
+        );
+        var previousSeason = season is null
+            ? null
+            : periods.SingleOrDefault(item =>
+                item.Kind == RankingPeriod.Season && item.EndsAt == season.StartsAt
+            );
+        RankingSeason? seasonLabel = season is null
+            ? null
+            : new RankingSeason(season.Id, season.Label, season.StartsAt, previousSeason?.Id);
+
+        var current =
+            period == RankingPeriod.Season
+                ? season
+                : periods.SingleOrDefault(item =>
+                    item.Kind == period && item.StartsAt <= now && now < item.EndsAt
+                );
+        var previous = period switch
+        {
+            RankingPeriod.AllTime => periods
+                .Where(item => item.Kind == period)
+                .MaxBy(item => item.EndsAt),
+            RankingPeriod.Season => previousSeason,
+            _ when current is not null => periods.SingleOrDefault(item =>
+                item.Kind == period && item.EndsAt == current.StartsAt
+            ),
+            _ => null,
+        };
+        string? currentId = current?.Id;
+        string? previousId = previous?.Id;
+        var scoreRows = await dbContext
+            .HeroPeriodScores.AsNoTracking()
+            .Where(score => score.PeriodId == currentId || score.PeriodId == previousId)
+            .ToListAsync(cancellationToken);
+        var scores = scoreRows.ToLookup(score => score.PeriodId);
+        var heroesById = heroes.ToDictionary(hero => hero.HeroId, StringComparer.Ordinal);
+
+        List<HeroRanking> ReadScores(RankingPeriod? selected) =>
+            selected is null
+                ? []
+                : scores[selected.Id]
+                    .Where(score => heroesById.ContainsKey(score.HeroId))
+                    .Select(score => FromPeriodScore(heroesById[score.HeroId], score))
+                    .ToList();
+
+        var comparison = ReadScores(previous);
+        return new RankingData(
+            period == RankingPeriod.AllTime ? heroes : ReadScores(current),
+            consolidatedAt,
+            false,
+            RankingPeriod.AllTime,
+            previous is null ? null : comparison,
+            seasonLabel
+        );
+    }
+
+    private static HeroRanking FromPeriodScore(HeroRanking hero, HeroPeriodScore score) =>
+        new()
+        {
+            HeroId = hero.HeroId,
+            HeroName = hero.HeroName,
+            PlayerId = hero.PlayerId,
+            PlayerName = hero.PlayerName,
+            HeroClass = score.HeroClass,
+            Level = score.Level,
+            AllTimeXp = score.Xp,
+            Runs = score.Runs,
+            WinRate = score.WinRate,
+            LastActivityAt = score.LastActivityAt,
+        };
 
     private static HeroRanking FromSnapshot(
         HeroRankingSnapshot snapshot,
@@ -271,14 +365,17 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         heroes.Count == 0 ? null : heroes.Max(hero => hero.SeededAt);
 
     private static RankingSeason Season(RankingData data) =>
-        data.IsEventProjection
-            ? new("all-time", "All time", DateTimeOffset.UnixEpoch, null)
-            : new(
-                "season-3",
-                "Season 3",
-                (data.ConsolidatedAt ?? DateTimeOffset.UtcNow).AddDays(-30),
-                "season-2"
-            );
+        data.DemoSeason
+        ?? (
+            data.IsEventProjection
+                ? new("all-time", "All time", DateTimeOffset.UnixEpoch, null)
+                : new(
+                    "season-3",
+                    "Season 3",
+                    (data.ConsolidatedAt ?? DateTimeOffset.UtcNow).AddDays(-30),
+                    "season-2"
+                )
+        );
 
     private static IEnumerable<HeroRankingEntry> Search(
         IEnumerable<HeroRankingEntry> entries,
@@ -302,6 +399,31 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
     {
         long offset = ((long)page - 1) * pageSize;
         return entries.Skip((int)Math.Min(offset, int.MaxValue)).Take(pageSize).ToList();
+    }
+
+    private static IEnumerable<HeroRankingEntry> RankWithTrend(
+        RankingData data,
+        string? heroClass,
+        string sort
+    )
+    {
+        var current = Rank(data.Heroes, heroClass, data.ScorePeriod, sort);
+        if (data.Comparison is null)
+            return current;
+
+        var previous = Rank(data.Comparison, heroClass, RankingPeriod.AllTime, sort)
+            .ToDictionary(entry => entry.HeroId, entry => entry.Rank, StringComparer.Ordinal);
+        return current.Select(entry =>
+            previous.TryGetValue(entry.HeroId, out int rank)
+                ? entry with
+                {
+                    RankDelta = rank - entry.Rank,
+                }
+                : entry with
+                {
+                    IsNew = true,
+                }
+        );
     }
 
     private static IEnumerable<HeroRankingEntry> Rank(
@@ -342,7 +464,7 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
                 (item, index) =>
                     new HeroRankingEntry(
                         index + 1,
-                        item.Hero.RankDelta,
+                        null,
                         item.Hero.HeroId,
                         item.Hero.HeroName,
                         item.Hero.HeroClass,

@@ -13,7 +13,8 @@ public sealed record HeroRankingEntry(
     DateTimeOffset? LastActivityAt,
     string? PlayerId,
     string? PlayerName,
-    bool IsPending
+    bool IsPending,
+    bool IsNew = false
 );
 
 public sealed record RankingStatusDetail(
