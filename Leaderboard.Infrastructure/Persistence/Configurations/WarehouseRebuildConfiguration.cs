@@ -9,6 +9,7 @@ namespace Leaderboard.Infrastructure.Persistence.Configurations;
 public class WarehouseRebuildConfiguration : IEntityTypeConfiguration<WarehouseRebuild>
 {
     public const string TableName = "warehouse_rebuilds";
+    public const string SingleActiveIndexName = "ux_warehouse_rebuilds_single_active";
 
     public void Configure(EntityTypeBuilder<WarehouseRebuild> builder)
     {
@@ -46,6 +47,6 @@ public class WarehouseRebuildConfiguration : IEntityTypeConfiguration<WarehouseR
             .HasFilter(
                 $"status IN ('{nameof(WarehouseRebuildStatus.Pending)}', '{nameof(WarehouseRebuildStatus.Running)}')"
             )
-            .HasDatabaseName("ux_warehouse_rebuilds_single_active");
+            .HasDatabaseName(SingleActiveIndexName);
     }
 }

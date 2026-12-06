@@ -23,12 +23,23 @@ public sealed class WarehouseRebuildWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         WarehouseRebuildOptions settings = options.Value;
+        DateTimeOffset nextAutomaticCheck = clock.UtcNow + settings.AutomaticInterval;
 
         while (!stoppingToken.IsCancellationRequested)
         {
             bool hasRun;
             try
             {
+                DateTimeOffset now = clock.UtcNow;
+                if (now >= nextAutomaticCheck)
+                {
+                    nextAutomaticCheck = now + settings.AutomaticInterval;
+                    await using AsyncServiceScope schedulingScope = scopeFactory.CreateAsyncScope();
+                    await schedulingScope
+                        .ServiceProvider.GetRequiredService<WarehouseRebuildScheduler>()
+                        .ScheduleIfNeededAsync(now, settings.AutomaticInterval, stoppingToken);
+                }
+
                 hasRun = await RunOnceAsync(settings, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

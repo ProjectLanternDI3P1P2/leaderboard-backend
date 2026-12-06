@@ -24,6 +24,20 @@ public sealed class MongoRawEventStore : IRawEventStore
             .WithWriteConcern(WriteConcern.WMajority.With(journal: true));
     }
 
+    public Task<bool> HasValidEventsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken
+    ) =>
+        _collection
+            .Find(eventDocument =>
+                eventDocument.ReceivedAt >= from.UtcDateTime
+                && eventDocument.ReceivedAt < to.UtcDateTime
+                && eventDocument.ParseStatus == "Valid"
+            )
+            .Limit(1)
+            .AnyAsync(cancellationToken);
+
     public async Task AppendAsync(
         IReadOnlyCollection<RawEvent> events,
         CancellationToken cancellationToken

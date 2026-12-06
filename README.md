@@ -141,6 +141,11 @@ The rebuild endpoints require a trusted `X-User-Id` and the `operator` role in
 direct calls, `X-Roles` may be comma-separated; the gateway sends Keycloak's
 `realm_access` JSON object.
 
+The worker checks for new valid raw events every minute
+(`Warehouse__Rebuild__AutomaticInterval`). It queues a full rebuild only when
+there are new events and no rebuild is queued or running. Reads keep using
+the current generation until the new one is complete.
+
 | Endpoint | Does |
 | --- | --- |
 | `POST /api/leaderboard/v1/warehouse/rebuilds` | Requests a full rebuild (202, or 409 if one is pending or running) |
