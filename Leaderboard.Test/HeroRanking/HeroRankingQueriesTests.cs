@@ -10,6 +10,7 @@ public sealed class HeroRankingQueriesTests
     [Fact]
     public async Task Public_ranking_pages_fifty_heroes_with_stable_ties_and_no_gaps()
     {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await using LeaderboardDbContext database = CreateDatabase();
         database.HeroRankings.AddRange(
             Enumerable
@@ -17,14 +18,38 @@ public sealed class HeroRankingQueriesTests
                 .Reverse()
                 .Select(index => Hero($"hero-{index:000}", "warrior", "owner", 1000, null, null))
         );
-        await database.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await database.SaveChangesAsync(cancellationToken);
 
         var queries = new HeroRankingQueries(database);
         var pages = new[]
         {
-            await queries.GetPublicAsync(1, 50, TestContext.Current.CancellationToken),
-            await queries.GetPublicAsync(2, 50, TestContext.Current.CancellationToken),
-            await queries.GetPublicAsync(3, 50, TestContext.Current.CancellationToken),
+            await queries.GetPublicAsync(
+                null,
+                "all-time",
+                null,
+                "total-xp",
+                1,
+                50,
+                cancellationToken
+            ),
+            await queries.GetPublicAsync(
+                null,
+                "all-time",
+                null,
+                "total-xp",
+                2,
+                50,
+                cancellationToken
+            ),
+            await queries.GetPublicAsync(
+                null,
+                "all-time",
+                null,
+                "total-xp",
+                3,
+                50,
+                cancellationToken
+            ),
         };
 
         Assert.All(pages, page => Assert.Equal(110, page.TotalCount));
@@ -37,6 +62,59 @@ public sealed class HeroRankingQueriesTests
             Enumerable.Range(1, 110),
             pages.SelectMany(page => page.Entries).Select(hero => hero.Rank)
         );
+        Assert.Equal([1, 2, 3], pages[0].Podium.Select(hero => hero.Rank));
+        Assert.Equal(Enumerable.Range(1, 10), pages[0].Top.Select(hero => hero.Rank));
+        Assert.Equal(1, pages[0].LeadersByClass[0].Entry?.Rank);
+    }
+
+    [Fact]
+    public async Task Public_ranking_applies_period_class_search_and_order_before_pagination()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using LeaderboardDbContext database = CreateDatabase();
+        database.HeroRankings.AddRange(
+            Hero("aster-warrior", "warrior", "other", 800, 600, 10),
+            Hero("aster-the-mage", "mage", "other", 300, 500, 20),
+            Hero("shadow", "mage", "other", 600, 400, 40),
+            Hero("moonlight", "mage", "ASTERRA", 900, 300, 30),
+            Hero("aster-out-of-season", "mage", "other", 1000, null, null)
+        );
+        await database.SaveChangesAsync(cancellationToken);
+
+        var queries = new HeroRankingQueries(database);
+        var first = await queries.GetPublicAsync(
+            "mage",
+            "season",
+            " Aster ",
+            "level",
+            1,
+            1,
+            cancellationToken
+        );
+        var second = await queries.GetPublicAsync(
+            "mage",
+            "season",
+            " Aster ",
+            "level",
+            2,
+            1,
+            cancellationToken
+        );
+
+        Assert.Equal(2, first.TotalCount);
+        Assert.Equal(2, second.TotalCount);
+        var leader = Assert.Single(first.Entries);
+        Assert.Equal("moonlight", leader.HeroId);
+        Assert.Equal("ASTERRA", leader.PlayerId);
+        Assert.Equal(300, leader.TotalXp);
+        Assert.Equal(4, leader.Rank);
+        Assert.Equal("aster-the-mage", Assert.Single(second.Entries).HeroId);
+        Assert.Equal([4, 2], first.Podium.Select(hero => hero.Rank));
+        Assert.Equal(first.Podium, second.Podium);
+        Assert.Equal(first.Podium, first.Top);
+        var classLeader = Assert.Single(first.LeadersByClass, item => item.Entry is not null);
+        Assert.Equal("mage", classLeader.HeroClass);
+        Assert.Equal(leader, classLeader.Entry);
     }
 
     [Fact]
@@ -45,6 +123,10 @@ public sealed class HeroRankingQueriesTests
         await using LeaderboardDbContext database = CreateDatabase();
 
         var result = await new HeroRankingQueries(database).GetPublicAsync(
+            null,
+            "all-time",
+            null,
+            "total-xp",
             1,
             50,
             TestContext.Current.CancellationToken
@@ -127,6 +209,10 @@ public sealed class HeroRankingQueriesTests
 
         var queries = new HeroRankingQueries(database);
         var publicRanking = await queries.GetPublicAsync(
+            null,
+            "all-time",
+            null,
+            "total-xp",
             1,
             50,
             TestContext.Current.CancellationToken

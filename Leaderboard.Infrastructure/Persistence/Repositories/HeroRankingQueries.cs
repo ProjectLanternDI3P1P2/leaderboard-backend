@@ -27,36 +27,12 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
     )
     {
         RankingData data = await ReadRankingAsync(cancellationToken);
-        List<HeroRankingEntry> matching = Rank(data.Heroes, period)
-            .Where(entry => heroClass is null || entry.HeroClass == heroClass)
-            .Where(entry =>
-                string.IsNullOrWhiteSpace(search)
-                || entry.HeroName.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)
-                || (
-                    entry.PlayerName?.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase)
-                    ?? false
-                )
-            )
-            .ToList();
 
         // The authenticated player's identity is represented by the Player route alias.
-        matching = matching
+        List<HeroRankingEntry> matching = Filter(Rank(data.Heroes, period), heroClass, search)
             .Select(entry => entry.PlayerId == playerId ? entry with { PlayerId = "me" } : entry)
             .ToList();
 
-        IEnumerable<HeroRankingEntry> sorted = sort switch
-        {
-            "level" => matching.OrderByDescending(entry => entry.Level).ThenBy(entry => entry.Rank),
-            "win-rate" => matching
-                .OrderByDescending(entry => entry.WinRate)
-                .ThenBy(entry => entry.Rank),
-            "last-activity" => matching
-                .OrderByDescending(entry => entry.LastActivityAt)
-                .ThenBy(entry => entry.Rank),
-            _ => matching.OrderBy(entry => entry.Rank),
-        };
-
-        long offset = ((long)page - 1) * pageSize;
         return new HeroRankingPage(
             data.ConsolidatedAt,
             "live",
@@ -65,20 +41,27 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             page,
             pageSize,
             matching.Count,
-            sorted.Skip((int)Math.Min(offset, int.MaxValue)).Take(pageSize).ToList(),
+            Paginate(Sort(matching, sort), page, pageSize),
             matching.Where(entry => entry.PlayerId == "me").ToList()
         );
     }
 
     public async Task<PublicHeroRanking> GetPublicAsync(
+        string? heroClass,
+        string period,
+        string? search,
+        string sort,
         int page,
         int pageSize,
         CancellationToken cancellationToken
     )
     {
         RankingData data = await ReadRankingAsync(cancellationToken);
-        List<HeroRankingEntry> entries = Rank(data.Heroes, "all-time");
-        long offset = ((long)page - 1) * pageSize;
+        List<HeroRankingEntry> entries = Sort(
+                Filter(Rank(data.Heroes, period), heroClass, search),
+                sort
+            )
+            .ToList();
         return new PublicHeroRanking(
             data.ConsolidatedAt,
             Season(data),
@@ -92,7 +75,7 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             entries.Take(10).ToList(),
             page,
             pageSize,
-            entries.Skip((int)Math.Min(offset, int.MaxValue)).Take(pageSize).ToList()
+            Paginate(entries, page, pageSize)
         );
     }
 
@@ -299,6 +282,48 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
                 (data.ConsolidatedAt ?? DateTimeOffset.UtcNow).AddDays(-30),
                 "season-2"
             );
+
+    private static IEnumerable<HeroRankingEntry> Filter(
+        IEnumerable<HeroRankingEntry> entries,
+        string? heroClass,
+        string? search
+    )
+    {
+        string? term = search?.Trim();
+        return entries
+            .Where(entry => heroClass is null || entry.HeroClass == heroClass)
+            .Where(entry =>
+                string.IsNullOrEmpty(term)
+                || entry.HeroName.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || (entry.PlayerName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+            );
+    }
+
+    private static IEnumerable<HeroRankingEntry> Sort(
+        IEnumerable<HeroRankingEntry> entries,
+        string sort
+    ) =>
+        sort switch
+        {
+            "level" => entries.OrderByDescending(entry => entry.Level).ThenBy(entry => entry.Rank),
+            "win-rate" => entries
+                .OrderByDescending(entry => entry.WinRate)
+                .ThenBy(entry => entry.Rank),
+            "last-activity" => entries
+                .OrderByDescending(entry => entry.LastActivityAt)
+                .ThenBy(entry => entry.Rank),
+            _ => entries,
+        };
+
+    private static List<HeroRankingEntry> Paginate(
+        IEnumerable<HeroRankingEntry> entries,
+        int page,
+        int pageSize
+    )
+    {
+        long offset = ((long)page - 1) * pageSize;
+        return entries.Skip((int)Math.Min(offset, int.MaxValue)).Take(pageSize).ToList();
+    }
 
     private static List<HeroRankingEntry> Rank(List<HeroRanking> heroes, string period) =>
         heroes

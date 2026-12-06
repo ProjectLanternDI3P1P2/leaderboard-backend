@@ -150,6 +150,14 @@ direct calls, `X-Roles` may be comma-separated; the gateway sends Keycloak's
 | `GET /api/leaderboard/v1/leaderboard?page=1&pageSize=20` | League table, from the last consolidated generation |
 | `GET /api/leaderboard/v1/public?page=1&pageSize=50` | Public hero ranking, 50 heroes per page by total XP, with stable hero-ID ties |
 
+The public ranking accepts the same query controls as the authenticated hero
+ranking. `class` accepts `warrior`, `shaman` or `mage`. `period` accepts
+`all-time` (default), `season` or `week`. `search` matches hero and player
+names without regard to case. `sort` accepts `total-xp` (default), `level`,
+`win-rate` or `last-activity`. Filters and sorting apply before pagination.
+Each hero's rank is its XP position for the selected period. The podium, top
+heroes and class leaders describe the full filtered and sorted result.
+
 The hero ranking projection reads validated `HeroCreated`, `XpAwarded` and `LevelUp`
 events. A rebuild publishes hero scores only when its generation completes; an
 interrupted rebuild leaves the previous generation visible. An empty completed

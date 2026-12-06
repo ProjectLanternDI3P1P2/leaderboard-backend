@@ -123,6 +123,10 @@ public interface IHeroRankingQueries
     );
 
     Task<PublicHeroRanking> GetPublicAsync(
+        string? heroClass,
+        string period,
+        string? search,
+        string sort,
         int page,
         int pageSize,
         CancellationToken cancellationToken

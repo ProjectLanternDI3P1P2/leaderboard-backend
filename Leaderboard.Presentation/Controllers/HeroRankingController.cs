@@ -21,14 +21,8 @@ public sealed class HeroRankingController(IHeroRankingQueries queries) : Control
         string? authenticatedPlayer = Request.Headers["X-User-Id"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(authenticatedPlayer))
             return Unauthorized();
-        if (page < 1 || pageSize is < 1 or > 100)
-            return BadRequest("Invalid pagination.");
-        if (heroClass is not null && heroClass is not ("warrior" or "shaman" or "mage"))
-            return BadRequest("Unknown hero class.");
-        if (period is not ("all-time" or "season" or "week"))
-            return BadRequest("Unknown period.");
-        if (sort is not ("total-xp" or "level" or "win-rate" or "last-activity"))
-            return BadRequest("Unknown sort.");
+        if (ValidateRankingRequest(heroClass, period, sort, page, pageSize) is { } validationError)
+            return BadRequest(validationError);
 
         return Ok(
             await queries.GetPageAsync(
@@ -47,13 +41,27 @@ public sealed class HeroRankingController(IHeroRankingQueries queries) : Control
     [HttpGet("public")]
     public async Task<IActionResult> GetPublic(
         CancellationToken cancellationToken,
+        [FromQuery(Name = "class")] string? heroClass = null,
+        [FromQuery] string period = "all-time",
+        [FromQuery] string? search = null,
+        [FromQuery] string sort = "total-xp",
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50
     )
     {
-        if (page < 1 || pageSize is < 1 or > 100)
-            return BadRequest("Invalid pagination.");
-        return Ok(await queries.GetPublicAsync(page, pageSize, cancellationToken));
+        if (ValidateRankingRequest(heroClass, period, sort, page, pageSize) is { } validationError)
+            return BadRequest(validationError);
+        return Ok(
+            await queries.GetPublicAsync(
+                heroClass,
+                period,
+                search,
+                sort,
+                page,
+                pageSize,
+                cancellationToken
+            )
+        );
     }
 
     [HttpGet("heroes/{heroId}")]
@@ -95,5 +103,24 @@ public sealed class HeroRankingController(IHeroRankingQueries queries) : Control
         if (detail is not null && detail.PlayerId != authenticatedPlayer)
             return StatusCode(StatusCodes.Status403Forbidden);
         return Ok(await queries.GetStatisticsAsync(heroId, cancellationToken));
+    }
+
+    private static string? ValidateRankingRequest(
+        string? heroClass,
+        string period,
+        string sort,
+        int page,
+        int pageSize
+    )
+    {
+        if (page < 1 || pageSize is < 1 or > 100)
+            return "Invalid pagination.";
+        if (heroClass is not null && heroClass is not ("warrior" or "shaman" or "mage"))
+            return "Unknown hero class.";
+        if (period is not ("all-time" or "season" or "week"))
+            return "Unknown period.";
+        if (sort is not ("total-xp" or "level" or "win-rate" or "last-activity"))
+            return "Unknown sort.";
+        return null;
     }
 }
