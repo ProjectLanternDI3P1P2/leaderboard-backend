@@ -364,7 +364,6 @@ public sealed class HeroRankingQueriesTests
             TestContext.Current.CancellationToken
         );
         var detail = await queries.GetDetailAsync("first", TestContext.Current.CancellationToken);
-        var facts = await queries.GetFactsAsync("first", TestContext.Current.CancellationToken);
         var statistics = await queries.GetStatisticsAsync(
             "first",
             TestContext.Current.CancellationToken
@@ -373,7 +372,6 @@ public sealed class HeroRankingQueriesTests
         Assert.Equal("first", Assert.Single(publicRanking.Top).HeroId);
         Assert.Equal("first", Assert.Single(publicRanking.Entries).HeroId);
         Assert.Equal("first", detail?.HeroId);
-        Assert.Equal(300, facts?.XpFromFacts);
         Assert.Equal(99, statistics.Statistics.Single(item => item.Key == "games_played").Value);
         Assert.True(statistics.IsDemo);
     }

@@ -136,42 +136,6 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         );
     }
 
-    public async Task<HeroRankingFacts?> GetFactsAsync(
-        string heroId,
-        CancellationToken cancellationToken
-    )
-    {
-        HeroRanking? hero = await FindAsync(heroId, cancellationToken);
-        if (hero is null)
-            return null;
-
-        if (await ActiveGenerationIdAsync(cancellationToken) is not null)
-            return new HeroRankingFacts(heroId, hero.AllTimeXp, $"consolidated:{heroId}", []);
-
-        DateTimeOffset latest = hero.LastActivityAt ?? hero.CreatedAt;
-        List<HeroFact> facts = Enumerable
-            .Range(0, 6)
-            .Select(index =>
-            {
-                string status = index == 0 && hero.IsPending ? "pending" : "applied";
-                return new HeroFact(
-                    $"{hero.HeroId}-fact-{6 - index}",
-                    hero.Runs == 0 ? "xp.imported" : "run.completed",
-                    latest.AddMinutes(-47 * index),
-                    status,
-                    150 + index * 50,
-                    status == "pending" ? "Waiting for the next consolidation." : null
-                );
-            })
-            .ToList();
-        return new HeroRankingFacts(
-            hero.HeroId,
-            hero.AllTimeXp,
-            $"demo:{hero.HeroId}:{facts[0].FactId}",
-            facts
-        );
-    }
-
     public async Task<HeroStatistics> GetStatisticsAsync(
         string heroId,
         CancellationToken cancellationToken

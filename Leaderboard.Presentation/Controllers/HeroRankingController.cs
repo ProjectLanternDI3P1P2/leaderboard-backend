@@ -78,15 +78,6 @@ public sealed class HeroRankingController(IHeroRankingQueries queries) : Control
         );
     }
 
-    [HttpGet("heroes/{heroId}/facts")]
-    public async Task<IActionResult> GetFacts(string heroId, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(Request.Headers["X-User-Id"]))
-            return Unauthorized();
-        HeroRankingFacts? facts = await queries.GetFactsAsync(heroId, cancellationToken);
-        return facts is null ? NotFound() : Ok(facts);
-    }
-
     [HttpGet("players/{playerId}/heroes/{heroId}/statistics")]
     public async Task<IActionResult> GetHeroStatistics(
         string playerId,

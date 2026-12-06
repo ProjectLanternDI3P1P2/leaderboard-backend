@@ -84,22 +84,6 @@ public sealed record HeroRankingDetail(
     string? PlayerId
 );
 
-public sealed record HeroFact(
-    string FactId,
-    string Type,
-    DateTimeOffset IngestedAt,
-    string Status,
-    int Xp,
-    string? Reason
-);
-
-public sealed record HeroRankingFacts(
-    string HeroId,
-    long XpFromFacts,
-    string IdempotencyKey,
-    IReadOnlyList<HeroFact> Facts
-);
-
 public sealed record HeroStatistic(string Key, long Value);
 
 public sealed record HeroStatistics(
@@ -133,6 +117,5 @@ public interface IHeroRankingQueries
         CancellationToken cancellationToken
     );
     Task<HeroRankingDetail?> GetDetailAsync(string heroId, CancellationToken cancellationToken);
-    Task<HeroRankingFacts?> GetFactsAsync(string heroId, CancellationToken cancellationToken);
     Task<HeroStatistics> GetStatisticsAsync(string heroId, CancellationToken cancellationToken);
 }
