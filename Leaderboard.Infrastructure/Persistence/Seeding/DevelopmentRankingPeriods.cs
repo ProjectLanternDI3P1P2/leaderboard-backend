@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
 using Leaderboard.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -58,24 +61,40 @@ internal static class DevelopmentRankingPeriods
         {
             foreach (RankingPeriod period in periods)
             {
-                existingScores.TryGetValue((period.Id, hero.HeroId), out HeroPeriodScore? existing);
-                if (period.Kind == RankingPeriod.AllTime && existing is not null)
-                    continue;
-
-                HeroPeriodScore? score =
-                    period.Kind == RankingPeriod.AllTime
-                        ? PreviousGlobalScore(hero, period)
-                        : PeriodScore(hero, period, now);
-                if (score is null)
-                    continue;
-
-                if (existing is null)
-                    context.HeroPeriodScores.Add(score);
-                else
-                    context.Entry(existing).CurrentValues.SetValues(score);
+                StoreScore(
+                    context,
+                    hero,
+                    period,
+                    now,
+                    existingScores.GetValueOrDefault((period.Id, hero.HeroId))
+                );
             }
         }
         await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static void StoreScore(
+        LeaderboardDbContext context,
+        HeroRanking hero,
+        RankingPeriod period,
+        DateTimeOffset now,
+        HeroPeriodScore? existing
+    )
+    {
+        if (period.Kind == RankingPeriod.AllTime && existing is not null)
+            return;
+
+        HeroPeriodScore? score =
+            period.Kind == RankingPeriod.AllTime
+                ? PreviousGlobalScore(hero, period)
+                : PeriodScore(hero, period, now);
+        if (score is null)
+            return;
+
+        if (existing is null)
+            context.HeroPeriodScores.Add(score);
+        else
+            context.Entry(existing).CurrentValues.SetValues(score);
     }
 
     private static RankingPeriod Week(DateTimeOffset start) =>
@@ -171,10 +190,10 @@ internal static class DevelopmentRankingPeriods
     private static int Sample(string heroId, DateTimeOffset date, int max)
     {
         // Use the same activity for a day that belongs to both a week and a season.
-        int seed = DateOnly.FromDateTime(date.UtcDateTime).DayNumber;
-        foreach (char character in heroId)
-            seed = unchecked(seed * 31 + character);
-
-        return new Random(seed).Next(max);
+        int dayNumber = DateOnly.FromDateTime(date.UtcDateTime).DayNumber;
+        var key = FormattableString.Invariant($"{heroId}:{dayNumber}");
+        byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(key));
+        uint sample = BinaryPrimitives.ReadUInt32LittleEndian(digest);
+        return (int)(sample % (uint)max);
     }
 }
