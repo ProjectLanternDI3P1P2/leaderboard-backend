@@ -61,6 +61,7 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
     {
         RankingData data = await ReadRankingAsync(period, cancellationToken);
         List<HeroRankingEntry> entries = Search(RankWithTrend(data, heroClass, sort), search)
+            .Select(entry => entry with { PlayerId = null })
             .ToList();
         return new PublicHeroRanking(
             data.ConsolidatedAt,

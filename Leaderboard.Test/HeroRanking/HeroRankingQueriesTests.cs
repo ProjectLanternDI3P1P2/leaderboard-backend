@@ -248,13 +248,16 @@ public sealed class HeroRankingQueriesTests
         Assert.Equal(2, second.TotalCount);
         var leader = Assert.Single(first.Entries);
         Assert.Equal("moonlight", leader.HeroId);
-        Assert.Equal("ASTERRA", leader.PlayerId);
+        Assert.Equal("ASTERRA", leader.PlayerName);
+        Assert.Null(leader.PlayerId);
         Assert.Equal(300, leader.TotalXp);
         Assert.Equal(1, leader.Rank);
         var next = Assert.Single(second.Entries);
         Assert.Equal("aster-the-mage", next.HeroId);
         Assert.Equal(3, next.Rank);
         Assert.Equal([1, 3], first.Podium.Select(hero => hero.Rank));
+        Assert.All(first.Podium, entry => Assert.Null(entry.PlayerId));
+        Assert.All(first.Top, entry => Assert.Null(entry.PlayerId));
         Assert.Equal(first.Podium, second.Podium);
         Assert.Equal(first.Podium, first.Top);
         var classLeader = Assert.Single(first.LeadersByClass, item => item.Entry is not null);

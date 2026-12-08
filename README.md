@@ -162,8 +162,9 @@ names without regard to case. `sort` accepts `total-xp` (default), `level`,
 `win-rate` or `last-activity`. The backend selects the class and period, sorts
 the heroes, and assigns their ranks. Ties in other sort modes use period XP,
 then hero ID. Name search filters the ranked results before pagination and
-preserves their ranks. The podium, top
-heroes and class leaders describe the full filtered and sorted result.
+preserves their ranks. The podium, top heroes and class leaders describe the full
+filtered and sorted result. Anonymous responses include display names and omit
+player account IDs.
 
 The hero ranking projection reads validated `HeroCreated`, `XpAwarded` and `LevelUp`
 events. A rebuild publishes hero scores only when its generation completes; an
