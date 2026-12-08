@@ -124,6 +124,7 @@ public sealed class RawEventStoreTests : IAsyncLifetime
             .Should()
             .BeEquivalentTo(
                 nameof(IRawEventStore.AppendAsync),
+                nameof(IRawEventStore.HasValidEventsAsync),
                 nameof(IRawEventStore.GetByPeriodAsync)
             );
     }
