@@ -23,6 +23,176 @@ namespace Leaderboard.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroPeriodScore", b =>
+                {
+                    b.Property<string>("PeriodId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("HeroClass")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Runs")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("WinRate")
+                        .HasColumnType("double precision");
+
+                    b.Property<long>("Xp")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PeriodId", "HeroId");
+
+                    b.ToTable("hero_period_scores", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroRanking", b =>
+                {
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<long>("AllTimeXp")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("HeroClass")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("HeroName")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<bool>("IsPending")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PlayerId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("PlayerName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<int?>("RankDelta")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Runs")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("SeasonXp")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("SeededAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("WeekXp")
+                        .HasColumnType("bigint");
+
+                    b.Property<double>("WinRate")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("HeroId");
+
+                    b.HasIndex("AllTimeXp");
+
+                    b.HasIndex("PlayerId");
+
+                    b.ToTable("hero_rankings", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroRankingSnapshot", b =>
+                {
+                    b.Property<Guid>("GenerationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("generation_id");
+
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("hero_id");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<string>("HeroClassId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("hero_class_id");
+
+                    b.Property<DateTimeOffset>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_at");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer")
+                        .HasColumnName("level");
+
+                    b.Property<string>("PlayerId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("player_id");
+
+                    b.Property<long>("TotalXp")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_xp");
+
+                    b.HasKey("GenerationId", "HeroId");
+
+                    b.HasIndex("GenerationId", "TotalXp", "HeroId")
+                        .IsDescending(false, true, false);
+
+                    b.ToTable("warehouse_hero_rankings", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroStatisticValue", b =>
+                {
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<long>("Value")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("HeroId", "Key");
+
+                    b.ToTable("hero_statistic_values", (string)null);
+                });
+
             modelBuilder.Entity("Leaderboard.Domain.Entities.PlayerActionStatistics", b =>
                 {
                     b.Property<Guid>("GenerationId")
@@ -79,6 +249,36 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasDatabaseName("ix_warehouse_player_statistics_rank");
 
                     b.ToTable("warehouse_player_statistics", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.RankingPeriod", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "StartsAt")
+                        .IsUnique();
+
+                    b.ToTable("ranking_periods", (string)null);
                 });
 
             modelBuilder.Entity("Leaderboard.Domain.Entities.WarehouseRebuild", b =>
@@ -210,6 +410,24 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.HasKey("GenerationId", "MessageId");
 
                     b.ToTable("warehouse_processed_messages", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroPeriodScore", b =>
+                {
+                    b.HasOne("Leaderboard.Domain.Entities.RankingPeriod", null)
+                        .WithMany()
+                        .HasForeignKey("PeriodId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroStatisticValue", b =>
+                {
+                    b.HasOne("Leaderboard.Domain.Entities.HeroRanking", null)
+                        .WithMany()
+                        .HasForeignKey("HeroId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

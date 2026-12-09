@@ -102,6 +102,7 @@ public sealed class WarehouseTestHarness : IAsyncDisposable
             new PostgresWarehouseStore(dbContext),
             rawEventStore ?? RawEventStore,
             new GameEventPlayerActionDecoder(),
+            new GameEventHeroRankingDecoder(),
             clock,
             Options.Create(new WarehouseRebuildOptions { BatchSize = batchSize }),
             NullLogger<WarehouseRebuildRunner>.Instance
@@ -193,6 +194,12 @@ public sealed class InterruptingRawEventStore(
         IReadOnlyCollection<RawEvent> events,
         CancellationToken cancellationToken
     ) => inner.AppendAsync(events, cancellationToken);
+
+    public Task<bool> HasValidEventsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken
+    ) => inner.HasValidEventsAsync(from, to, cancellationToken);
 
     public async IAsyncEnumerable<RawEvent> GetByPeriodAsync(
         DateTimeOffset from,

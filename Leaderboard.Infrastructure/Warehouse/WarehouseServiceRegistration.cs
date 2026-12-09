@@ -25,7 +25,9 @@ public static class WarehouseServiceRegistration
         services
             .AddSingleton(Options.Create(options))
             .AddSingleton<IPlayerActionDecoder, GameEventPlayerActionDecoder>()
-            .AddScoped<IWarehouseStore, PostgresWarehouseStore>();
+            .AddSingleton<IHeroRankingEventDecoder, GameEventHeroRankingDecoder>()
+            .AddScoped<IWarehouseStore, PostgresWarehouseStore>()
+            .AddScoped<WarehouseRebuildScheduler>();
 
         if (options.IsWorkerEnabled)
         {
@@ -40,11 +42,12 @@ public static class WarehouseServiceRegistration
         if (
             options.BatchSize < 1
             || options.PollingInterval <= TimeSpan.Zero
+            || options.AutomaticInterval <= TimeSpan.Zero
             || options.HeartbeatTimeout <= TimeSpan.Zero
         )
         {
             throw new InvalidOperationException(
-                "Warehouse:Rebuild: BatchSize, PollingInterval and HeartbeatTimeout must be positive."
+                "Warehouse:Rebuild: BatchSize, PollingInterval, AutomaticInterval and HeartbeatTimeout must be positive."
             );
         }
     }

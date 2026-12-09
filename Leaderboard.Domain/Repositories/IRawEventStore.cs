@@ -11,6 +11,12 @@ public interface IRawEventStore
     /// <summary>Durably stores the events. Duplicates are kept, never deduplicated.</summary>
     Task AppendAsync(IReadOnlyCollection<RawEvent> events, CancellationToken cancellationToken);
 
+    Task<bool> HasValidEventsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken
+    );
+
     /// <summary>
     /// Events with <c>from &lt;= ReceivedAt &lt; to</c>, ordered by receipt date.
     /// </summary>
