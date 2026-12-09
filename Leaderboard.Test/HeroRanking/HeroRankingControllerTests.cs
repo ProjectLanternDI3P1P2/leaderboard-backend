@@ -24,7 +24,17 @@ public sealed class HeroRankingControllerTests
             []
         );
         queries
-            .Setup(query => query.GetPublicAsync(1, 50, It.IsAny<CancellationToken>()))
+            .Setup(query =>
+                query.GetPublicAsync(
+                    null,
+                    "all-time",
+                    null,
+                    "total-xp",
+                    1,
+                    50,
+                    It.IsAny<CancellationToken>()
+                )
+            )
             .ReturnsAsync(ranking);
 
         IActionResult result = await CreateController(queries.Object)
@@ -33,13 +43,78 @@ public sealed class HeroRankingControllerTests
         Assert.Same(ranking, Assert.IsType<OkObjectResult>(result).Value);
     }
 
-    [Fact]
-    public async Task Public_ranking_rejects_invalid_pagination()
+    [Theory]
+    [InlineData(null, "all-time", "total-xp", 0, 50, "Invalid pagination.")]
+    [InlineData(null, "all-time", "total-xp", 1, 101, "Invalid pagination.")]
+    [InlineData("rogue", "all-time", "total-xp", 1, 50, "Unknown hero class.")]
+    [InlineData(null, "unknown", "total-xp", 1, 50, "Unknown period.")]
+    [InlineData(null, "all-time", "unknown", 1, 50, "Unknown sort.")]
+    public async Task Public_ranking_rejects_invalid_ranking_controls(
+        string? heroClass,
+        string period,
+        string sort,
+        int page,
+        int pageSize,
+        string expectedError
+    )
     {
-        IActionResult result = await CreateController(Mock.Of<IHeroRankingQueries>())
-            .GetPublic(TestContext.Current.CancellationToken, 0);
+        IActionResult result = await CreateController(
+                new Mock<IHeroRankingQueries>(MockBehavior.Strict).Object
+            )
+            .GetPublic(
+                TestContext.Current.CancellationToken,
+                heroClass,
+                period,
+                null,
+                sort,
+                page,
+                pageSize
+            );
 
-        Assert.IsType<BadRequestObjectResult>(result);
+        Assert.Equal(expectedError, Assert.IsType<BadRequestObjectResult>(result).Value);
+    }
+
+    [Fact]
+    public async Task Public_ranking_passes_controls_without_authentication()
+    {
+        var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
+        var ranking = new PublicHeroRanking(
+            null,
+            new RankingSeason("season-3", "Season 3", DateTimeOffset.UnixEpoch, null),
+            0,
+            [],
+            [],
+            [],
+            2,
+            10,
+            []
+        );
+        queries
+            .Setup(query =>
+                query.GetPublicAsync(
+                    "mage",
+                    "season",
+                    " Aster ",
+                    "level",
+                    2,
+                    10,
+                    It.IsAny<CancellationToken>()
+                )
+            )
+            .ReturnsAsync(ranking);
+
+        IActionResult result = await CreateController(queries.Object)
+            .GetPublic(
+                TestContext.Current.CancellationToken,
+                "mage",
+                "season",
+                " Aster ",
+                "level",
+                2,
+                10
+            );
+
+        Assert.Same(ranking, Assert.IsType<OkObjectResult>(result).Value);
     }
 
     [Fact]

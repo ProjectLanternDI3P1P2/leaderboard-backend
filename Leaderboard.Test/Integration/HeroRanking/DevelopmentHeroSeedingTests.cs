@@ -12,6 +12,7 @@ namespace Leaderboard.Test.Integration.HeroRankings;
 public sealed class DevelopmentHeroSeedingTests
 {
     private const string DemoPlayerId = "00000000-0000-0000-0000-000000000010";
+    private const string DemoWarriorId = "00000000-0000-0000-0000-000000000101";
     private const string DemoMageId = "00000000-0000-0000-0000-000000000103";
 
     [Fact]
@@ -22,6 +23,24 @@ public sealed class DevelopmentHeroSeedingTests
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 
         await services.MigrateDevelopmentDatabaseAsync(cancellationToken);
+        await using (AsyncServiceScope initialScope = services.CreateAsyncScope())
+        {
+            LeaderboardDbContext initial =
+                initialScope.ServiceProvider.GetRequiredService<LeaderboardDbContext>();
+            var warrior = await initial.HeroRankings.SingleAsync(
+                hero => hero.HeroId == DemoWarriorId,
+                cancellationToken
+            );
+            Assert.Equal(0.642, warrior.WinRate);
+            warrior.WinRate = 0.64;
+            var brenna = await initial.HeroRankings.SingleAsync(
+                hero => hero.HeroId == "demo-hero-001",
+                cancellationToken
+            );
+            Assert.Equal(61, brenna.Level);
+            brenna.Level = 60;
+            await initial.SaveChangesAsync(cancellationToken);
+        }
         await services.MigrateDevelopmentDatabaseAsync(cancellationToken);
 
         await using AsyncServiceScope scope = services.CreateAsyncScope();
@@ -36,6 +55,56 @@ public sealed class DevelopmentHeroSeedingTests
             )
         );
         Assert.Equal(3300, await context.HeroStatisticValues.CountAsync(cancellationToken));
+        var brennaDetail = await new HeroRankingQueries(context).GetDetailAsync(
+            "demo-hero-001",
+            cancellationToken
+        );
+        Assert.NotNull(brennaDetail);
+        Assert.Equal(61, brennaDetail.Level);
+        Assert.Equal(1_919, brennaDetail.XpIntoLevel);
+        var periods = await context.RankingPeriods.ToListAsync(cancellationToken);
+        Assert.Equal(2, periods.Count(period => period.Kind == RankingPeriod.Week));
+        Assert.Equal(2, periods.Count(period => period.Kind == RankingPeriod.Season));
+        Assert.Single(periods, period => period.Kind == RankingPeriod.AllTime);
+        var closedWeek = periods
+            .Where(period => period.Kind == RankingPeriod.Week)
+            .MinBy(period => period.StartsAt)!;
+        var weeklyScores = await context
+            .HeroPeriodScores.Where(score => score.PeriodId == closedWeek.Id)
+            .ToListAsync(cancellationToken);
+        Assert.NotEmpty(weeklyScores);
+        Assert.All(
+            weeklyScores,
+            score =>
+            {
+                Assert.True(score.Xp > 0);
+                Assert.InRange(
+                    score.LastActivityAt!.Value,
+                    closedWeek.StartsAt,
+                    closedWeek.EndsAt.AddTicks(-1)
+                );
+            }
+        );
+        var weeklyRanking = await new HeroRankingQueries(context).GetPublicAsync(
+            null,
+            RankingPeriod.Week,
+            null,
+            "total-xp",
+            1,
+            50,
+            cancellationToken
+        );
+        Assert.All(
+            weeklyRanking.Entries,
+            entry => Assert.True(entry.IsNew || entry.RankDelta.HasValue)
+        );
+        Assert.Equal(
+            0.642,
+            await context
+                .HeroRankings.Where(hero => hero.HeroId == DemoWarriorId)
+                .Select(hero => hero.WinRate)
+                .SingleAsync(cancellationToken)
+        );
         Assert.False(
             await context.HeroRankings.AnyAsync(
                 hero => hero.HeroId == "demo-hero-007",
@@ -116,12 +185,13 @@ public sealed class DevelopmentHeroSeedingTests
                 )
             );
             HeroRankingEntity hero = await context.HeroRankings.SingleAsync(
-                item => item.HeroId == "00000000-0000-0000-0000-000000000101",
+                item => item.HeroId == DemoWarriorId,
                 cancellationToken
             );
             Assert.Equal(DemoPlayerId, hero.PlayerId);
             Assert.Equal("Aldric", hero.HeroName);
             Assert.Equal(123_456, hero.AllTimeXp);
+            Assert.Equal(0.5, hero.WinRate);
             Assert.Equal(
                 15,
                 await context.HeroStatisticValues.CountAsync(

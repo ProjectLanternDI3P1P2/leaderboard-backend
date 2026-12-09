@@ -141,6 +141,11 @@ The rebuild endpoints require a trusted `X-User-Id` and the `operator` role in
 direct calls, `X-Roles` may be comma-separated; the gateway sends Keycloak's
 `realm_access` JSON object.
 
+The worker checks for new valid raw events every minute
+(`Warehouse__Rebuild__AutomaticInterval`). It queues a full rebuild only when
+there are new events and no rebuild is queued or running. Reads keep using
+the current generation until the new one is complete.
+
 | Endpoint | Does |
 | --- | --- |
 | `POST /api/leaderboard/v1/warehouse/rebuilds` | Requests a full rebuild (202, or 409 if one is pending or running) |
@@ -149,6 +154,17 @@ direct calls, `X-Roles` may be comma-separated; the gateway sends Keycloak's
 | `GET /api/leaderboard/v1/players/{playerId}/statistics` | Statistics of a player, from the last consolidated generation |
 | `GET /api/leaderboard/v1/leaderboard?page=1&pageSize=20` | League table, from the last consolidated generation |
 | `GET /api/leaderboard/v1/public?page=1&pageSize=50` | Public hero ranking, 50 heroes per page by total XP, with stable hero-ID ties |
+
+The public ranking accepts the same query controls as the authenticated hero
+ranking. `class` accepts `warrior`, `shaman` or `mage`. `period` accepts
+`all-time` (default), `season` or `week`. `search` matches hero and player
+names without regard to case. `sort` accepts `total-xp` (default), `level`,
+`win-rate` or `last-activity`. The backend selects the class and period, sorts
+the heroes, and assigns their ranks. Ties in other sort modes use period XP,
+then hero ID. Name search filters the ranked results before pagination and
+preserves their ranks. The podium, top heroes and class leaders describe the full
+filtered and sorted result. Anonymous responses include display names and omit
+player account IDs.
 
 The hero ranking projection reads validated `HeroCreated`, `XpAwarded` and `LevelUp`
 events. A rebuild publishes hero scores only when its generation completes; an

@@ -23,6 +23,41 @@ namespace Leaderboard.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroPeriodScore", b =>
+                {
+                    b.Property<string>("PeriodId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("HeroClass")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Runs")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("WinRate")
+                        .HasColumnType("double precision");
+
+                    b.Property<long>("Xp")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PeriodId", "HeroId");
+
+                    b.ToTable("hero_period_scores", (string)null);
+                });
+
             modelBuilder.Entity("Leaderboard.Domain.Entities.HeroRanking", b =>
                 {
                     b.Property<string>("HeroId")
@@ -216,6 +251,36 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.ToTable("warehouse_player_statistics", (string)null);
                 });
 
+            modelBuilder.Entity("Leaderboard.Domain.Entities.RankingPeriod", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "StartsAt")
+                        .IsUnique();
+
+                    b.ToTable("ranking_periods", (string)null);
+                });
+
             modelBuilder.Entity("Leaderboard.Domain.Entities.WarehouseRebuild", b =>
                 {
                     b.Property<Guid>("Id")
@@ -345,6 +410,15 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.HasKey("GenerationId", "MessageId");
 
                     b.ToTable("warehouse_processed_messages", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroPeriodScore", b =>
+                {
+                    b.HasOne("Leaderboard.Domain.Entities.RankingPeriod", null)
+                        .WithMany()
+                        .HasForeignKey("PeriodId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Leaderboard.Domain.Entities.HeroStatisticValue", b =>

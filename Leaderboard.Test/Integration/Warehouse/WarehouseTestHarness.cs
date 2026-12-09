@@ -195,6 +195,12 @@ public sealed class InterruptingRawEventStore(
         CancellationToken cancellationToken
     ) => inner.AppendAsync(events, cancellationToken);
 
+    public Task<bool> HasValidEventsAsync(
+        DateTimeOffset from,
+        DateTimeOffset to,
+        CancellationToken cancellationToken
+    ) => inner.HasValidEventsAsync(from, to, cancellationToken);
+
     public async IAsyncEnumerable<RawEvent> GetByPeriodAsync(
         DateTimeOffset from,
         DateTimeOffset to,

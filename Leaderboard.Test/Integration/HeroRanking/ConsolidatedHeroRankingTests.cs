@@ -46,8 +46,24 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
 
         await using LeaderboardDbContext database = harness.CreateDbContext();
         var queries = new HeroRankingQueries(database);
-        var first = await queries.GetPublicAsync(1, 50, TestContext.Current.CancellationToken);
-        var second = await queries.GetPublicAsync(2, 50, TestContext.Current.CancellationToken);
+        var first = await queries.GetPublicAsync(
+            null,
+            "all-time",
+            null,
+            "total-xp",
+            1,
+            50,
+            TestContext.Current.CancellationToken
+        );
+        var second = await queries.GetPublicAsync(
+            null,
+            "all-time",
+            null,
+            "total-xp",
+            2,
+            50,
+            TestContext.Current.CancellationToken
+        );
 
         Assert.Equal(60, first.TotalCount);
         Assert.Equal(50, first.Entries.Count);
@@ -154,6 +170,10 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
     {
         await using LeaderboardDbContext database = harness.CreateDbContext();
         return await new HeroRankingQueries(database).GetPublicAsync(
+            null,
+            "all-time",
+            null,
+            "total-xp",
             1,
             50,
             TestContext.Current.CancellationToken

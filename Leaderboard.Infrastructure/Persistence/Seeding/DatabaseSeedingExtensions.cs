@@ -39,7 +39,22 @@ public static class DatabaseSeedingExtensions
             cancellationToken
         );
         await SeedDevelopmentHeroesAsync(context, demoPlayerId, demoPlayerName, cancellationToken);
-        await SeedDevelopmentStatisticsAsync(context, cancellationToken);
+        var heroes = await context
+            .HeroRankings.AsNoTracking()
+            .Where(hero =>
+                hero.HeroId.StartsWith("demo-hero-") || DemoPlayerHeroIds.Contains(hero.HeroId)
+            )
+            .ToListAsync(cancellationToken);
+        if (heroes.Count > 0)
+        {
+            await SeedDevelopmentStatisticsAsync(context, heroes, cancellationToken);
+            await DevelopmentRankingPeriods.SeedAsync(
+                context,
+                heroes,
+                DateTimeOffset.UtcNow,
+                cancellationToken
+            );
+        }
     }
 
     private static async Task RepairDevelopmentHeroIdsAsync(
@@ -113,10 +128,8 @@ public static class DatabaseSeedingExtensions
         CancellationToken cancellationToken
     )
     {
-        if (await context.HeroRankings.AnyAsync(cancellationToken))
-        {
-            return;
-        }
+        Dictionary<string, HeroRanking> existingHeroes =
+            await context.HeroRankings.ToDictionaryAsync(hero => hero.HeroId, cancellationToken);
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
         string[] names =
@@ -136,10 +149,29 @@ public static class DatabaseSeedingExtensions
         for (int rank = 1; rank <= 220; rank++)
         {
             var demoHero = DemoPlayerHeroes.FirstOrDefault(hero => hero.Rank == rank);
+            string heroId = demoHero.HeroId ?? $"demo-hero-{rank:000}";
+            int wholePercent = rank == 7 ? 64 : 20 + rank * 29 % 60;
+            int tenth = rank == 7 ? 2 : 1 + rank * 17 % 9;
+            double winRate = (10 * wholePercent + tenth) / 1000.0;
+            long xp = 1_500_000 - (rank - 1) * 6_500 + (rank * 7919) % 3000;
+            int level =
+                demoHero.Level > 0 ? demoHero.Level : 1 + (int)(xp / HeroRanking.XpPerLevel);
+
+            if (existingHeroes.Count != 0)
+            {
+                if (!existingHeroes.TryGetValue(heroId, out HeroRanking? existingHero))
+                    continue;
+
+                if (Math.Abs(existingHero.WinRate - wholePercent / 100.0) < 1e-9)
+                    existingHero.WinRate = winRate;
+                if (level > 60 && existingHero.Level == 60 && existingHero.AllTimeXp == xp)
+                    existingHero.Level = level;
+                continue;
+            }
+
             bool mine = rank is 7 or 58 or 210;
             bool deleted = rank is 9 or 73 or 150;
             bool inSeason = rank != 210 && rank % 11 is not (1 or 4 or 6 or 9 or 10);
-            long xp = 1_500_000 - (rank - 1) * 6_500 + (rank * 7919) % 3000;
             double seasonShare = rank == 7 ? 0.7 : 0.25 + (rank * 37 % 50) / 100.0;
             DateTimeOffset? lastActivity =
                 rank == 199 ? null : now.AddMinutes(-((rank * 7919 % (13 * 24 * 60)) + 1));
@@ -153,7 +185,7 @@ public static class DatabaseSeedingExtensions
             heroes.Add(
                 new HeroRanking
                 {
-                    HeroId = demoHero.HeroId ?? $"demo-hero-{rank:000}",
+                    HeroId = heroId,
                     HeroName = demoHero.Name ?? $"{names[rank % names.Length]} of the Lantern",
                     HeroClass = rank switch
                     {
@@ -175,10 +207,9 @@ public static class DatabaseSeedingExtensions
                     WeekXp = inWeek
                         ? (long)Math.Round(seasonXp!.Value * (0.05 + rank * 53 % 20 / 100.0))
                         : null,
-                    Level =
-                        demoHero.Level > 0 ? demoHero.Level : Math.Min(60, 1 + (int)(xp / 25_000)),
+                    Level = level,
                     Runs = rank == 199 ? 0 : 30 + rank * 13 % 170,
-                    WinRate = rank == 7 ? 0.64 : 0.2 + rank * 29 % 60 / 100.0,
+                    WinRate = winRate,
                     LastActivityAt = lastActivity,
                     CreatedAt = now.AddDays(-(inSeason ? 40 + rank % 60 : 200 + rank)),
                     SeededAt = now,
@@ -197,15 +228,10 @@ public static class DatabaseSeedingExtensions
 
     private static async Task SeedDevelopmentStatisticsAsync(
         LeaderboardDbContext context,
+        IReadOnlyCollection<HeroRanking> heroes,
         CancellationToken cancellationToken
     )
     {
-        List<HeroRanking> heroes = await context
-            .HeroRankings.AsNoTracking()
-            .Where(hero =>
-                hero.HeroId.StartsWith("demo-hero-") || DemoPlayerHeroIds.Contains(hero.HeroId)
-            )
-            .ToListAsync(cancellationToken);
         var existing = (
             await context
                 .HeroStatisticValues.AsNoTracking()

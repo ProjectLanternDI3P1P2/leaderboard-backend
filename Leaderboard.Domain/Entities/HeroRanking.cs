@@ -3,6 +3,8 @@ namespace Leaderboard.Domain.Entities;
 /// <summary>A hero ranking row. Development data is seeded until hero events feed this projection.</summary>
 public sealed class HeroRanking
 {
+    public const int XpPerLevel = 25_000;
+
     public string HeroId { get; set; } = string.Empty;
     public string HeroName { get; set; } = string.Empty;
     public string HeroClass { get; set; } = string.Empty;
