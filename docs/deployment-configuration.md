@@ -17,8 +17,14 @@ Le consommateur déclare sa file `leaderboard.raw-events` et sa file de rejet
 `leaderboard.raw-events.dead`. Par défaut, il s'abonne aux cinq exchanges durables
 `dungeon.events`, `combat.events`, `player.events`, `rewards.events`, `progression.events`.
 Le binding `#` conserve aussi les versions/types inconnus pour diagnostic.
-`RawEventConsumer__SourceExchanges__0`, etc. permettent la configuration du routage.
-Une liste vide utilise `RabbitMq__ExchangeName` pour un exchange agrégateur provisionné par OPS.
+Pour configurer une autre liste d'exchanges en écoute directe, renseigner
+`RawEventConsumer__SourceExchanges__0`, `RawEventConsumer__SourceExchanges__1`, etc.
+Cette liste remplace les exchanges par défaut.
+
+Sur k3s, définir `RawEventConsumer__UseBrokerExchangeOnly=true` et
+`RabbitMq__ExchangeName=progression.events` pour n'écouter que l'exchange agrégateur
+provisionné par OPS. Ce mode utilise le compte consommateur dont les droits sont
+limités à l'exchange agrégateur et aux files Leaderboard.
 
 `BatchSize=100`, `BatchTimeout=00:00:00.500`, `MaxAttempts=5`,
 `InitialBackoff=00:00:00.500`, `ReconnectDelay=00:00:05` sont les valeurs par défaut.

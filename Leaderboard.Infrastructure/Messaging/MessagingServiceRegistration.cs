@@ -84,7 +84,7 @@ public static class MessagingServiceRegistration
             || options.InitialBackoff < TimeSpan.Zero
             || options.ReconnectDelay <= TimeSpan.Zero
             || string.IsNullOrWhiteSpace(options.BindingKey)
-            || options.SourceExchanges.Any(string.IsNullOrWhiteSpace)
+            || options.SourceExchanges?.Any(string.IsNullOrWhiteSpace) == true
         )
         {
             throw new InvalidOperationException(

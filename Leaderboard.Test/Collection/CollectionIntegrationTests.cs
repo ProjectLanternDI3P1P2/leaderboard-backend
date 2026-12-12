@@ -11,6 +11,7 @@ using Leaderboard.Test.Integration.Warehouse;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Moq;
 using RabbitMQ.Client;
 
@@ -184,6 +185,73 @@ public sealed class CollectionIntegrationTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConfiguredRouting_ConsumesOnlyFromTheSelectedExchange(
+        bool useBrokerExchangeOnly
+    )
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using var warehouse = await WarehouseTestHarness.CreateAsync(cancellationToken);
+        await using var stack = await CollectorStack.CreateAsync(warehouse.RawEventStore);
+        string brokerExchange = $"{stack.Options.QueueName}.aggregate";
+        string directExchange = $"{stack.Options.QueueName}.direct";
+        string selectedExchange = useBrokerExchangeOnly ? brokerExchange : directExchange;
+        string unusedExchange = useBrokerExchangeOnly ? directExchange : brokerExchange;
+
+        try
+        {
+            await stack.Channel.ExchangeDeclareAsync(
+                unusedExchange,
+                ExchangeType.Topic,
+                durable: true,
+                cancellationToken: cancellationToken
+            );
+            using var host = stack.BuildHost(
+                warehouse.RawEventStore,
+                new Dictionary<string, string?>
+                {
+                    ["RabbitMq:ExchangeName"] = brokerExchange,
+                    ["RawEventConsumer:UseBrokerExchangeOnly"] = useBrokerExchangeOnly.ToString(),
+                    ["RawEventConsumer:SourceExchanges:0"] = directExchange,
+                }
+            );
+            host.Services.GetRequiredService<IOptions<RawEventConsumerOptions>>()
+                .Value.SourceExchanges.Should()
+                .Equal(directExchange);
+            await host.StartAsync(cancellationToken);
+            await stack.WaitForConsumerAsync();
+
+            var message = EventFixtures.Load("hero-created.json");
+            var ignored = message.Clone();
+            ignored.MessageId = Guid.NewGuid().ToString();
+            await stack.PublishAsync(
+                ignored,
+                ignored.ToByteArray(),
+                unusedExchange,
+                mandatory: false
+            );
+            await stack.PublishAsync(message, message.ToByteArray(), selectedExchange);
+
+            var receipts = await stack.WaitForReceiptsAsync(1);
+            receipts.Should().ContainSingle().Which.Exchange.Should().Be(selectedExchange);
+            receipts[0].Payload.Should().Equal(message.ToByteArray());
+            await host.StopAsync(cancellationToken);
+        }
+        finally
+        {
+            await stack.Channel.ExchangeDeleteAsync(
+                brokerExchange,
+                cancellationToken: CancellationToken.None
+            );
+            await stack.Channel.ExchangeDeleteAsync(
+                directExchange,
+                cancellationToken: CancellationToken.None
+            );
+        }
+    }
+
     private sealed class CollectorStack(
         IRawEventStore store,
         IConnection connection,
@@ -243,7 +311,10 @@ public sealed class CollectionIntegrationTests
             return result;
         }
 
-        public IHost BuildHost(IRawEventStore target)
+        public IHost BuildHost(
+            IRawEventStore target,
+            IReadOnlyDictionary<string, string?>? configuration = null
+        )
         {
             var builder = Host.CreateApplicationBuilder();
             builder.Configuration.Sources.Clear();
@@ -262,6 +333,8 @@ public sealed class CollectionIntegrationTests
                     ["RawEventConsumer:ReconnectDelay"] = "00:00:00.100",
                 }
             );
+            if (configuration is not null)
+                builder.Configuration.AddInMemoryCollection(configuration);
             builder
                 .Services.AddSingleton<IClock, SystemClock>()
                 .AddSingleton(target)
@@ -274,11 +347,16 @@ public sealed class CollectionIntegrationTests
                 (await channel.QueueDeclarePassiveAsync(Options.QueueName)).ConsumerCount > 0
             );
 
-        public async Task PublishAsync(GameEventEnvelope message, byte[] body) =>
+        public async Task PublishAsync(
+            GameEventEnvelope message,
+            byte[] body,
+            string? exchange = null,
+            bool mandatory = true
+        ) =>
             await channel.BasicPublishAsync(
-                message.EventType.Split('.')[0] + ".events",
+                exchange ?? message.EventType.Split('.')[0] + ".events",
                 $"{message.EventType}.v{message.EventVersion}",
-                true,
+                mandatory,
                 new BasicProperties
                 {
                     Persistent = true,

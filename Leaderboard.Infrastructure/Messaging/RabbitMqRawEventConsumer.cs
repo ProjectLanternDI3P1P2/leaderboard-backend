@@ -89,9 +89,7 @@ public sealed class RabbitMqRawEventConsumer(
             },
             cancellationToken: cancellationToken
         );
-        IEnumerable<string> sourceExchanges =
-            settings.SourceExchanges.Count > 0 ? settings.SourceExchanges : [broker.ExchangeName];
-        foreach (string exchange in sourceExchanges)
+        foreach (string exchange in settings.GetSourceExchanges(broker.ExchangeName))
         {
             await channel.ExchangeDeclareAsync(
                 exchange,
