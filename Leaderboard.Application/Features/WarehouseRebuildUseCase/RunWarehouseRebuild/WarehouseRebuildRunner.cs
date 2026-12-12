@@ -172,7 +172,10 @@ public sealed class WarehouseRebuildRunner(
             .ToList();
 
         await transaction.ApplyAsync(
-            PlayerActionAggregator.Aggregate(newEvents.SelectMany(actions => actions)),
+            PlayerActionAggregator.Aggregate(
+                newEvents.SelectMany(actions => actions),
+                rebuild.IncludesHeroLobbyStatistics
+            ),
             cancellationToken
         );
         List<HeroRankingDelta> heroes = newEvents

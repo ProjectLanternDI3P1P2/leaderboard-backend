@@ -6,6 +6,7 @@ namespace Leaderboard.Test.Warehouse;
 
 public class PlayerActionAggregatorTests
 {
+    private const string ParticipantJoined = "player.game-session-participant-joined";
     private static readonly DateTimeOffset Now = new(2026, 10, 21, 12, 0, 0, TimeSpan.Zero);
 
     private static PlayerAction Action(string playerId, string type, decimal value, int minute) =>
@@ -40,6 +41,43 @@ public class PlayerActionAggregatorTests
                 new PlayerActionStatisticsDelta("ari", "potion", 1, 0m),
                 new PlayerActionStatisticsDelta("bo", "attack", 1, 7m),
             ]);
+    }
+
+    [Fact]
+    public void Aggregate_ParticipantJoins_CountsEachHeroIndependentlyOfOtherActions()
+    {
+        PlayerAction[] actions =
+        [
+            Action("ari", ParticipantJoined, 0m, 1) with
+            {
+                HeroId = "hero-1",
+            },
+            Action("ari", ParticipantJoined, 0m, 2) with
+            {
+                HeroId = "hero-2",
+            },
+            Action("ari", ParticipantJoined, 0m, 3) with
+            {
+                HeroId = "hero-1",
+            },
+            Action("ari", "player.game-session-participant-left", 0m, 4) with
+            {
+                HeroId = "hero-1",
+            },
+        ];
+
+        WarehouseDelta delta = PlayerActionAggregator.Aggregate(actions);
+        delta
+            .HeroLobbies.Should()
+            .BeEquivalentTo([new HeroLobbyDelta("hero-1", 2), new HeroLobbyDelta("hero-2", 1)]);
+        delta.Players.Should().ContainSingle().Which.TotalActions.Should().Be(4);
+
+        WarehouseDelta legacy = PlayerActionAggregator.Aggregate(
+            actions,
+            includeHeroLobbyStatistics: false
+        );
+        legacy.HeroLobbies.Should().BeEmpty();
+        legacy.Actions.Should().BeEquivalentTo(delta.Actions);
     }
 
     [Fact]

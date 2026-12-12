@@ -75,7 +75,10 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                 message.EventType,
                 value,
                 message.OccurredAt.ToDateTimeOffset()
-            ))
+            )
+            {
+                HeroId = actor.HeroId,
+            })
             .ToArray();
     }
 }

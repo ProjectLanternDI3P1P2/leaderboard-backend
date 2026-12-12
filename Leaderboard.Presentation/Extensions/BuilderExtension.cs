@@ -1,6 +1,9 @@
 using System.Text.Json.Serialization;
+using Leaderboard.Application.Ports;
+using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Presentation.Extensions.LogExtension;
 using Leaderboard.Presentation.Middleware;
+using Microsoft.Extensions.Options;
 using Serilog;
 using Serilog.Templates;
 
@@ -40,7 +43,31 @@ public static class BuilderExtension
         ConfigureLogger(builder);
 
         builder.Services.AddTransient<ExceptionHandlingMiddleware>();
-        builder.Services.AddHttpClient();
+        builder
+            .Services.AddOptions<PlayerApiOptions>()
+            .BindConfiguration(PlayerApiOptions.SectionName);
+        builder
+            .Services.AddHttpClient<IPlayerHeroOwnershipClient, PlayerHeroOwnershipClient>(
+                (services, client) =>
+                {
+                    string? address = services
+                        .GetRequiredService<IOptions<PlayerApiOptions>>()
+                        .Value.BaseAddress;
+                    if (
+                        Uri.TryCreate(address, UriKind.Absolute, out Uri? baseAddress)
+                        && baseAddress.Scheme is "http" or "https"
+                        && string.IsNullOrEmpty(baseAddress.UserInfo)
+                    )
+                    {
+                        client.BaseAddress = baseAddress;
+                    }
+
+                    client.Timeout = TimeSpan.FromSeconds(3);
+                }
+            )
+            .ConfigurePrimaryHttpMessageHandler(() =>
+                new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }
+            );
 
         return builder;
     }

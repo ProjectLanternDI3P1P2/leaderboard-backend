@@ -66,6 +66,17 @@ par message de la PR #14. Elle ne redemande pas les événements aux producteurs
 Le classement reste celui de la dernière génération reconstruite ; aucune projection
 incrémentale supplémentaire n'est introduite par cette fusion.
 
+## Statistiques privées du héros
+
+`PlayerApi__BaseAddress` pointe vers l’API HTTP interne de Player. Compose utilise
+`http://player:8080` et k3s `http://player-api.player.svc.cluster.local:8080`.
+Leaderboard transmet le `X-User-Id` de la gateway à Player pour vérifier que le
+héros appartient au compte avant de lire ses statistiques.
+
+La génération active expose `lobbies_joined` à partir des événements
+`ParticipantJoined` validés et dédupliqués. Le worker reprogramme automatiquement
+une génération complète si la génération active précède cette projection.
+
 ## Développement et tests
 
 `docker compose up --build` démarre PostgreSQL, RabbitMQ, MongoDB 8 en replica set

@@ -10,8 +10,7 @@ using NpgsqlTypes;
 namespace Leaderboard.Infrastructure.Persistence.Warehouse;
 
 /// <summary>
-/// One batch written with set-based statements: a whole batch costs three round trips,
-/// whatever its size, which keeps a 5 million event rebuild within its time budget.
+/// Writes each batch with set-based statements, keeping round trips independent of batch size.
 /// </summary>
 public sealed class PostgresWarehouseBatch(
     LeaderboardDbContext dbContext,
@@ -63,6 +62,15 @@ public sealed class PostgresWarehouseBatch(
             level = greatest(s.level, excluded.level),
             first_seen_at = least(s.first_seen_at, excluded.first_seen_at),
             last_activity_at = greatest(s.last_activity_at, excluded.last_activity_at)
+        """;
+
+    private const string ApplyHeroLobbiesSql = $"""
+        INSERT INTO {HeroLobbyStatisticConfiguration.TableName} AS s
+            (generation_id, hero_id, lobbies_joined)
+        SELECT @generation_id, d.hero_id, d.lobbies_joined
+        FROM unnest(@hero_ids, @lobbies_joined) AS d(hero_id, lobbies_joined)
+        ON CONFLICT (generation_id, hero_id) DO UPDATE SET
+            lobbies_joined = s.lobbies_joined + excluded.lobbies_joined
         """;
 
     public async Task<IReadOnlySet<Guid>> RegisterMessagesAsync(
@@ -152,6 +160,27 @@ public sealed class PostgresWarehouseBatch(
                 )
             );
             await actions.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        if (delta.HeroLobbies.Count > 0)
+        {
+            await using NpgsqlCommand heroLobbies = CreateCommand(ApplyHeroLobbiesSql);
+            heroLobbies.Parameters.Add(Uuid("generation_id", generationId));
+            heroLobbies.Parameters.Add(
+                Array(
+                    "hero_ids",
+                    NpgsqlDbType.Text,
+                    delta.HeroLobbies.Select(hero => hero.HeroId).ToArray()
+                )
+            );
+            heroLobbies.Parameters.Add(
+                Array(
+                    "lobbies_joined",
+                    NpgsqlDbType.Bigint,
+                    delta.HeroLobbies.Select(hero => hero.LobbiesJoined).ToArray()
+                )
+            );
+            await heroLobbies.ExecuteNonQueryAsync(cancellationToken);
         }
     }
 

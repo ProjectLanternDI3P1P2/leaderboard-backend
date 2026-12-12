@@ -17,6 +17,9 @@ public class WarehouseRebuild
     /// <summary>The warehouse generation this rebuild writes; activated once complete.</summary>
     public Guid GenerationId { get; private set; }
 
+    /// <summary>Whether this generation calculates hero lobby counts from its first batch.</summary>
+    public bool IncludesHeroLobbyStatistics { get; private set; }
+
     public WarehouseRebuildStatus Status { get; private set; }
     public DateTimeOffset RequestedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -87,6 +90,9 @@ public class WarehouseRebuild
         }
 
         Status = WarehouseRebuildStatus.Running;
+        // A legacy checkpoint has already skipped part of the history for this projection.
+        if (EventsProcessed == 0)
+            IncludesHeroLobbyStatistics = true;
         AttemptCount++;
         UpdatedAt = now;
     }

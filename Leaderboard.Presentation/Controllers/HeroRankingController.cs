@@ -1,11 +1,15 @@
 using Leaderboard.Application.Features.HeroRanking;
+using Leaderboard.Application.Ports;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Leaderboard.Presentation.Controllers;
 
 [ApiController]
 [Route("api/leaderboard/v1")]
-public sealed class HeroRankingController(IHeroRankingQueries queries) : ControllerBase
+public sealed class HeroRankingController(
+    IHeroRankingQueries queries,
+    IPlayerHeroOwnershipClient ownership
+) : ControllerBase
 {
     [HttpGet("heroes")]
     public async Task<IActionResult> GetHeroes(
@@ -90,10 +94,21 @@ public sealed class HeroRankingController(IHeroRankingQueries queries) : Control
             return Unauthorized();
         if (playerId != "me" && playerId != authenticatedPlayer)
             return StatusCode(StatusCodes.Status403Forbidden);
-        HeroRankingDetail? detail = await queries.GetDetailAsync(heroId, cancellationToken);
-        if (detail is not null && detail.PlayerId != authenticatedPlayer)
+        if (!Guid.TryParse(heroId, out Guid playerHeroId) || playerHeroId == Guid.Empty)
             return StatusCode(StatusCodes.Status403Forbidden);
-        return Ok(await queries.GetStatisticsAsync(heroId, cancellationToken));
+
+        return await ownership.CheckAsync(
+            authenticatedPlayer,
+            playerHeroId,
+            cancellationToken
+        ) switch
+        {
+            HeroOwnership.Owned => Ok(
+                await queries.GetStatisticsAsync(playerHeroId.ToString("D"), cancellationToken)
+            ),
+            HeroOwnership.Denied => StatusCode(StatusCodes.Status403Forbidden),
+            _ => StatusCode(StatusCodes.Status503ServiceUnavailable),
+        };
     }
 
     private static string? ValidateRankingRequest(

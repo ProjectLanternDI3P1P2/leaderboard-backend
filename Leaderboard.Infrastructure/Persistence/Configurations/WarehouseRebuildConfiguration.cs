@@ -19,6 +19,10 @@ public class WarehouseRebuildConfiguration : IEntityTypeConfiguration<WarehouseR
 
         builder.Property(r => r.Id).HasColumnName("id");
         builder.Property(r => r.GenerationId).HasColumnName("generation_id");
+        builder.HasIndex(r => r.GenerationId);
+        builder
+            .Property(r => r.IncludesHeroLobbyStatistics)
+            .HasColumnName("includes_hero_lobby_statistics");
         builder
             .Property(r => r.Status)
             .HasColumnName("status")
