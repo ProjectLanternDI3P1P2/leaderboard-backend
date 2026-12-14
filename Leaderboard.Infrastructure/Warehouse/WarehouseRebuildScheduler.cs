@@ -21,7 +21,7 @@ public sealed class WarehouseRebuildScheduler(
     {
         RebuildProgress progress = await ReadProgressAsync(cancellationToken);
         if (
-            !progress.RequiresLobbyBackfill
+            !progress.RequiresHeroStatisticsBackfill
             && !await rawEvents.HasValidEventsAsync(progress.Cutoff, now, cancellationToken)
         )
             return;
@@ -78,9 +78,13 @@ public sealed class WarehouseRebuildScheduler(
                     && !dbContext.WarehouseRebuilds.Any(rebuild =>
                         rebuild.GenerationId == state.ActiveGenerationId
                         && rebuild.IncludesHeroLobbyStatistics
+                        && rebuild.IncludesHeroDungeonStatistics
                     )
             ))
             .SingleAsync(cancellationToken);
 
-    private sealed record RebuildProgress(DateTimeOffset Cutoff, bool RequiresLobbyBackfill);
+    private sealed record RebuildProgress(
+        DateTimeOffset Cutoff,
+        bool RequiresHeroStatisticsBackfill
+    );
 }

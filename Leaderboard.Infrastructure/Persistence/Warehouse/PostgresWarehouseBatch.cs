@@ -73,6 +73,15 @@ public sealed class PostgresWarehouseBatch(
             lobbies_joined = s.lobbies_joined + excluded.lobbies_joined
         """;
 
+    private const string ApplyHeroDungeonsSql = $"""
+        INSERT INTO {HeroDungeonStatisticConfiguration.TableName} AS s
+            (generation_id, hero_id, dungeons_started)
+        SELECT @generation_id, d.hero_id, d.dungeons_started
+        FROM unnest(@hero_ids, @dungeons_started) AS d(hero_id, dungeons_started)
+        ON CONFLICT (generation_id, hero_id) DO UPDATE SET
+            dungeons_started = s.dungeons_started + excluded.dungeons_started
+        """;
+
     public async Task<IReadOnlySet<Guid>> RegisterMessagesAsync(
         IReadOnlyCollection<Guid> messageIds,
         CancellationToken cancellationToken
@@ -181,6 +190,27 @@ public sealed class PostgresWarehouseBatch(
                 )
             );
             await heroLobbies.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        if (delta.HeroDungeons.Count > 0)
+        {
+            await using NpgsqlCommand heroDungeons = CreateCommand(ApplyHeroDungeonsSql);
+            heroDungeons.Parameters.Add(Uuid("generation_id", generationId));
+            heroDungeons.Parameters.Add(
+                Array(
+                    "hero_ids",
+                    NpgsqlDbType.Text,
+                    delta.HeroDungeons.Select(hero => hero.HeroId).ToArray()
+                )
+            );
+            heroDungeons.Parameters.Add(
+                Array(
+                    "dungeons_started",
+                    NpgsqlDbType.Bigint,
+                    delta.HeroDungeons.Select(hero => hero.DungeonsStarted).ToArray()
+                )
+            );
+            await heroDungeons.ExecuteNonQueryAsync(cancellationToken);
         }
     }
 

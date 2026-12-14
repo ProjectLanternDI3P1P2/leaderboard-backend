@@ -23,6 +23,26 @@ namespace Leaderboard.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroDungeonStatistic", b =>
+                {
+                    b.Property<Guid>("GenerationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("generation_id");
+
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("hero_id");
+
+                    b.Property<long>("DungeonsStarted")
+                        .HasColumnType("bigint")
+                        .HasColumnName("dungeons_started");
+
+                    b.HasKey("GenerationId", "HeroId");
+
+                    b.ToTable("warehouse_hero_dungeon_statistics", (string)null);
+                });
+
             modelBuilder.Entity("Leaderboard.Domain.Entities.HeroLobbyStatistic", b =>
                 {
                     b.Property<Guid>("GenerationId")
@@ -344,6 +364,10 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.Property<Guid>("GenerationId")
                         .HasColumnType("uuid")
                         .HasColumnName("generation_id");
+
+                    b.Property<bool>("IncludesHeroDungeonStatistics")
+                        .HasColumnType("boolean")
+                        .HasColumnName("includes_hero_dungeon_statistics");
 
                     b.Property<bool>("IncludesHeroLobbyStatistics")
                         .HasColumnType("boolean")

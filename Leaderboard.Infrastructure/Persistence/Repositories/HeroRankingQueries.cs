@@ -163,17 +163,30 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
                             .Select(statistic => statistic.LobbiesJoined)
                             .FirstOrDefault()
                     : null,
+                DungeonsStarted = dbContext.WarehouseRebuilds.Any(rebuild =>
+                    rebuild.GenerationId == state.ActiveGenerationId
+                    && rebuild.IncludesHeroDungeonStatistics
+                )
+                    ? (long?)
+                        dbContext
+                            .HeroDungeonStatistics.Where(statistic =>
+                                statistic.GenerationId == state.ActiveGenerationId
+                                && statistic.HeroId == heroId
+                            )
+                            .Select(statistic => statistic.DungeonsStarted)
+                            .FirstOrDefault()
+                    : null,
             })
             .SingleOrDefaultAsync(cancellationToken);
         if (live is not null)
         {
-            return new HeroStatistics(
-                heroId,
-                live.ActivatedAt,
-                false,
-                false,
-                live.LobbiesJoined is long count ? [new("lobbies_joined", count)] : []
-            );
+            List<HeroStatistic> statistics = [];
+            if (live.LobbiesJoined is long lobbies)
+                statistics.Add(new("lobbies_joined", lobbies));
+            if (live.DungeonsStarted is long dungeons)
+                statistics.Add(new("dungeons_started", dungeons));
+
+            return new HeroStatistics(heroId, live.ActivatedAt, false, false, statistics);
         }
 
         HeroRanking? hero = await dbContext

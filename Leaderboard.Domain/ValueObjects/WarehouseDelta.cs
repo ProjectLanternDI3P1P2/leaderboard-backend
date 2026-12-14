@@ -7,6 +7,7 @@ public sealed record WarehouseDelta(
 )
 {
     public IReadOnlyList<HeroLobbyDelta> HeroLobbies { get; init; } = [];
+    public IReadOnlyList<HeroDungeonDelta> HeroDungeons { get; init; } = [];
 }
 
 public sealed record PlayerStatisticsDelta(
@@ -23,3 +24,5 @@ public sealed record PlayerActionStatisticsDelta(
 );
 
 public sealed record HeroLobbyDelta(string HeroId, long LobbiesJoined);
+
+public sealed record HeroDungeonDelta(string HeroId, long DungeonsStarted);

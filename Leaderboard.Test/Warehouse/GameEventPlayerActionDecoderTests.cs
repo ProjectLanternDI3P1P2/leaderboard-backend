@@ -76,7 +76,7 @@ public class GameEventPlayerActionDecoderTests
     }
 
     [Fact]
-    public void Decode_GroupEvent_ContributesOncePerPlayerEvenWithSeveralHeroes()
+    public void Decode_DungeonStart_RetainsEveryHeroAndCountsThePlayerOnce()
     {
         var message = EventFixtures.Load("run-started.json");
         var participants = message.DungeonRunStarted.Participants;
@@ -86,9 +86,12 @@ public class GameEventPlayerActionDecoderTests
         GameEventContract.Validate(message).Should().BeEmpty();
         var actions = decoder.Decode(RawEventBuilder.FromEnvelope(message, RawEventBuilder.Origin));
         actions
-            .Select(a => a.PlayerId)
+            .Select(action => action.HeroId)
             .Should()
-            .BeEquivalentTo(participants.Take(2).Select(a => a.PlayerId));
+            .BeEquivalentTo(participants.Select(actor => actor.HeroId));
+        var delta = Leaderboard.Domain.Services.PlayerActionAggregator.Aggregate(actions);
+        delta.HeroDungeons.Should().HaveCount(3);
+        delta.Players.Should().HaveCount(2).And.OnlyContain(player => player.TotalActions == 1);
     }
 
     [Fact]
