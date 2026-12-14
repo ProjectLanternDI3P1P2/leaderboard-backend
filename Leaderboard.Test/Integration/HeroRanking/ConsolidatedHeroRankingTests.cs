@@ -2,6 +2,9 @@ using Leaderboard.Application.Features.WarehouseRebuildUseCase;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Repositories;
+using Leaderboard.Infrastructure.Persistence.Warehouse;
+using Leaderboard.Infrastructure.Warehouse;
+using Leaderboard.Test.Collection;
 using Leaderboard.Test.Integration.Warehouse;
 using Leaderboard.Test.Warehouse;
 using Microsoft.EntityFrameworkCore;
@@ -135,6 +138,78 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
         await harness.ResumeAsync(second.Id, TestContext.Current.CancellationToken);
         await harness.RunAsync(1, TestContext.Current.CancellationToken);
         Assert.Equal(2000, (await ReadPublicAsync()).Entries.Single().TotalXp);
+    }
+
+    [Fact]
+    public async Task Legacy_generation_rebuilds_lobby_counts_by_hero_without_new_receipts()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        DateTimeOffset firstReceipt = RawEventBuilder.Origin;
+        RawEvent firstJoin = ParticipantJoined(HeroId(1), firstReceipt);
+        await harness.RawEventStore.AppendAsync(
+            [
+                firstJoin,
+                ParticipantJoined(HeroId(1), firstReceipt.AddSeconds(1)),
+                ParticipantJoined(HeroId(2), firstReceipt.AddSeconds(2)),
+                RawEventBuilder.Redelivery(firstJoin, firstReceipt.AddSeconds(3)),
+            ],
+            cancellationToken
+        );
+
+        WarehouseRebuild legacy = WarehouseRebuild.Request(firstReceipt.AddDays(1));
+        legacy.Start(legacy.RequestedAt);
+        legacy.Complete(legacy.RequestedAt);
+        await using LeaderboardDbContext database = harness.CreateDbContext();
+        database.WarehouseRebuilds.Add(legacy);
+        await database.SaveChangesAsync(cancellationToken);
+        await new PostgresWarehouseStore(database).ActivateAsync(legacy, cancellationToken);
+        await database
+            .WarehouseRebuilds.Where(rebuild => rebuild.Id == legacy.Id)
+            .ExecuteUpdateAsync(
+                update => update.SetProperty(rebuild => rebuild.IncludesHeroLobbyStatistics, false),
+                cancellationToken
+            );
+        var queries = new HeroRankingQueries(database);
+        Assert.Empty((await queries.GetStatisticsAsync(HeroId(1), cancellationToken)).Statistics);
+        var scheduler = new WarehouseRebuildScheduler(database, harness.RawEventStore);
+        DateTimeOffset now = legacy.ConsolidatedUntil.AddDays(1);
+        Assert.False(
+            await harness.RawEventStore.HasValidEventsAsync(
+                legacy.ConsolidatedUntil,
+                now,
+                cancellationToken
+            )
+        );
+        await scheduler.ScheduleIfNeededAsync(now, TimeSpan.FromMinutes(1), cancellationToken);
+        await harness.RunAsync(1, cancellationToken);
+
+        long[] expectedCounts = [2, 1, 0];
+        for (int index = 0; index < expectedCounts.Length; index++)
+        {
+            var statistics = await queries.GetStatisticsAsync(HeroId(index + 1), cancellationToken);
+            var lobbyCount = Assert.Single(statistics.Statistics);
+            Assert.Equal("lobbies_joined", lobbyCount.Key);
+            Assert.Equal(expectedCounts[index], lobbyCount.Value);
+            Assert.False(statistics.IsDemo);
+            Assert.NotNull(statistics.ConsolidatedAt);
+        }
+
+        Assert.Empty((await ReadPublicAsync()).Entries);
+        await scheduler.ScheduleIfNeededAsync(
+            now.AddMinutes(1),
+            TimeSpan.FromMinutes(1),
+            cancellationToken
+        );
+        Assert.Equal(2, await database.WarehouseRebuilds.CountAsync(cancellationToken));
+    }
+
+    private static RawEvent ParticipantJoined(string heroId, DateTimeOffset receivedAt)
+    {
+        var envelope = EventFixtures.Load("participant-creator.json");
+        envelope.MessageId = Guid.NewGuid().ToString("D");
+        envelope.ParticipantJoined.Actor.PlayerId = RawEventBuilder.Ari;
+        envelope.ParticipantJoined.Actor.HeroId = heroId;
+        return RawEventBuilder.FromEnvelope(envelope, receivedAt);
     }
 
     [Fact]

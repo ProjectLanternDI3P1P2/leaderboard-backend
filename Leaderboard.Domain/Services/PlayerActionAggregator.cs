@@ -9,7 +9,12 @@ namespace Leaderboard.Domain.Services;
 /// </summary>
 public static class PlayerActionAggregator
 {
-    public static WarehouseDelta Aggregate(IEnumerable<PlayerAction> actions)
+    private const string ParticipantJoined = "player.game-session-participant-joined";
+
+    public static WarehouseDelta Aggregate(
+        IEnumerable<PlayerAction> actions,
+        bool includeHeroLobbyStatistics = true
+    )
     {
         List<PlayerAction> all = [.. actions];
 
@@ -34,6 +39,15 @@ public static class PlayerActionAggregator
                 )),
         ];
 
-        return new WarehouseDelta(players, perAction);
+        IReadOnlyList<HeroLobbyDelta> heroLobbies = includeHeroLobbyStatistics
+            ? all.Where(action =>
+                    action.ActionType == ParticipantJoined && action.HeroId is not null
+                )
+                .GroupBy(action => action.HeroId!, StringComparer.Ordinal)
+                .Select(group => new HeroLobbyDelta(group.Key, group.LongCount()))
+                .ToList()
+            : [];
+
+        return new WarehouseDelta(players, perAction) { HeroLobbies = heroLobbies };
     }
 }

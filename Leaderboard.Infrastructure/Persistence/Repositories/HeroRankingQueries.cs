@@ -142,14 +142,47 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         CancellationToken cancellationToken
     )
     {
-        HeroRanking? hero = await FindAsync(heroId, cancellationToken);
+        var live = await dbContext
+            .WarehouseState.AsNoTracking()
+            .Where(state =>
+                state.Id == WarehouseState.SingletonId && state.ActiveGenerationId != null
+            )
+            .Select(state => new
+            {
+                state.ActivatedAt,
+                LobbiesJoined = dbContext.WarehouseRebuilds.Any(rebuild =>
+                    rebuild.GenerationId == state.ActiveGenerationId
+                    && rebuild.IncludesHeroLobbyStatistics
+                )
+                    ? (long?)
+                        dbContext
+                            .HeroLobbyStatistics.Where(statistic =>
+                                statistic.GenerationId == state.ActiveGenerationId
+                                && statistic.HeroId == heroId
+                            )
+                            .Select(statistic => statistic.LobbiesJoined)
+                            .FirstOrDefault()
+                    : null,
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (live is not null)
+        {
+            return new HeroStatistics(
+                heroId,
+                live.ActivatedAt,
+                false,
+                false,
+                live.LobbiesJoined is long count ? [new("lobbies_joined", count)] : []
+            );
+        }
+
+        HeroRanking? hero = await dbContext
+            .HeroRankings.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.HeroId == heroId, cancellationToken);
         if (hero is null)
         {
             return new HeroStatistics(heroId, null, false, false, []);
         }
-
-        if (await ActiveGenerationIdAsync(cancellationToken) is not null)
-            return new HeroStatistics(heroId, hero.SeededAt, false, false, []);
 
         List<HeroStatisticValue> values = await dbContext
             .HeroStatisticValues.AsNoTracking()
@@ -184,16 +217,6 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             .HeroRankings.AsNoTracking()
             .SingleOrDefaultAsync(hero => hero.HeroId == heroId, cancellationToken);
     }
-
-    private async Task<Guid?> ActiveGenerationIdAsync(CancellationToken cancellationToken) =>
-        (
-            await dbContext
-                .WarehouseState.AsNoTracking()
-                .SingleOrDefaultAsync(
-                    item => item.Id == WarehouseState.SingletonId,
-                    cancellationToken
-                )
-        )?.ActiveGenerationId;
 
     private async Task<RankingData> ReadRankingAsync(
         string period,

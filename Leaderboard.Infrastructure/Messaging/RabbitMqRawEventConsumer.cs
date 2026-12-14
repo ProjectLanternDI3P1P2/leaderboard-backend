@@ -66,46 +66,9 @@ public sealed class RabbitMqRawEventConsumer(
             cancellationToken: cancellationToken
         );
 
-        await channel.QueueDeclareAsync(
-            settings.DeadLetterQueueName,
-            durable: true,
-            exclusive: false,
-            autoDelete: false,
-            arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" },
-            cancellationToken: cancellationToken
-        );
-        await channel.QueueDeclareAsync(
-            settings.QueueName,
-            durable: true,
-            exclusive: false,
-            autoDelete: false,
-            arguments: new Dictionary<string, object?>
-            {
-                ["x-queue-type"] = "quorum",
-                ["x-overflow"] = "reject-publish",
-                ["x-dead-letter-strategy"] = "at-least-once",
-                ["x-dead-letter-exchange"] = string.Empty,
-                ["x-dead-letter-routing-key"] = settings.DeadLetterQueueName,
-            },
-            cancellationToken: cancellationToken
-        );
-        IEnumerable<string> sourceExchanges =
-            settings.SourceExchanges.Count > 0 ? settings.SourceExchanges : [broker.ExchangeName];
-        foreach (string exchange in sourceExchanges)
+        if (!settings.TopologyProvisioned)
         {
-            await channel.ExchangeDeclareAsync(
-                exchange,
-                ExchangeType.Topic,
-                durable: true,
-                autoDelete: false,
-                cancellationToken: cancellationToken
-            );
-            await channel.QueueBindAsync(
-                settings.QueueName,
-                exchange,
-                settings.BindingKey,
-                cancellationToken: cancellationToken
-            );
+            await DeclareTopologyAsync(channel, broker, settings, cancellationToken);
         }
         await channel.BasicQosAsync(0, (ushort)settings.BatchSize, false, cancellationToken);
 
@@ -132,6 +95,8 @@ public sealed class RabbitMqRawEventConsumer(
                 cancellationToken
             );
         };
+
+        // RabbitMQ checks that the queue exists and that the account may read it.
         await channel.BasicConsumeAsync(
             settings.QueueName,
             autoAck: false,
@@ -147,6 +112,54 @@ public sealed class RabbitMqRawEventConsumer(
                 cancellationToken
             );
             await processor.ProcessAsync(batch, acknowledger, cancellationToken);
+        }
+    }
+
+    private static async Task DeclareTopologyAsync(
+        IChannel channel,
+        RabbitMqOptions broker,
+        RawEventConsumerOptions settings,
+        CancellationToken cancellationToken
+    )
+    {
+        await channel.QueueDeclareAsync(
+            settings.DeadLetterQueueName,
+            durable: true,
+            exclusive: false,
+            autoDelete: false,
+            arguments: new Dictionary<string, object?> { ["x-queue-type"] = "quorum" },
+            cancellationToken: cancellationToken
+        );
+        await channel.QueueDeclareAsync(
+            settings.QueueName,
+            durable: true,
+            exclusive: false,
+            autoDelete: false,
+            arguments: new Dictionary<string, object?>
+            {
+                ["x-queue-type"] = "quorum",
+                ["x-overflow"] = "reject-publish",
+                ["x-dead-letter-strategy"] = "at-least-once",
+                ["x-dead-letter-exchange"] = string.Empty,
+                ["x-dead-letter-routing-key"] = settings.DeadLetterQueueName,
+            },
+            cancellationToken: cancellationToken
+        );
+        foreach (string exchange in settings.GetSourceExchanges(broker.ExchangeName))
+        {
+            await channel.ExchangeDeclareAsync(
+                exchange,
+                ExchangeType.Topic,
+                durable: true,
+                autoDelete: false,
+                cancellationToken: cancellationToken
+            );
+            await channel.QueueBindAsync(
+                settings.QueueName,
+                exchange,
+                settings.BindingKey,
+                cancellationToken: cancellationToken
+            );
         }
     }
 

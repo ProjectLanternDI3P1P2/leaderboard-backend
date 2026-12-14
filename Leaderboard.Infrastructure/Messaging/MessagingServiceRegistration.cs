@@ -78,13 +78,18 @@ public static class MessagingServiceRegistration
             options.BatchSize is < 1 or > ushort.MaxValue
             || options.MaxAttempts < 1
             || string.IsNullOrWhiteSpace(options.QueueName)
-            || string.IsNullOrWhiteSpace(options.DeadLetterQueueName)
-            || options.QueueName == options.DeadLetterQueueName
             || options.BatchTimeout <= TimeSpan.Zero
             || options.InitialBackoff < TimeSpan.Zero
             || options.ReconnectDelay <= TimeSpan.Zero
-            || string.IsNullOrWhiteSpace(options.BindingKey)
-            || options.SourceExchanges.Any(string.IsNullOrWhiteSpace)
+            || (
+                !options.TopologyProvisioned
+                && (
+                    string.IsNullOrWhiteSpace(options.DeadLetterQueueName)
+                    || options.QueueName == options.DeadLetterQueueName
+                    || string.IsNullOrWhiteSpace(options.BindingKey)
+                    || options.SourceExchanges?.Any(string.IsNullOrWhiteSpace) == true
+                )
+            )
         )
         {
             throw new InvalidOperationException(

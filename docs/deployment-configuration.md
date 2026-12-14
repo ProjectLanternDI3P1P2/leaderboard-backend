@@ -13,12 +13,19 @@ Les paramètres de connexion sont `RabbitMq__HostName`, `Port`, `VirtualHost`,
 `UserName` et `Password`. Les exemples complets sont dans
 [.env.rabbitmq.example](../.env.rabbitmq.example) ; ils ne sont pas chargés automatiquement.
 
-Le consommateur déclare sa file `leaderboard.raw-events` et sa file de rejet
-`leaderboard.raw-events.dead`. Par défaut, il s'abonne aux cinq exchanges durables
+Dans la pile autonome, le consommateur déclare sa file `leaderboard.raw-events` et
+sa file de rejet `leaderboard.raw-events.dead`, puis s'abonne aux cinq exchanges durables
 `dungeon.events`, `combat.events`, `player.events`, `rewards.events`, `progression.events`.
 Le binding `#` conserve aussi les versions/types inconnus pour diagnostic.
-`RawEventConsumer__SourceExchanges__0`, etc. permettent la configuration du routage.
-Une liste vide utilise `RabbitMq__ExchangeName` pour un exchange agrégateur provisionné par OPS.
+Pour configurer une autre liste d'exchanges en écoute directe, renseigner
+`RawEventConsumer__SourceExchanges__0`, `RawEventConsumer__SourceExchanges__1`, etc.
+Cette liste remplace les exchanges par défaut.
+
+Dans la pile Compose partagée et sur k3s, définir `RawEventConsumer__TopologyProvisioned=true`.
+La plateforme crée les deux files quorum, les liaisons `#` depuis les cinq exchanges
+et le routage des rejets vers `leaderboard.raw-events.dead`. Leaderboard ouvre une
+consommation sur `leaderboard.raw-events` avec un compte qui a seulement le droit
+de lecture sur cette file. Si la file est absente, le consommateur retente la connexion.
 
 `BatchSize=100`, `BatchTimeout=00:00:00.500`, `MaxAttempts=5`,
 `InitialBackoff=00:00:00.500`, `ReconnectDelay=00:00:05` sont les valeurs par défaut.
@@ -37,7 +44,7 @@ Les métadonnées extraites et le statut de validation sont stockés séparémen
 Le rôle applicatif doit autoriser `insert` et `find`, sans update/delete/DDL.
 En développement l'application initialise la collection ; en déploiement, un compte
 de migration exécute `RawEventCollectionInitializer.EnsureAsync` avant le démarrage.
-OPS fournit TLS, secrets, permissions de déclaration RabbitMQ, sauvegardes et capacité.
+OPS fournit TLS, secrets, topologie et permissions RabbitMQ, sauvegardes et capacité.
 Le mode `--migrate` existant applique uniquement les migrations PostgreSQL.
 
 ## PostgreSQL et reconstruction (PR #14)
@@ -60,6 +67,17 @@ par message de la PR #14. Elle ne redemande pas les événements aux producteurs
 Le classement reste celui de la dernière génération reconstruite ; aucune projection
 incrémentale supplémentaire n'est introduite par cette fusion.
 
+## Statistiques privées du héros
+
+`PlayerApi__BaseAddress` pointe vers l’API HTTP interne de Player. Compose utilise
+`http://player:8080` et k3s `http://player-api.player.svc.cluster.local:8080`.
+Leaderboard transmet le `X-User-Id` de la gateway à Player pour vérifier que le
+héros appartient au compte avant de lire ses statistiques.
+
+La génération active expose `lobbies_joined` à partir des événements
+`ParticipantJoined` validés et dédupliqués. Le worker reprogramme automatiquement
+une génération complète si la génération active précède cette projection.
+
 ## Développement et tests
 
 `docker compose up --build` démarre PostgreSQL, RabbitMQ, MongoDB 8 en replica set
@@ -70,6 +88,9 @@ avec la version/configuration du serveur.
 Les tests créent des bases et des files isolées. Variables disponibles :
 `LEADERBOARD_TEST_DATABASE_CONNECTION`, `LEADERBOARD_TEST_MONGO_CONNECTION`,
 `LEADERBOARD_TEST_MONGO_USER`, `LEADERBOARD_TEST_MONGO_SECRET`,
-`LEADERBOARD_TEST_RABBITMQ_USER`, `LEADERBOARD_TEST_RABBITMQ_PASSWORD`.
+`LEADERBOARD_TEST_RABBITMQ_USER`, `LEADERBOARD_TEST_RABBITMQ_PASSWORD`,
+`LEADERBOARD_TEST_RABBITMQ_MANAGEMENT_URL` (par défaut `http://localhost:15672/`).
+Le compte RabbitMQ des tests crée un utilisateur temporaire via le plugin de gestion
+pour vérifier la consommation avec le seul droit de lecture.
 L'authentification MongoDB est nécessaire pour vérifier les permissions append-only.
 La CI démarre un unique MongoDB avec replica set et authentification.

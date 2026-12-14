@@ -29,6 +29,18 @@ public class GameEventPlayerActionDecoderTests
     }
 
     [Fact]
+    public void Decode_ParticipantJoined_RetainsTheJoiningHeroId()
+    {
+        var message = EventFixtures.Load("participant-creator.json");
+        decoder
+            .Decode(RawEventBuilder.FromEnvelope(message, RawEventBuilder.Origin))
+            .Should()
+            .ContainSingle()
+            .Which.HeroId.Should()
+            .Be(message.ParticipantJoined.Actor.HeroId);
+    }
+
+    [Fact]
     public void Decode_AllSixteenContractEvents_ContributesOncePerPlayer()
     {
         var messages = EventFixtures.Catalogue().ToArray();
