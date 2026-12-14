@@ -66,6 +66,62 @@ public sealed class RabbitMqRawEventConsumer(
             cancellationToken: cancellationToken
         );
 
+        if (!settings.TopologyProvisioned)
+        {
+            await DeclareTopologyAsync(channel, broker, settings, cancellationToken);
+        }
+        await channel.BasicQosAsync(0, (ushort)settings.BatchSize, false, cancellationToken);
+
+        Channel<RawEventDelivery> deliveries = Channel.CreateUnbounded<RawEventDelivery>();
+        channel.ChannelShutdownAsync += (_, _) =>
+        {
+            deliveries.Writer.TryComplete(new IOException("RabbitMQ consumer channel closed."));
+            return Task.CompletedTask;
+        };
+        AsyncEventingBasicConsumer consumer = new(channel);
+        consumer.ReceivedAsync += async (_, args) =>
+        {
+            // receivedAt is set here, on receipt, before any batching.
+            await deliveries.Writer.WriteAsync(
+                new RawEventDelivery(
+                    args.DeliveryTag,
+                    args.Body.ToArray(),
+                    clock.UtcNow,
+                    args.Exchange,
+                    args.RoutingKey,
+                    args.BasicProperties.MessageId,
+                    args.Redelivered
+                ),
+                cancellationToken
+            );
+        };
+
+        // RabbitMQ checks that the queue exists and that the account may read it.
+        await channel.BasicConsumeAsync(
+            settings.QueueName,
+            autoAck: false,
+            consumer,
+            cancellationToken
+        );
+
+        var acknowledger = new ChannelAcknowledger(channel);
+        while (await deliveries.Reader.WaitToReadAsync(cancellationToken))
+        {
+            List<RawEventDelivery> batch = await processor.ReadBatchAsync(
+                deliveries.Reader,
+                cancellationToken
+            );
+            await processor.ProcessAsync(batch, acknowledger, cancellationToken);
+        }
+    }
+
+    private static async Task DeclareTopologyAsync(
+        IChannel channel,
+        RabbitMqOptions broker,
+        RawEventConsumerOptions settings,
+        CancellationToken cancellationToken
+    )
+    {
         await channel.QueueDeclareAsync(
             settings.DeadLetterQueueName,
             durable: true,
@@ -104,47 +160,6 @@ public sealed class RabbitMqRawEventConsumer(
                 settings.BindingKey,
                 cancellationToken: cancellationToken
             );
-        }
-        await channel.BasicQosAsync(0, (ushort)settings.BatchSize, false, cancellationToken);
-
-        Channel<RawEventDelivery> deliveries = Channel.CreateUnbounded<RawEventDelivery>();
-        channel.ChannelShutdownAsync += (_, _) =>
-        {
-            deliveries.Writer.TryComplete(new IOException("RabbitMQ consumer channel closed."));
-            return Task.CompletedTask;
-        };
-        AsyncEventingBasicConsumer consumer = new(channel);
-        consumer.ReceivedAsync += async (_, args) =>
-        {
-            // receivedAt is set here, on receipt, before any batching.
-            await deliveries.Writer.WriteAsync(
-                new RawEventDelivery(
-                    args.DeliveryTag,
-                    args.Body.ToArray(),
-                    clock.UtcNow,
-                    args.Exchange,
-                    args.RoutingKey,
-                    args.BasicProperties.MessageId,
-                    args.Redelivered
-                ),
-                cancellationToken
-            );
-        };
-        await channel.BasicConsumeAsync(
-            settings.QueueName,
-            autoAck: false,
-            consumer,
-            cancellationToken
-        );
-
-        var acknowledger = new ChannelAcknowledger(channel);
-        while (await deliveries.Reader.WaitToReadAsync(cancellationToken))
-        {
-            List<RawEventDelivery> batch = await processor.ReadBatchAsync(
-                deliveries.Reader,
-                cancellationToken
-            );
-            await processor.ProcessAsync(batch, acknowledger, cancellationToken);
         }
     }
 

@@ -13,18 +13,19 @@ Les paramètres de connexion sont `RabbitMq__HostName`, `Port`, `VirtualHost`,
 `UserName` et `Password`. Les exemples complets sont dans
 [.env.rabbitmq.example](../.env.rabbitmq.example) ; ils ne sont pas chargés automatiquement.
 
-Le consommateur déclare sa file `leaderboard.raw-events` et sa file de rejet
-`leaderboard.raw-events.dead`. Par défaut, il s'abonne aux cinq exchanges durables
+Dans la pile autonome, le consommateur déclare sa file `leaderboard.raw-events` et
+sa file de rejet `leaderboard.raw-events.dead`, puis s'abonne aux cinq exchanges durables
 `dungeon.events`, `combat.events`, `player.events`, `rewards.events`, `progression.events`.
 Le binding `#` conserve aussi les versions/types inconnus pour diagnostic.
 Pour configurer une autre liste d'exchanges en écoute directe, renseigner
 `RawEventConsumer__SourceExchanges__0`, `RawEventConsumer__SourceExchanges__1`, etc.
 Cette liste remplace les exchanges par défaut.
 
-Sur k3s, définir `RawEventConsumer__UseBrokerExchangeOnly=true` et
-`RabbitMq__ExchangeName=progression.events` pour n'écouter que l'exchange agrégateur
-provisionné par OPS. Ce mode utilise le compte consommateur dont les droits sont
-limités à l'exchange agrégateur et aux files Leaderboard.
+Dans la pile Compose partagée et sur k3s, définir `RawEventConsumer__TopologyProvisioned=true`.
+La plateforme crée les deux files quorum, les liaisons `#` depuis les cinq exchanges
+et le routage des rejets vers `leaderboard.raw-events.dead`. Leaderboard ouvre une
+consommation sur `leaderboard.raw-events` avec un compte qui a seulement le droit
+de lecture sur cette file. Si la file est absente, le consommateur retente la connexion.
 
 `BatchSize=100`, `BatchTimeout=00:00:00.500`, `MaxAttempts=5`,
 `InitialBackoff=00:00:00.500`, `ReconnectDelay=00:00:05` sont les valeurs par défaut.
@@ -43,7 +44,7 @@ Les métadonnées extraites et le statut de validation sont stockés séparémen
 Le rôle applicatif doit autoriser `insert` et `find`, sans update/delete/DDL.
 En développement l'application initialise la collection ; en déploiement, un compte
 de migration exécute `RawEventCollectionInitializer.EnsureAsync` avant le démarrage.
-OPS fournit TLS, secrets, permissions de déclaration RabbitMQ, sauvegardes et capacité.
+OPS fournit TLS, secrets, topologie et permissions RabbitMQ, sauvegardes et capacité.
 Le mode `--migrate` existant applique uniquement les migrations PostgreSQL.
 
 ## PostgreSQL et reconstruction (PR #14)
@@ -87,6 +88,9 @@ avec la version/configuration du serveur.
 Les tests créent des bases et des files isolées. Variables disponibles :
 `LEADERBOARD_TEST_DATABASE_CONNECTION`, `LEADERBOARD_TEST_MONGO_CONNECTION`,
 `LEADERBOARD_TEST_MONGO_USER`, `LEADERBOARD_TEST_MONGO_SECRET`,
-`LEADERBOARD_TEST_RABBITMQ_USER`, `LEADERBOARD_TEST_RABBITMQ_PASSWORD`.
+`LEADERBOARD_TEST_RABBITMQ_USER`, `LEADERBOARD_TEST_RABBITMQ_PASSWORD`,
+`LEADERBOARD_TEST_RABBITMQ_MANAGEMENT_URL` (par défaut `http://localhost:15672/`).
+Le compte RabbitMQ des tests crée un utilisateur temporaire via le plugin de gestion
+pour vérifier la consommation avec le seul droit de lecture.
 L'authentification MongoDB est nécessaire pour vérifier les permissions append-only.
 La CI démarre un unique MongoDB avec replica set et authentification.

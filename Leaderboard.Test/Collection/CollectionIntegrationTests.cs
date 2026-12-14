@@ -1,3 +1,6 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
 using FluentAssertions;
 using Google.Protobuf;
 using Leaderboard.Contracts.Collection.V1;
@@ -185,25 +188,18 @@ public sealed class CollectionIntegrationTests
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ConfiguredRouting_ConsumesOnlyFromTheSelectedExchange(
-        bool useBrokerExchangeOnly
-    )
+    [Fact]
+    public async Task StandaloneRouting_ConsumesOnlyFromTheConfiguredSource()
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         await using var warehouse = await WarehouseTestHarness.CreateAsync(cancellationToken);
         await using var stack = await CollectorStack.CreateAsync(warehouse.RawEventStore);
         string brokerExchange = $"{stack.Options.QueueName}.aggregate";
         string directExchange = $"{stack.Options.QueueName}.direct";
-        string selectedExchange = useBrokerExchangeOnly ? brokerExchange : directExchange;
-        string unusedExchange = useBrokerExchangeOnly ? directExchange : brokerExchange;
-
         try
         {
             await stack.Channel.ExchangeDeclareAsync(
-                unusedExchange,
+                brokerExchange,
                 ExchangeType.Topic,
                 durable: true,
                 cancellationToken: cancellationToken
@@ -213,7 +209,6 @@ public sealed class CollectionIntegrationTests
                 new Dictionary<string, string?>
                 {
                     ["RabbitMq:ExchangeName"] = brokerExchange,
-                    ["RawEventConsumer:UseBrokerExchangeOnly"] = useBrokerExchangeOnly.ToString(),
                     ["RawEventConsumer:SourceExchanges:0"] = directExchange,
                 }
             );
@@ -229,13 +224,13 @@ public sealed class CollectionIntegrationTests
             await stack.PublishAsync(
                 ignored,
                 ignored.ToByteArray(),
-                unusedExchange,
+                brokerExchange,
                 mandatory: false
             );
-            await stack.PublishAsync(message, message.ToByteArray(), selectedExchange);
+            await stack.PublishAsync(message, message.ToByteArray(), directExchange);
 
             var receipts = await stack.WaitForReceiptsAsync(1);
-            receipts.Should().ContainSingle().Which.Exchange.Should().Be(selectedExchange);
+            receipts.Should().ContainSingle().Which.Exchange.Should().Be(directExchange);
             receipts[0].Payload.Should().Equal(message.ToByteArray());
             await host.StopAsync(cancellationToken);
         }
@@ -247,6 +242,85 @@ public sealed class CollectionIntegrationTests
             );
             await stack.Channel.ExchangeDeleteAsync(
                 directExchange,
+                cancellationToken: CancellationToken.None
+            );
+        }
+    }
+
+    [Fact]
+    public async Task ProvisionedTopology_ConsumesWithReadPermissionOnTheQueueOnly()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using var warehouse = await WarehouseTestHarness.CreateAsync(cancellationToken);
+        await using var stack = await CollectorStack.CreateAsync(warehouse.RawEventStore);
+        using HttpClient management = CollectorStack.CreateManagementClient();
+        string exchange = $"{stack.Options.QueueName}.producer";
+        string userName = $"{stack.Options.QueueName}_reader";
+        string password = Guid.NewGuid().ToString("N");
+        string userPath = $"api/users/{userName}";
+
+        await stack.Channel.ExchangeDeclareAsync(
+            exchange,
+            ExchangeType.Topic,
+            durable: true,
+            cancellationToken: cancellationToken
+        );
+        try
+        {
+            await stack.Channel.QueueBindAsync(
+                stack.Options.QueueName,
+                exchange,
+                "#",
+                cancellationToken: cancellationToken
+            );
+            using HttpResponseMessage userResponse = await management.PutAsJsonAsync(
+                userPath,
+                new { password, tags = "" },
+                cancellationToken
+            );
+            userResponse.EnsureSuccessStatusCode();
+            using HttpResponseMessage permissionResponse = await management.PutAsJsonAsync(
+                $"api/permissions/%2F/{userName}",
+                new
+                {
+                    configure = "^$",
+                    write = "^$",
+                    read = $"^{stack.Options.QueueName}$",
+                },
+                cancellationToken
+            );
+            permissionResponse.EnsureSuccessStatusCode();
+
+            using var host = stack.BuildHost(
+                warehouse.RawEventStore,
+                new Dictionary<string, string?>
+                {
+                    ["RabbitMq:UserName"] = userName,
+                    ["RabbitMq:Password"] = password,
+                    ["RawEventConsumer:TopologyProvisioned"] = "true",
+                }
+            );
+            await host.StartAsync(cancellationToken);
+            await stack.WaitForConsumerAsync();
+
+            var message = EventFixtures.Load("participant-creator.json");
+            byte[] body = message.ToByteArray();
+            await stack.PublishAsync(message, body, exchange);
+
+            var receipt = (await stack.WaitForReceiptsAsync(1)).Should().ContainSingle().Which;
+            receipt.Exchange.Should().Be(exchange);
+            receipt.ParseStatus.Should().Be("Valid");
+            receipt.Payload.Should().Equal(body);
+            await host.StopAsync(cancellationToken);
+        }
+        finally
+        {
+            using HttpResponseMessage deleteUser = await management.DeleteAsync(
+                userPath,
+                CancellationToken.None
+            );
+            await stack.Channel.ExchangeDeleteAsync(
+                exchange,
                 cancellationToken: CancellationToken.None
             );
         }
@@ -271,6 +345,23 @@ public sealed class CollectionIntegrationTests
         private static string Password =>
             Environment.GetEnvironmentVariable("LEADERBOARD_TEST_RABBITMQ_PASSWORD")
             ?? "leaderboard";
+
+        public static HttpClient CreateManagementClient()
+        {
+            var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false })
+            {
+                BaseAddress = new Uri(
+                    Environment.GetEnvironmentVariable("LEADERBOARD_TEST_RABBITMQ_MANAGEMENT_URL")
+                        ?? "http://localhost:15672/"
+                ),
+                Timeout = TimeSpan.FromSeconds(15),
+            };
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                "Basic",
+                Convert.ToBase64String(Encoding.UTF8.GetBytes($"{User}:{Password}"))
+            );
+            return client;
+        }
 
         public static async Task<CollectorStack> CreateAsync(IRawEventStore store)
         {

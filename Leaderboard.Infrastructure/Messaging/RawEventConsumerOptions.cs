@@ -17,10 +17,9 @@ public sealed class RawEventConsumerOptions
     public string BindingKey { get; init; } = "#";
 
     /// <summary>
-    /// Bind only to <c>RabbitMq:ExchangeName</c> when the platform routes events
-    /// from producer exchanges to that exchange.
+    /// Consume from an existing queue that the platform owns, with read permission only.
     /// </summary>
-    public bool UseBrokerExchangeOnly { get; init; }
+    public bool TopologyProvisioned { get; init; }
 
     /// <summary>
     /// Direct exchanges to bind. When omitted, use the five exchanges from the event catalogue.
@@ -35,7 +34,7 @@ public sealed class RawEventConsumerOptions
     public TimeSpan ReconnectDelay { get; init; } = TimeSpan.FromSeconds(5);
 
     internal IReadOnlyList<string> GetSourceExchanges(string brokerExchangeName) =>
-        UseBrokerExchangeOnly || SourceExchanges is { Count: 0 }
+        SourceExchanges is { Count: 0 }
             ? [brokerExchangeName]
             : SourceExchanges ?? DefaultSourceExchanges;
 }
