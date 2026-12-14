@@ -9,14 +9,9 @@ namespace Leaderboard.Domain.Services;
 /// </summary>
 public static class PlayerActionAggregator
 {
-    private const string ParticipantJoined = "player.game-session-participant-joined";
-
-    private const string DungeonRunStarted = "dungeon.dungeon-run-started";
-
     public static WarehouseDelta Aggregate(
         IEnumerable<PlayerAction> actions,
-        bool includeHeroLobbyStatistics = true,
-        bool includeHeroDungeonStatistics = true
+        int heroStatisticsVersion = HeroCounterDefinition.CurrentVersion
     )
     {
         List<PlayerAction> all = [.. actions];
@@ -48,28 +43,17 @@ public static class PlayerActionAggregator
                 )),
         ];
 
-        IReadOnlyList<HeroLobbyDelta> heroLobbies = includeHeroLobbyStatistics
-            ? all.Where(action =>
-                    action.ActionType == ParticipantJoined && action.HeroId is not null
-                )
-                .GroupBy(action => action.HeroId!, StringComparer.Ordinal)
-                .Select(group => new HeroLobbyDelta(group.Key, group.LongCount()))
-                .ToList()
-            : [];
+        IEnumerable<HeroCounterDefinition> counters = HeroCounterDefinition.All.Where(counter =>
+            counter.IntroducedInVersion <= heroStatisticsVersion
+        );
+        List<HeroCounterDelta> heroCounters = (
+            from action in all
+            where action.HeroId is not null
+            join counter in counters on action.ActionType equals counter.EventType
+            group action by (counter.Key, HeroId: action.HeroId) into hero
+            select new HeroCounterDelta(hero.Key.Key, hero.Key.HeroId, hero.LongCount())
+        ).ToList();
 
-        IReadOnlyList<HeroDungeonDelta> heroDungeons = includeHeroDungeonStatistics
-            ? all.Where(action =>
-                    action.ActionType == DungeonRunStarted && action.HeroId is not null
-                )
-                .GroupBy(action => action.HeroId!, StringComparer.Ordinal)
-                .Select(group => new HeroDungeonDelta(group.Key, group.LongCount()))
-                .ToList()
-            : [];
-
-        return new WarehouseDelta(players, perAction)
-        {
-            HeroLobbies = heroLobbies,
-            HeroDungeons = heroDungeons,
-        };
+        return new WarehouseDelta(players, perAction) { HeroCounters = heroCounters };
     }
 }

@@ -68,15 +68,15 @@ public class PlayerActionAggregatorTests
 
         WarehouseDelta delta = PlayerActionAggregator.Aggregate(actions);
         delta
-            .HeroLobbies.Should()
-            .BeEquivalentTo([new HeroLobbyDelta("hero-1", 2), new HeroLobbyDelta("hero-2", 1)]);
+            .HeroCounters.Should()
+            .BeEquivalentTo([
+                new HeroCounterDelta(HeroCounterDefinition.LobbiesJoined, "hero-1", 2),
+                new HeroCounterDelta(HeroCounterDefinition.LobbiesJoined, "hero-2", 1),
+            ]);
         delta.Players.Should().ContainSingle().Which.TotalActions.Should().Be(4);
 
-        WarehouseDelta legacy = PlayerActionAggregator.Aggregate(
-            actions,
-            includeHeroLobbyStatistics: false
-        );
-        legacy.HeroLobbies.Should().BeEmpty();
+        WarehouseDelta legacy = PlayerActionAggregator.Aggregate(actions, heroStatisticsVersion: 0);
+        legacy.HeroCounters.Should().BeEmpty();
         legacy.Actions.Should().BeEquivalentTo(delta.Actions);
     }
 

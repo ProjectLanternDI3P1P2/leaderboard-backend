@@ -174,8 +174,7 @@ public sealed class WarehouseRebuildRunner(
         await transaction.ApplyAsync(
             PlayerActionAggregator.Aggregate(
                 newEvents.SelectMany(actions => actions),
-                rebuild.IncludesHeroLobbyStatistics,
-                rebuild.IncludesHeroDungeonStatistics
+                rebuild.EffectiveHeroStatisticsVersion
             ),
             cancellationToken
         );

@@ -35,7 +35,9 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnName("hero_id");
 
                     b.Property<long>("DungeonsStarted")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
                         .HasColumnName("dungeons_started");
 
                     b.HasKey("GenerationId", "HeroId");
@@ -365,9 +367,9 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("generation_id");
 
-                    b.Property<bool>("IncludesHeroDungeonStatistics")
-                        .HasColumnType("boolean")
-                        .HasColumnName("includes_hero_dungeon_statistics");
+                    b.Property<int?>("HeroStatisticsVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("hero_statistics_version");
 
                     b.Property<bool>("IncludesHeroLobbyStatistics")
                         .HasColumnType("boolean")

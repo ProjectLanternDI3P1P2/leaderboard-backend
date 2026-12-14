@@ -140,8 +140,12 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
         Assert.Equal(2000, (await ReadPublicAsync()).Entries.Single().TotalXp);
     }
 
-    [Fact]
-    public async Task Legacy_generation_rebuilds_lobby_and_dungeon_counts_by_hero_without_new_receipts()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Legacy_generation_rebuilds_lobby_and_dungeon_counts_by_hero_without_new_receipts(
+        bool includedLobbies
+    )
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         DateTimeOffset firstReceipt = RawEventBuilder.Origin;
@@ -177,6 +181,17 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
         legacy.Complete(legacy.RequestedAt);
         await using LeaderboardDbContext database = harness.CreateDbContext();
         database.WarehouseRebuilds.Add(legacy);
+        if (includedLobbies)
+        {
+            database.HeroLobbyStatistics.Add(
+                new HeroLobbyStatistic
+                {
+                    GenerationId = legacy.GenerationId,
+                    HeroId = HeroId(1),
+                    LobbiesJoined = 2,
+                }
+            );
+        }
         await database.SaveChangesAsync(cancellationToken);
         await new PostgresWarehouseStore(database).ActivateAsync(legacy, cancellationToken);
         await database
@@ -184,12 +199,25 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
             .ExecuteUpdateAsync(
                 update =>
                     update
-                        .SetProperty(rebuild => rebuild.IncludesHeroLobbyStatistics, false)
-                        .SetProperty(rebuild => rebuild.IncludesHeroDungeonStatistics, false),
+                        .SetProperty(
+                            rebuild => rebuild.IncludesHeroLobbyStatistics,
+                            includedLobbies
+                        )
+                        .SetProperty(rebuild => rebuild.HeroStatisticsVersion, (int?)null),
                 cancellationToken
             );
         var queries = new HeroRankingQueries(database);
-        Assert.Empty((await queries.GetStatisticsAsync(HeroId(1), cancellationToken)).Statistics);
+        var before = (await queries.GetStatisticsAsync(HeroId(1), cancellationToken)).Statistics;
+        if (includedLobbies)
+        {
+            var lobby = Assert.Single(before);
+            Assert.Equal("lobbies_joined", lobby.Key);
+            Assert.Equal(2, lobby.Value);
+        }
+        else
+        {
+            Assert.Empty(before);
+        }
         var scheduler = new WarehouseRebuildScheduler(database, harness.RawEventStore);
         DateTimeOffset now = legacy.ConsolidatedUntil.AddDays(1);
         Assert.False(

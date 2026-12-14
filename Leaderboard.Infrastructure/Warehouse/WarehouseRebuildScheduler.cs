@@ -1,6 +1,7 @@
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.Repositories;
+using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
@@ -77,8 +78,7 @@ public sealed class WarehouseRebuildScheduler(
                 state.ActiveGenerationId != null
                     && !dbContext.WarehouseRebuilds.Any(rebuild =>
                         rebuild.GenerationId == state.ActiveGenerationId
-                        && rebuild.IncludesHeroLobbyStatistics
-                        && rebuild.IncludesHeroDungeonStatistics
+                        && rebuild.HeroStatisticsVersion >= HeroCounterDefinition.CurrentVersion
                     )
             ))
             .SingleAsync(cancellationToken);

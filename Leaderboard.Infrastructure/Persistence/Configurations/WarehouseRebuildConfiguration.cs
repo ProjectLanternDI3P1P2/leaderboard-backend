@@ -23,9 +23,8 @@ public class WarehouseRebuildConfiguration : IEntityTypeConfiguration<WarehouseR
         builder
             .Property(r => r.IncludesHeroLobbyStatistics)
             .HasColumnName("includes_hero_lobby_statistics");
-        builder
-            .Property(r => r.IncludesHeroDungeonStatistics)
-            .HasColumnName("includes_hero_dungeon_statistics");
+        builder.Property(r => r.HeroStatisticsVersion).HasColumnName("hero_statistics_version");
+        builder.Ignore(r => r.EffectiveHeroStatisticsVersion);
         builder
             .Property(r => r.Status)
             .HasColumnName("status")

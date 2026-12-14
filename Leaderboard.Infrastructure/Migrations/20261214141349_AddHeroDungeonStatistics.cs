@@ -11,12 +11,11 @@ namespace Leaderboard.Infrastructure.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<bool>(
-                name: "includes_hero_dungeon_statistics",
+            migrationBuilder.AddColumn<int>(
+                name: "hero_statistics_version",
                 table: "warehouse_rebuilds",
-                type: "boolean",
-                nullable: false,
-                defaultValue: false
+                type: "integer",
+                nullable: true
             );
 
             migrationBuilder.CreateTable(
@@ -29,7 +28,11 @@ namespace Leaderboard.Infrastructure.Migrations
                         maxLength: 128,
                         nullable: false
                     ),
-                    dungeons_started = table.Column<long>(type: "bigint", nullable: false),
+                    dungeons_started = table.Column<long>(
+                        type: "bigint",
+                        nullable: false,
+                        defaultValue: 0L
+                    ),
                 },
                 constraints: table =>
                 {
@@ -47,7 +50,7 @@ namespace Leaderboard.Infrastructure.Migrations
             migrationBuilder.DropTable(name: "warehouse_hero_dungeon_statistics");
 
             migrationBuilder.DropColumn(
-                name: "includes_hero_dungeon_statistics",
+                name: "hero_statistics_version",
                 table: "warehouse_rebuilds"
             );
         }
