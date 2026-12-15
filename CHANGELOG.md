@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.2.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.1.0...v2.2.0) (2026-12-15)
+
+
+### Added
+
+* **progression:** credit combat XP and publish persisted level transitions ([a92cb8e](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/a92cb8ea2014231db473f5d99000d592af921bde))
+* **progression:** credit combat XP and rank heroes with real levels ([b0d2f4c](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/b0d2f4cb4b56bf9e004f4b3680153011629b3628))
+* **ranking:** rank named heroes from persisted dungeon XP ([acfa308](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/acfa308f2e19ce35e8f904c3966b8b6b4d529744))
+
 ## [2.1.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.0.0...v2.1.0) (2026-12-15)
 
 
