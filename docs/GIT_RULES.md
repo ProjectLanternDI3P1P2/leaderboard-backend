@@ -80,7 +80,7 @@ Hooks can be skipped with `--no-verify`. CI runs the same checks and cannot be.
 | `Commitlint` | yes |
 | `Trivy Security Scan` | yes (reports, never fails) |
 | `GitHub Actions audit` (zizmor) | yes |
-| `SonarQube Cloud scan` | **no**, skipped on Dependabot pull requests |
+| `SonarQube Cloud scan` | yes (fails when the quality gate fails; skipped on Dependabot pull requests, which counts as a success) |
 
 `dev` requires branches to be up to date before merging.
 

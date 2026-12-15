@@ -52,8 +52,9 @@ jobs:
     # and the check that does care about a vulnerable package — Trivy — needs no secret
     # and runs on these pull requests like on any other.
     #
-    # Do not make this check required while this condition exists: a required check that
-    # never runs blocks every Dependabot pull request permanently.
+    # This check is required on dev (ADR-0039). Keep the condition here, on the job: GitHub
+    # reports a job skipped by its own `if` as successful, whereas a workflow skipped by a
+    # path or branch filter stays pending and would block the pull request.
     if: github.actor != 'dependabot[bot]'
     steps:
       - name: Checkout repository
@@ -88,6 +89,9 @@ jobs:
 
       # The SonarScanner for .NET ignores sonar-project.properties entirely — every
       # setting is passed here. Change /k: and /o: when cloning this template.
+      #
+      # qualitygate.wait makes this job fail when the quality gate fails. Without it the
+      # job only reports that the analysis was uploaded.
       - name: Build, test and analyse
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -101,7 +105,9 @@ jobs:
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml \
-            /d:sonar.coverage.exclusions="**/Migrations/**,scripts/**"
+            /d:sonar.qualitygate.wait=true \
+            /d:sonar.exclusions="**/Migrations/**" \
+            /d:sonar.coverage.exclusions="scripts/**"
           dotnet build Leaderboard.Presentation.slnx --no-incremental
           # Sonar does not read Cobertura for C#; dotnet-coverage's xml format is the
           # vscoveragexml one it expects.
