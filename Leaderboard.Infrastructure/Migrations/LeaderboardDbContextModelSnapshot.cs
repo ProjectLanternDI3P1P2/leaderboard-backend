@@ -250,9 +250,21 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("amount");
 
+                    b.Property<Guid?>("CombatId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("combat_id");
+
                     b.Property<Guid>("HeroId")
                         .HasColumnType("uuid")
                         .HasColumnName("hero_id");
+
+                    b.Property<Guid?>("LevelUpId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("level_up_id");
+
+                    b.Property<int?>("NewLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_level");
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
@@ -261,6 +273,10 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.Property<Guid>("PlayerId")
                         .HasColumnType("uuid")
                         .HasColumnName("player_id");
+
+                    b.Property<int?>("PreviousLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("previous_level");
 
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("timestamp with time zone")
@@ -288,7 +304,7 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasDatabaseName("ix_hero_xp_awards_pending")
                         .HasFilter("published_at IS NULL");
 
-                    b.HasIndex("HeroId", "RunId")
+                    b.HasIndex("CombatId", "HeroId")
                         .IsUnique();
 
                     b.HasIndex("HeroId", "TotalXpAfter");

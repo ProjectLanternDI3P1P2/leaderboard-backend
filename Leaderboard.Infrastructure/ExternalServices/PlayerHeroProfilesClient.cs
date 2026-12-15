@@ -6,6 +6,16 @@ public sealed class PlayerHeroProfilesClient(HttpClient client)
 {
     public bool IsConfigured => client.BaseAddress is not null;
 
+    public async Task<Dictionary<Guid, DateTimeOffset>> ReadDeparturesAsync(
+        Guid sessionId,
+        Guid runId,
+        CancellationToken cancellationToken
+    ) =>
+        await client.GetFromJsonAsync<Dictionary<Guid, DateTimeOffset>>(
+            $"/internal/game-sessions/{sessionId:D}/runs/{runId:D}/departures",
+            cancellationToken
+        ) ?? throw new InvalidDataException("Player returned no departure history.");
+
     public async Task<Dictionary<Guid, PlayerHeroProfile>> ReadAsync(
         IEnumerable<Guid> heroIds,
         CancellationToken cancellationToken

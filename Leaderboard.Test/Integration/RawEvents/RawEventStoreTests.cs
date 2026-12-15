@@ -180,18 +180,15 @@ public sealed class RawEventStoreTests : IAsyncLifetime
             cancellationToken: TestContext.Current.CancellationToken
         );
 
-        var appClient = new MongoClient(
-            new MongoClientSettings
-            {
-                Server = new MongoServerAddress("localhost", 27017),
-                DirectConnection = true,
-                Credential = MongoCredential.CreateCredential(
-                    database.DatabaseName,
-                    "appender",
-                    "appender-password"
-                ),
-            }
+        var appSettings = MongoClientSettings.FromConnectionString(
+            MongoTestDatabase.ConnectionString
         );
+        appSettings.Credential = MongoCredential.CreateCredential(
+            database.DatabaseName,
+            "appender",
+            "appender-password"
+        );
+        var appClient = new MongoClient(appSettings);
         IMongoCollection<BsonDocument> collection = appClient
             .GetDatabase(database.DatabaseName)
             .GetCollection<BsonDocument>(MongoTestDatabase.CollectionName);

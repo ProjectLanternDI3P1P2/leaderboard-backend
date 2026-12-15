@@ -22,8 +22,6 @@ public sealed class RabbitMqXpAwardPublisher(
 ) : BackgroundService
 {
     private const string Exchange = "progression.events";
-    private const string EventType = "progression.xp-awarded";
-    private const string RoutingKey = EventType + ".v1";
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -61,7 +59,7 @@ public sealed class RabbitMqXpAwardPublisher(
             .HeroXpAwards.FromSqlRaw(
                 """
                 SELECT * FROM hero_xp_awards
-                WHERE published_at IS NULL
+                WHERE published_at IS NULL AND combat_id IS NOT NULL
                 ORDER BY id
                 LIMIT 25
                 FOR UPDATE SKIP LOCKED
@@ -92,21 +90,21 @@ public sealed class RabbitMqXpAwardPublisher(
 
         foreach (HeroXpAward award in awards)
         {
-            GameEventEnvelope envelope = CreateEvent(award);
-            await channel.BasicPublishAsync(
-                Exchange,
-                RoutingKey,
-                mandatory: true,
-                new BasicProperties
-                {
-                    MessageId = envelope.MessageId,
-                    CorrelationId = envelope.CorrelationId,
-                    ContentType = "application/x-protobuf",
-                    Persistent = true,
-                },
-                envelope.ToByteArray(),
-                cancellationToken
-            );
+            foreach (GameEventEnvelope envelope in CreateEvents(award))
+                await channel.BasicPublishAsync(
+                    Exchange,
+                    envelope.EventType + ".v1",
+                    mandatory: true,
+                    new BasicProperties
+                    {
+                        MessageId = envelope.MessageId,
+                        CorrelationId = envelope.CorrelationId,
+                        ContentType = "application/x-protobuf",
+                        Persistent = true,
+                    },
+                    envelope.ToByteArray(),
+                    cancellationToken
+                );
             award.PublishedAt = clock.UtcNow;
         }
 
@@ -115,33 +113,52 @@ public sealed class RabbitMqXpAwardPublisher(
         return true;
     }
 
-    private static GameEventEnvelope CreateEvent(HeroXpAward award) =>
-        new()
-        {
-            EnvelopeVersion = 1,
-            MessageId = award.Id.ToString("D"),
-            TransactionId = award.RunId.ToString("D"),
-            ProducerSquad = ProducerSquad.Progression,
-            EventType = EventType,
-            EventVersion = 1,
-            OccurredAt = Timestamp.FromDateTimeOffset(award.OccurredAt),
-            CorrelationId = award.SessionId.ToString("D"),
-            CausationId = award.SourceMessageId.ToString("D"),
-            XpAwarded = new XpAwarded
+    private static IEnumerable<GameEventEnvelope> CreateEvents(HeroXpAward award)
+    {
+        Guid combatId = award.CombatId!.Value;
+        GameEventEnvelope Envelope(Guid id, string type) =>
+            new()
             {
-                XpAwardId = award.Id.ToString("D"),
-                Actor = new Actor
-                {
-                    HeroId = award.HeroId.ToString("D"),
-                    PlayerId = award.PlayerId.ToString("D"),
-                },
-                Amount = (ulong)award.Amount,
-                TotalXpAfter = (ulong)award.TotalXpAfter,
-                Source = new RewardSource
-                {
-                    Type = RewardSourceType.DungeonRun,
-                    SourceId = award.RunId.ToString("D"),
-                },
+                EnvelopeVersion = 1,
+                MessageId = id.ToString("D"),
+                TransactionId = combatId.ToString("D"),
+                ProducerSquad = ProducerSquad.Progression,
+                EventType = type,
+                EventVersion = 1,
+                OccurredAt = Timestamp.FromDateTimeOffset(award.OccurredAt),
+                CorrelationId = award.SessionId.ToString("D"),
+                CausationId = award.SourceMessageId.ToString("D"),
+            };
+        var actor = new Actor
+        {
+            HeroId = award.HeroId.ToString("D"),
+            PlayerId = award.PlayerId.ToString("D"),
+        };
+        var xp = Envelope(award.Id, "progression.xp-awarded");
+        xp.XpAwarded = new XpAwarded
+        {
+            XpAwardId = xp.MessageId,
+            Actor = actor,
+            Amount = (ulong)award.Amount,
+            TotalXpAfter = (ulong)award.TotalXpAfter,
+            Source = new RewardSource
+            {
+                Type = RewardSourceType.Combat,
+                SourceId = combatId.ToString("D"),
             },
         };
+        yield return xp;
+
+        if (award.LevelUpId is not Guid levelUpId)
+            yield break;
+        var level = Envelope(levelUpId, "progression.level-up");
+        level.LevelUp = new LevelUp
+        {
+            Actor = actor,
+            PreviousLevel = (uint)award.PreviousLevel!.Value,
+            NewLevel = (uint)award.NewLevel!.Value,
+            XpAwardId = xp.MessageId,
+        };
+        yield return level;
+    }
 }

@@ -146,7 +146,6 @@ public sealed class WarehouseRebuildRunner(
     {
         List<IReadOnlyList<PlayerAction>> decodedEvents = [];
         Dictionary<Guid, IReadOnlyList<HeroRankingChange>> heroChanges = [];
-        Dictionary<Guid, RawEvent> eventsByMessage = [];
         foreach (RawEvent rawEvent in batch)
         {
             cursor.Advance(rawEvent);
@@ -154,8 +153,7 @@ public sealed class WarehouseRebuildRunner(
             if (actions.Count > 0)
             {
                 decodedEvents.Add(actions);
-                if (eventsByMessage.TryAdd(actions[0].MessageId, rawEvent))
-                    heroChanges.Add(actions[0].MessageId, heroDecoder.Decode(rawEvent));
+                heroChanges.TryAdd(actions[0].MessageId, heroDecoder.Decode(rawEvent));
             }
         }
         // Deduplicate complete events so a group event keeps every player's contribution.
@@ -196,14 +194,6 @@ public sealed class WarehouseRebuildRunner(
             ))
             .ToList();
         await transaction.ApplyHeroRankingsAsync(heroes, cancellationToken);
-        await transaction.AwardDungeonVictoryXpAsync(
-            newEvents
-                .SelectMany(actions =>
-                    heroDecoder.DecodeDungeonVictories(eventsByMessage[actions[0].MessageId])
-                )
-                .ToList(),
-            cancellationToken
-        );
         rebuild.RecordBatch(
             new WarehouseBatchProgress(
                 EventsProcessed: batch.Count,

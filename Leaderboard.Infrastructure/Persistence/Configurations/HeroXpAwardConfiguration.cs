@@ -15,6 +15,10 @@ public sealed class HeroXpAwardConfiguration : IEntityTypeConfiguration<HeroXpAw
         builder.Property(award => award.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(award => award.HeroId).HasColumnName("hero_id");
         builder.Property(award => award.PlayerId).HasColumnName("player_id");
+        builder.Property(award => award.CombatId).HasColumnName("combat_id");
+        builder.Property(award => award.PreviousLevel).HasColumnName("previous_level");
+        builder.Property(award => award.NewLevel).HasColumnName("new_level");
+        builder.Property(award => award.LevelUpId).HasColumnName("level_up_id");
         builder.Property(award => award.RunId).HasColumnName("run_id");
         builder.Property(award => award.SessionId).HasColumnName("session_id");
         builder.Property(award => award.SourceMessageId).HasColumnName("source_message_id");
@@ -22,7 +26,7 @@ public sealed class HeroXpAwardConfiguration : IEntityTypeConfiguration<HeroXpAw
         builder.Property(award => award.TotalXpAfter).HasColumnName("total_xp_after");
         builder.Property(award => award.OccurredAt).HasColumnName("occurred_at");
         builder.Property(award => award.PublishedAt).HasColumnName("published_at");
-        builder.HasIndex(award => new { award.HeroId, award.RunId }).IsUnique();
+        builder.HasIndex(award => new { award.CombatId, award.HeroId }).IsUnique();
         builder.HasIndex(award => new { award.HeroId, award.TotalXpAfter });
         builder
             .HasIndex(award => award.Id)

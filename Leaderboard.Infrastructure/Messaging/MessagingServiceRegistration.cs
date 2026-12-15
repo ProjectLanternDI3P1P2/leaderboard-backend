@@ -1,3 +1,4 @@
+using Leaderboard.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -32,6 +33,8 @@ public static class MessagingServiceRegistration
                 .AddHostedService<RabbitMqRawEventConsumer>();
         }
 
+        if (options.ConsumeCombatXp)
+            services.AddScoped<CombatXpLedger>().AddHostedService<RabbitMqCombatXpConsumer>();
         if (options.PublishXpAwards)
             services.AddHostedService<RabbitMqXpAwardPublisher>();
 
@@ -40,6 +43,13 @@ public static class MessagingServiceRegistration
 
     private static void Validate(RabbitMqOptions options)
     {
+        if (
+            options.ConsumeCombatXp
+            && (!options.PublishXpAwards || string.IsNullOrWhiteSpace(options.CombatXpQueueName))
+        )
+            throw new InvalidOperationException(
+                "Combat XP consumption requires the XP publisher and a queue."
+            );
         if (options.PublishXpAwards && !options.Enabled)
             throw new InvalidOperationException(
                 "RabbitMq:PublishXpAwards requires RabbitMq:Enabled."

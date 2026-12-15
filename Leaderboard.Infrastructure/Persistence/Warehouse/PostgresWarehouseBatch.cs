@@ -64,48 +64,6 @@ public sealed class PostgresWarehouseBatch(
             last_activity_at = greatest(s.last_activity_at, excluded.last_activity_at)
         """;
 
-    private const long DungeonVictoryXp = 100;
-
-    public async Task AwardDungeonVictoryXpAsync(
-        IReadOnlyList<DungeonVictory> victories,
-        CancellationToken cancellationToken
-    )
-    {
-        foreach (
-            var heroVictories in victories
-                .DistinctBy(v => (v.HeroId, v.RunId))
-                .GroupBy(v => v.HeroId)
-                .OrderBy(group => group.Key)
-        )
-        {
-            // Different runs can credit the same hero. Lock before reading the cumulative XP.
-            await dbContext.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT pg_advisory_xact_lock(hashtextextended({heroVictories.Key.ToString("D")}, 271828))",
-                cancellationToken
-            );
-            foreach (DungeonVictory victory in heroVictories.OrderBy(v => v.OccurredAt))
-            {
-                await dbContext.Database.ExecuteSqlInterpolatedAsync(
-                    $"""
-                    INSERT INTO hero_xp_awards
-                        (id, hero_id, player_id, run_id, session_id, source_message_id, amount, total_xp_after, occurred_at)
-                    VALUES (
-                        {Guid.NewGuid()}, {victory.HeroId}, {victory.PlayerId}, {victory.RunId},
-                        {victory.SessionId}, {victory.SourceMessageId}, {DungeonVictoryXp},
-                        COALESCE((
-                            SELECT total_xp_after FROM hero_xp_awards
-                            WHERE hero_id = {victory.HeroId}
-                            ORDER BY total_xp_after DESC LIMIT 1
-                        ), 0) + {DungeonVictoryXp}, {victory.OccurredAt}
-                    )
-                    ON CONFLICT (hero_id, run_id) DO NOTHING
-                    """,
-                    cancellationToken
-                );
-            }
-        }
-    }
-
     public async Task<IReadOnlySet<Guid>> RegisterMessagesAsync(
         IReadOnlyCollection<Guid> messageIds,
         CancellationToken cancellationToken
