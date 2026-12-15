@@ -42,6 +42,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      secrets: [github_packages_credentials]
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,6 +54,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=leaderboard;Username=leaderboard"
       RabbitMq__Enabled: "true"
+      RabbitMq__PublishXpAwards: "true"
       RabbitMq__HostName: rabbitmq
       RabbitMq__UserName: leaderboard
       RabbitMq__Password: leaderboard
@@ -81,3 +83,7 @@ volumes:
   postgres-data:
   mongo-data:
   rabbitmq-data:
+
+secrets:
+  github_packages_credentials:
+    environment: GITHUB_PACKAGES_CREDENTIALS

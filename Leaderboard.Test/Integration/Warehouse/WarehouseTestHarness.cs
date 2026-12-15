@@ -8,6 +8,7 @@ using Leaderboard.Application.Features.WarehouseRebuildUseCase.StartWarehouseReb
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Repositories;
 using Leaderboard.Domain.Services;
+using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Mongo;
 using Leaderboard.Infrastructure.Persistence.Repositories;
@@ -94,12 +95,13 @@ public sealed class WarehouseTestHarness : IAsyncDisposable
     public async Task RunAsync(
         int batchSize,
         CancellationToken cancellationToken,
-        IRawEventStore? rawEventStore = null
+        IRawEventStore? rawEventStore = null,
+        PlayerHeroProfilesClient? heroProfiles = null
     )
     {
         await using LeaderboardDbContext dbContext = CreateDbContext();
         await new WarehouseRebuildRunner(
-            new PostgresWarehouseStore(dbContext),
+            new PostgresWarehouseStore(dbContext, heroProfiles),
             rawEventStore ?? RawEventStore,
             new GameEventPlayerActionDecoder(),
             new GameEventHeroRankingDecoder(),

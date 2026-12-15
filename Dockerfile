@@ -14,7 +14,8 @@ COPY Leaderboard.Infrastructure/Leaderboard.Infrastructure.csproj Leaderboard.In
 COPY Leaderboard.Presentation/Leaderboard.Presentation.csproj Leaderboard.Presentation/
 COPY Leaderboard.Test/Leaderboard.Test.csproj Leaderboard.Test/
 
-RUN dotnet restore Leaderboard.Presentation.slnx
+RUN --mount=type=secret,id=github_packages_credentials,env=NuGetPackageSourceCredentials_github \
+    dotnet restore Leaderboard.Presentation.slnx
 
 COPY . .
 RUN dotnet publish Leaderboard.Presentation/Leaderboard.Presentation.csproj \
