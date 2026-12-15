@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.1.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.0.0...v2.1.0) (2026-12-15)
+
+
+### Added
+
+* **leaderboard:** collect and project Player lobby activity ([8f66488](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/8f664889311dccd6ac687178db9c134a14efd9c8))
+* **leaderboard:** project dungeon starts per hero ([1e6e549](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/1e6e549ffe180309a534b071563e62bcf552adb6))
+* **leaderboard:** project dungeon starts per hero ([a087b27](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/a087b2713a30f21ce1c421bee9f54190322b63ba))
+* **leaderboard:** project lobby joins per owned hero ([e65d9ea](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/e65d9ea8583d59cf203e890e52cfbf7ebc3df450))
+
+
+### Fixed
+
+* **collector:** consume provisioned RabbitMQ topology read-only ([92fb28b](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/92fb28b1e25d4ef280f955d1d090c7053a637cf5))
+* **collector:** support authorized broker exchange routing ([c140b0c](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/c140b0cc0cb881ccc090187b1807fe3a53d5a4db))
+
+
+### Changed
+
+* **leaderboard:** share hero counter projections ([27b8caf](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/27b8cafe7a1d339c89bf4ccf5bc699be7f5060af))
+
 ## [2.0.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v1.2.0...v2.0.0) (2026-12-09)
 
 
