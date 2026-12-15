@@ -8,10 +8,13 @@ merge, when it is too late to be acted on cheaply.
 ## Consequences
 
 `dev` must be analysed on every push, not only on pull requests, or the reference
-branch has no analysis to compare against. Because release tags live on `main`
-(see [ADR-0001](./0001-git-flow-with-release-please-on-main.md)) and `dev` has
-none, `dev` cannot use a "previous version" new-code definition — it uses a
-rolling 30-day window.
+branch has no analysis to compare against.
+
+The new-code definition is "previous version". Release tags live on `main` (see
+[ADR-0001](./0001-git-flow-with-release-please-on-main.md)) and the scanner is given
+no version, so the period does not restart at each release: on `dev`, new code is
+everything since the project's first analysis. Pull requests are not affected, since
+their gate only evaluates the lines they change.
 
 `main` is not analysed at all. SonarQube Cloud's free plan covers exactly one
 long-lived branch, and spending it on `main` would put the gate after the merge
