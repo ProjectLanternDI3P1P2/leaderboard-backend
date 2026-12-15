@@ -53,6 +53,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=leaderboard;Username=leaderboard"
       RabbitMq__Enabled: "true"
+      RabbitMq__PublishXpAwards: "true"
       RabbitMq__HostName: rabbitmq
       RabbitMq__UserName: leaderboard
       RabbitMq__Password: leaderboard

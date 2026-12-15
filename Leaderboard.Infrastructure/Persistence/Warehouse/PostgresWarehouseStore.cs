@@ -1,13 +1,17 @@
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.Repositories;
+using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Leaderboard.Infrastructure.Persistence.Warehouse;
 
-public sealed class PostgresWarehouseStore(LeaderboardDbContext dbContext) : IWarehouseStore
+public sealed class PostgresWarehouseStore(
+    LeaderboardDbContext dbContext,
+    PlayerHeroProfilesClient? heroProfiles = null
+) : IWarehouseStore
 {
     public async Task<WarehouseRebuild?> StartNextPendingAsync(
         DateTimeOffset now,
@@ -50,6 +54,9 @@ public sealed class PostgresWarehouseStore(LeaderboardDbContext dbContext) : IWa
 
     public async Task ActivateAsync(WarehouseRebuild rebuild, CancellationToken cancellationToken)
     {
+        if (heroProfiles?.IsConfigured == true)
+            await RefreshHeroProfilesAsync(rebuild.GenerationId, heroProfiles, cancellationToken);
+
         await using IDbContextTransaction transaction =
             await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
@@ -66,8 +73,41 @@ public sealed class PostgresWarehouseStore(LeaderboardDbContext dbContext) : IWa
         await transaction.CommitAsync(cancellationToken);
     }
 
+    private async Task RefreshHeroProfilesAsync(
+        Guid generationId,
+        PlayerHeroProfilesClient client,
+        CancellationToken cancellationToken
+    )
+    {
+        List<HeroRankingSnapshot> ranking = await dbContext
+            .HeroRankingSnapshots.Where(hero =>
+                hero.GenerationId == generationId && hero.TotalXp > 0
+            )
+            .ToListAsync(cancellationToken);
+        Dictionary<Guid, PlayerHeroProfile> profiles = await client.ReadAsync(
+            ranking.Select(hero => Guid.Parse(hero.HeroId)),
+            cancellationToken
+        );
+
+        foreach (HeroRankingSnapshot hero in ranking)
+        {
+            if (profiles.TryGetValue(Guid.Parse(hero.HeroId), out PlayerHeroProfile? profile))
+            {
+                hero.HeroName = profile.Name;
+                hero.HeroClassId = profile.ClassCode;
+            }
+            else
+            {
+                // Player excludes deleted and unknown heroes from its profile response.
+                dbContext.HeroRankingSnapshots.Remove(hero);
+            }
+        }
+    }
+
     public async Task ReloadAsync(WarehouseRebuild rebuild, CancellationToken cancellationToken)
     {
+        dbContext.ChangeTracker.Clear();
+        dbContext.WarehouseRebuilds.Attach(rebuild);
         await dbContext.Entry(rebuild).ReloadAsync(cancellationToken);
     }
 

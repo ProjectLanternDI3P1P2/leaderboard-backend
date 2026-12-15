@@ -354,8 +354,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         new()
         {
             HeroId = snapshot.HeroId,
-            HeroName = snapshot.HeroId,
-            HeroClass = "unknown",
+            HeroName = snapshot.HeroName ?? snapshot.HeroId,
+            HeroClass = snapshot.HeroClassId is "warrior" or "shaman" or "mage"
+                ? snapshot.HeroClassId
+                : "unknown",
             PlayerId = snapshot.PlayerId,
             AllTimeXp = snapshot.TotalXp,
             Level = snapshot.Level,

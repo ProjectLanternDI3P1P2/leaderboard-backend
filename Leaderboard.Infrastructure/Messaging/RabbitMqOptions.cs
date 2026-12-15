@@ -4,6 +4,7 @@ public sealed class RabbitMqOptions
 {
     public const string SectionName = "RabbitMq";
     public bool Enabled { get; init; }
+    public bool PublishXpAwards { get; init; }
     public string HostName { get; init; } = "localhost";
     public int Port { get; init; } = 5672;
     public string VirtualHost { get; init; } = "/";

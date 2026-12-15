@@ -9,6 +9,39 @@ namespace Leaderboard.Infrastructure.Warehouse;
 /// <summary>Extracts hero identity and persisted progression from validated facts.</summary>
 public sealed class GameEventHeroRankingDecoder : IHeroRankingEventDecoder
 {
+    public IReadOnlyList<DungeonVictory> DecodeDungeonVictories(RawEvent rawEvent)
+    {
+        if (rawEvent.ParseStatus != "Valid" || rawEvent.Type != "dungeon.dungeon-run-ended")
+            return [];
+
+        GameEventEnvelope message;
+        try
+        {
+            message = GameEventEnvelope.Parser.ParseFrom(rawEvent.Payload);
+        }
+        catch (InvalidProtocolBufferException)
+        {
+            return [];
+        }
+
+        if (
+            message.DungeonRunEnded is not { Outcome: RunOutcome.Won } run
+            || GameEventContract.Validate(message).Count != 0
+        )
+            return [];
+
+        return run
+            .Participants.Select(participant => new DungeonVictory(
+                Guid.Parse(participant.HeroId),
+                Guid.Parse(participant.PlayerId),
+                Guid.Parse(run.DungeonId),
+                Guid.Parse(run.GameSessionId),
+                Guid.Parse(message.MessageId),
+                message.OccurredAt.ToDateTimeOffset()
+            ))
+            .ToList();
+    }
+
     public IReadOnlyList<HeroRankingChange> Decode(RawEvent rawEvent)
     {
         if (rawEvent.ParseStatus != "Valid")

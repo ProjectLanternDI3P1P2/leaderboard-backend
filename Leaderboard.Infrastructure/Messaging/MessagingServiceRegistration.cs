@@ -32,11 +32,19 @@ public static class MessagingServiceRegistration
                 .AddHostedService<RabbitMqRawEventConsumer>();
         }
 
+        if (options.PublishXpAwards)
+            services.AddHostedService<RabbitMqXpAwardPublisher>();
+
         return services;
     }
 
     private static void Validate(RabbitMqOptions options)
     {
+        if (options.PublishXpAwards && !options.Enabled)
+            throw new InvalidOperationException(
+                "RabbitMq:PublishXpAwards requires RabbitMq:Enabled."
+            );
+
         if (options.Enabled && string.IsNullOrWhiteSpace(options.Password))
         {
             throw new InvalidOperationException("RabbitMq:Password is required when enabled.");

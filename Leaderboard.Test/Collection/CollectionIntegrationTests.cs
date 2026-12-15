@@ -8,14 +8,19 @@ using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.Repositories;
 using Leaderboard.Domain.Services;
+using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Messaging;
+using Leaderboard.Infrastructure.Persistence;
+using Leaderboard.Infrastructure.Persistence.Repositories;
 using Leaderboard.Infrastructure.Services;
 using Leaderboard.Test.Integration.Warehouse;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Moq;
+using Moq.Protected;
 using RabbitMQ.Client;
 
 namespace Leaderboard.Test.Collection;
@@ -91,6 +96,116 @@ public sealed class CollectionIntegrationTests
             .Be(messages.Single(m => m.XpAwarded != null).XpAwarded.Amount);
         rows.Actions.Select(a => a.ActionType).Distinct().Should().HaveCount(16);
         await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task DungeonVictories_PublishPersistedXpAndRankOnlyHeroesWithAPlayerProfile()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using var warehouse = await WarehouseTestHarness.CreateAsync(cancellationToken);
+        await using var stack = await CollectorStack.CreateAsync(warehouse.RawEventStore);
+        using var host = stack.BuildHost(
+            warehouse.RawEventStore,
+            new Dictionary<string, string?> { ["RabbitMq:PublishXpAwards"] = "true" },
+            warehouse.CreateDbContext
+        );
+        await host.StartAsync(cancellationToken);
+        await stack.WaitForConsumerAsync();
+
+        GameEventEnvelope victory = EventFixtures.Load("run-ended-won.json");
+        GameEventEnvelope replay = victory.Clone();
+        replay.MessageId = Guid.NewGuid().ToString();
+        GameEventEnvelope nextVictory = replay.Clone();
+        nextVictory.MessageId = Guid.NewGuid().ToString();
+        nextVictory.DungeonRunEnded.DungeonId = Guid.NewGuid().ToString();
+        GameEventEnvelope defeat = EventFixtures.Load("run-ended-lost.json");
+        defeat.DungeonRunEnded.DungeonId = Guid.NewGuid().ToString();
+        foreach (GameEventEnvelope fact in new[] { victory, victory, replay, nextVictory, defeat })
+            await stack.PublishAsync(fact, fact.ToByteArray());
+
+        await stack.WaitForReceiptsAsync(5);
+        var firstRebuild = await warehouse.StartAsync(cancellationToken);
+        await warehouse.RunAsync(2, cancellationToken);
+        (await warehouse.GetRebuildAsync(firstRebuild.Id))
+            .Status.Should()
+            .Be(WarehouseRebuildStatus.Completed);
+
+        var receipts = await stack.WaitForReceiptsAsync(9);
+        var awards = receipts.Where(receipt => receipt.Type == "progression.xp-awarded").ToList();
+        awards.Should().HaveCount(4).And.OnlyContain(receipt => receipt.ParseStatus == "Valid");
+        Guid heroId = Guid.Parse(victory.DungeonRunEnded.Participants[0].HeroId);
+        using var player = new HttpClient(ProfileHandler(heroId))
+        {
+            BaseAddress = new Uri("http://player"),
+        };
+        var secondRebuild = await warehouse.StartAsync(cancellationToken);
+        await warehouse.RunAsync(
+            1,
+            cancellationToken,
+            heroProfiles: new PlayerHeroProfilesClient(player)
+        );
+        (await warehouse.GetRebuildAsync(secondRebuild.Id))
+            .Status.Should()
+            .Be(WarehouseRebuildStatus.Completed);
+
+        await using LeaderboardDbContext database = warehouse.CreateDbContext();
+        List<HeroXpAward> credits = await database
+            .HeroXpAwards.AsNoTracking()
+            .ToListAsync(cancellationToken);
+        credits.Should().HaveCount(4);
+        credits
+            .Where(award => award.HeroId == heroId)
+            .Select(award => award.TotalXpAfter)
+            .Should()
+            .BeEquivalentTo([100L, 200L]);
+        awards
+            .Select(receipt => receipt.MessageId)
+            .Should()
+            .BeEquivalentTo(credits.Select(credit => (Guid?)credit.Id));
+
+        var ranking = new HeroRankingQueries(database);
+        var results = await ranking.GetPublicAsync(
+            "warrior",
+            "all-time",
+            "Aldric",
+            "total-xp",
+            1,
+            50,
+            cancellationToken
+        );
+        var ranked = results.Entries.Should().ContainSingle().Which;
+        ranked.HeroId.Should().Be(heroId.ToString());
+        ranked.HeroName.Should().Be("Aldric");
+        ranked.HeroClass.Should().Be("warrior");
+        ranked.TotalXp.Should().Be(200);
+        (await ranking.GetPublicAsync(null, "all-time", null, "total-xp", 1, 50, cancellationToken))
+            .Entries.Should()
+            .ContainSingle();
+        await host.StopAsync(cancellationToken);
+    }
+
+    private static HttpMessageHandler ProfileHandler(Guid heroId)
+    {
+        var handler = new Mock<HttpMessageHandler>();
+        handler
+            .Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.Is<HttpRequestMessage>(request =>
+                    request.Method == HttpMethod.Post
+                    && request.RequestUri!.AbsolutePath == "/internal/hero-ranking-profiles"
+                ),
+                ItExpr.IsAny<CancellationToken>()
+            )
+            .ReturnsAsync(() =>
+                new HttpResponseMessage
+                {
+                    Content = JsonContent.Create(
+                        new[] { new PlayerHeroProfile(heroId, "Aldric", "warrior") }
+                    ),
+                }
+            );
+        return handler.Object;
     }
 
     [Theory]
@@ -404,7 +519,8 @@ public sealed class CollectionIntegrationTests
 
         public IHost BuildHost(
             IRawEventStore target,
-            IReadOnlyDictionary<string, string?>? configuration = null
+            IReadOnlyDictionary<string, string?>? configuration = null,
+            Func<LeaderboardDbContext>? database = null
         )
         {
             var builder = Host.CreateApplicationBuilder();
@@ -426,6 +542,8 @@ public sealed class CollectionIntegrationTests
             );
             if (configuration is not null)
                 builder.Configuration.AddInMemoryCollection(configuration);
+            if (database is not null)
+                builder.Services.AddScoped(_ => database());
             builder
                 .Services.AddSingleton<IClock, SystemClock>()
                 .AddSingleton(target)

@@ -66,6 +66,11 @@ public interface IWarehouseBatch : IAsyncDisposable
         CancellationToken cancellationToken
     );
 
+    Task AwardDungeonVictoryXpAsync(
+        IReadOnlyList<DungeonVictory> victories,
+        CancellationToken cancellationToken
+    );
+
     /// <summary>Saves the rebuild checkpoint and commits the batch.</summary>
     Task CommitAsync(CancellationToken cancellationToken);
 }
