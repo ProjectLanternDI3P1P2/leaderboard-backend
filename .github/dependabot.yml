@@ -5,23 +5,26 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    # Every commit reaches main (ADR-0002) and Commitlint checks it, so Dependabot's
-    # default "Bump x from a to b" would be refused. build(deps): stays out of the
-    # changelog and moves no version.
     commit-message:
       prefix: build
       include: scope
     groups:
-      # One reviewable pull request instead of a dozen. Majors keep their own, because
-      # those are the ones worth reading a changelog for.
       minor-patch:
         patterns:
           - '*'
         update-types:
           - minor
           - patch
+      major:
+        patterns:
+          - '*'
+        update-types:
+          - major
+      security:
+        applies-to: security-updates
+        patterns:
+          - '*'
 
-  # Pinned by commit SHA and slow-moving, so monthly is enough.
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -29,3 +32,7 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+    groups:
+      github-actions:
+        patterns:
+          - '*'
