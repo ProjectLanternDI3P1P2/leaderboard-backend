@@ -10,8 +10,7 @@ using NpgsqlTypes;
 namespace Leaderboard.Infrastructure.Persistence.Warehouse;
 
 /// <summary>
-/// One batch written with set-based statements: a whole batch costs three round trips,
-/// whatever its size, which keeps a 5 million event rebuild within its time budget.
+/// Writes each batch with set-based statements, keeping round trips independent of batch size.
 /// </summary>
 public sealed class PostgresWarehouseBatch(
     LeaderboardDbContext dbContext,
@@ -152,6 +151,35 @@ public sealed class PostgresWarehouseBatch(
                 )
             );
             await actions.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        // A counter upsert leaves sibling columns to their defaults when it creates a row.
+        foreach (
+            var counter in delta.HeroCounters.GroupBy(value => value.Key, StringComparer.Ordinal)
+        )
+        {
+            HeroCounterStorage storage = HeroCounterStorage.ByKey[counter.Key];
+            await using NpgsqlCommand command = CreateCommand(
+                $"""
+                INSERT INTO {storage.Table} AS s (generation_id, hero_id, {storage.Column})
+                SELECT @generation_id, d.hero_id, d.count
+                FROM unnest(@hero_ids, @counts) AS d(hero_id, count)
+                ON CONFLICT (generation_id, hero_id) DO UPDATE SET
+                    {storage.Column} = s.{storage.Column} + excluded.{storage.Column}
+                """
+            );
+            command.Parameters.Add(Uuid("generation_id", generationId));
+            command.Parameters.Add(
+                Array(
+                    "hero_ids",
+                    NpgsqlDbType.Text,
+                    counter.Select(value => value.HeroId).ToArray()
+                )
+            );
+            command.Parameters.Add(
+                Array("counts", NpgsqlDbType.Bigint, counter.Select(value => value.Count).ToArray())
+            );
+            await command.ExecuteNonQueryAsync(cancellationToken);
         }
     }
 

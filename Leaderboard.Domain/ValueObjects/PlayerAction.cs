@@ -11,4 +11,7 @@ public sealed record PlayerAction(
     string ActionType,
     decimal Value,
     DateTimeOffset OccurredAt
-);
+)
+{
+    public string? HeroId { get; init; }
+}

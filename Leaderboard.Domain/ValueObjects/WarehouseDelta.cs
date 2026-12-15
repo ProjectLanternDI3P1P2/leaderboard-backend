@@ -4,7 +4,10 @@ namespace Leaderboard.Domain.ValueObjects;
 public sealed record WarehouseDelta(
     IReadOnlyList<PlayerStatisticsDelta> Players,
     IReadOnlyList<PlayerActionStatisticsDelta> Actions
-);
+)
+{
+    public IReadOnlyList<HeroCounterDelta> HeroCounters { get; init; } = [];
+}
 
 public sealed record PlayerStatisticsDelta(
     string PlayerId,
@@ -18,3 +21,5 @@ public sealed record PlayerActionStatisticsDelta(
     long ActionCount,
     decimal ValueTotal
 );
+
+public sealed record HeroCounterDelta(string Key, string HeroId, long Count);

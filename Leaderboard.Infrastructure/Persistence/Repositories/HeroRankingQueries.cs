@@ -1,5 +1,7 @@
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Domain.Entities;
+using Leaderboard.Domain.ValueObjects;
+using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Microsoft.EntityFrameworkCore;
 
 namespace Leaderboard.Infrastructure.Persistence.Repositories;
@@ -142,14 +144,60 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         CancellationToken cancellationToken
     )
     {
-        HeroRanking? hero = await FindAsync(heroId, cancellationToken);
+        var live = await (
+            from state in dbContext.WarehouseState.AsNoTracking()
+            where state.Id == WarehouseState.SingletonId && state.ActiveGenerationId != null
+            join counter in HeroCounterStorage.ReadForHero(dbContext, heroId)
+                on state.ActiveGenerationId equals (Guid?)counter.GenerationId
+                into counters
+            from counter in counters.DefaultIfEmpty()
+            select new
+            {
+                state.ActivatedAt,
+                Version = dbContext
+                    .WarehouseRebuilds.Where(rebuild =>
+                        rebuild.GenerationId == state.ActiveGenerationId
+                    )
+                    .Max(rebuild =>
+                        rebuild.HeroStatisticsVersion
+                        ?? (
+                            rebuild.IncludesHeroLobbyStatistics
+                                ? (int?)HeroCounterDefinition.LobbyVersion
+                                : 0
+                        )
+                    )
+                    ?? 0,
+                Key = (string?)counter.Key,
+                Count = (long?)counter.Count,
+            }
+        ).ToListAsync(cancellationToken);
+        if (live.Count > 0)
+        {
+            var available = live[0];
+            var counts = live.Where(counter => counter.Key is not null)
+                .ToDictionary(
+                    counter => counter.Key!,
+                    counter => counter.Count.GetValueOrDefault(),
+                    StringComparer.Ordinal
+                );
+            var statistics = HeroCounterDefinition
+                .All.Where(counter => counter.IntroducedInVersion <= available.Version)
+                .Select(counter => new HeroStatistic(
+                    counter.Key,
+                    counts.GetValueOrDefault(counter.Key)
+                ))
+                .ToList();
+
+            return new HeroStatistics(heroId, available.ActivatedAt, false, false, statistics);
+        }
+
+        HeroRanking? hero = await dbContext
+            .HeroRankings.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.HeroId == heroId, cancellationToken);
         if (hero is null)
         {
             return new HeroStatistics(heroId, null, false, false, []);
         }
-
-        if (await ActiveGenerationIdAsync(cancellationToken) is not null)
-            return new HeroStatistics(heroId, hero.SeededAt, false, false, []);
 
         List<HeroStatisticValue> values = await dbContext
             .HeroStatisticValues.AsNoTracking()
@@ -184,16 +232,6 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             .HeroRankings.AsNoTracking()
             .SingleOrDefaultAsync(hero => hero.HeroId == heroId, cancellationToken);
     }
-
-    private async Task<Guid?> ActiveGenerationIdAsync(CancellationToken cancellationToken) =>
-        (
-            await dbContext
-                .WarehouseState.AsNoTracking()
-                .SingleOrDefaultAsync(
-                    item => item.Id == WarehouseState.SingletonId,
-                    cancellationToken
-                )
-        )?.ActiveGenerationId;
 
     private async Task<RankingData> ReadRankingAsync(
         string period,

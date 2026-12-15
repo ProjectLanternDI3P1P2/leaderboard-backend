@@ -1,6 +1,7 @@
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.Repositories;
+using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
@@ -19,8 +20,11 @@ public sealed class WarehouseRebuildScheduler(
         CancellationToken cancellationToken
     )
     {
-        DateTimeOffset cutoff = await ReadCutoffAsync(cancellationToken);
-        if (!await rawEvents.HasValidEventsAsync(cutoff, now, cancellationToken))
+        RebuildProgress progress = await ReadProgressAsync(cancellationToken);
+        if (
+            !progress.RequiresHeroStatisticsBackfill
+            && !await rawEvents.HasValidEventsAsync(progress.Cutoff, now, cancellationToken)
+        )
             return;
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
@@ -32,7 +36,7 @@ public sealed class WarehouseRebuildScheduler(
                 $"""SELECT pg_try_advisory_xact_lock(1279348308, 1) AS "Value" """
             )
             .SingleAsync(cancellationToken);
-        if (!schedulerLock || cutoff != await ReadCutoffAsync(cancellationToken))
+        if (!schedulerLock || progress != await ReadProgressAsync(cancellationToken))
             return;
 
         DateTimeOffset recentRequest = now - interval;
@@ -66,10 +70,21 @@ public sealed class WarehouseRebuildScheduler(
         }
     }
 
-    private async Task<DateTimeOffset> ReadCutoffAsync(CancellationToken cancellationToken) =>
-        await dbContext
+    private Task<RebuildProgress> ReadProgressAsync(CancellationToken cancellationToken) =>
+        dbContext
             .WarehouseState.Where(state => state.Id == WarehouseState.SingletonId)
-            .Select(state => state.ConsolidatedUntil)
-            .SingleAsync(cancellationToken)
-        ?? DateTimeOffset.UnixEpoch;
+            .Select(state => new RebuildProgress(
+                state.ConsolidatedUntil ?? DateTimeOffset.UnixEpoch,
+                state.ActiveGenerationId != null
+                    && !dbContext.WarehouseRebuilds.Any(rebuild =>
+                        rebuild.GenerationId == state.ActiveGenerationId
+                        && rebuild.HeroStatisticsVersion >= HeroCounterDefinition.CurrentVersion
+                    )
+            ))
+            .SingleAsync(cancellationToken);
+
+    private sealed record RebuildProgress(
+        DateTimeOffset Cutoff,
+        bool RequiresHeroStatisticsBackfill
+    );
 }

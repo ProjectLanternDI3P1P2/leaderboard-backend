@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Leaderboard.Contracts.Collection.V1;
+using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.Warehouse;
 using Leaderboard.Test.Collection;
 
@@ -26,6 +27,18 @@ public class GameEventPlayerActionDecoderTests
             .ContainSingle()
             .Which.Value.Should()
             .Be(expected);
+    }
+
+    [Fact]
+    public void Decode_ParticipantJoined_RetainsTheJoiningHeroId()
+    {
+        var message = EventFixtures.Load("participant-creator.json");
+        decoder
+            .Decode(RawEventBuilder.FromEnvelope(message, RawEventBuilder.Origin))
+            .Should()
+            .ContainSingle()
+            .Which.HeroId.Should()
+            .Be(message.ParticipantJoined.Actor.HeroId);
     }
 
     [Fact]
@@ -64,7 +77,7 @@ public class GameEventPlayerActionDecoderTests
     }
 
     [Fact]
-    public void Decode_GroupEvent_ContributesOncePerPlayerEvenWithSeveralHeroes()
+    public void Decode_DungeonStart_RetainsEveryHeroAndCountsThePlayerOnce()
     {
         var message = EventFixtures.Load("run-started.json");
         var participants = message.DungeonRunStarted.Participants;
@@ -74,9 +87,27 @@ public class GameEventPlayerActionDecoderTests
         GameEventContract.Validate(message).Should().BeEmpty();
         var actions = decoder.Decode(RawEventBuilder.FromEnvelope(message, RawEventBuilder.Origin));
         actions
-            .Select(a => a.PlayerId)
+            .Select(action => action.HeroId)
             .Should()
-            .BeEquivalentTo(participants.Take(2).Select(a => a.PlayerId));
+            .BeEquivalentTo(participants.Select(actor => actor.HeroId));
+        var delta = Leaderboard.Domain.Services.PlayerActionAggregator.Aggregate(actions);
+        delta
+            .HeroCounters.Should()
+            .BeEquivalentTo(
+                participants.Select(actor => new HeroCounterDelta(
+                    HeroCounterDefinition.DungeonsStarted,
+                    actor.HeroId,
+                    1
+                ))
+            );
+        delta.Players.Should().HaveCount(2).And.OnlyContain(player => player.TotalActions == 1);
+
+        var legacy = Leaderboard.Domain.Services.PlayerActionAggregator.Aggregate(
+            actions,
+            HeroCounterDefinition.LobbyVersion
+        );
+        legacy.HeroCounters.Should().BeEmpty();
+        legacy.Players.Should().BeEquivalentTo(delta.Players);
     }
 
     [Fact]

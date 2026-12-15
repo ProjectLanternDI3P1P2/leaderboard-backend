@@ -29,11 +29,13 @@ the database (the application role may only `insert` and `find`).
 ADR-GLOB-002 leaves retry and dead-letter handling to the broker configuration.
 For this consumer:
 
-- A quorum queue binds the five producer exchanges by default, with `BindingKey=#`.
-  `RawEventConsumer:SourceExchanges` selects direct exchanges; an empty list uses
-  `RabbitMq:ExchangeName` for a preprovisioned aggregate exchange.
-  Quorum dead-lettering uses at-least-once delivery to the durable parking queue,
-  through the default exchange, with no TTL.
+- In standalone development, the consumer declares a quorum queue and binds it to the
+  five producer exchanges with `BindingKey=#`. `RawEventConsumer:SourceExchanges`
+  selects direct exchanges. An explicitly empty list uses `RabbitMq:ExchangeName`.
+- In shared environments, `RawEventConsumer:TopologyProvisioned=true` consumes the
+  existing platform-provisioned queue using an account with read access to that queue.
+  In both environments quorum dead-lettering uses at-least-once delivery to the durable
+  parking queue through the default exchange, with no TTL.
 - Messages are consumed in batches. On a failed write the batch is retried with
   exponential backoff up to `MaxAttempts`; it is not acknowledged meanwhile.
 - After storage retries are exhausted, messages are rejected without requeue

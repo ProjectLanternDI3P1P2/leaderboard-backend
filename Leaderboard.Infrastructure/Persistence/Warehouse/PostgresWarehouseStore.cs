@@ -101,6 +101,12 @@ public sealed class PostgresWarehouseStore(LeaderboardDbContext dbContext) : IWa
             $"DELETE FROM {HeroRankingSnapshotConfiguration.TableName} WHERE generation_id NOT IN ({keptGenerations})",
             cancellationToken
         );
+        var counterDeletes = HeroCounterStorage
+            .ByKey.Values.Select(column => column.Table)
+            .Distinct(StringComparer.Ordinal)
+            .Select(table => $"DELETE FROM {table} WHERE generation_id NOT IN ({keptGenerations})");
+        foreach (string command in counterDeletes)
+            await dbContext.Database.ExecuteSqlRawAsync(command, cancellationToken);
         // The deduplication set is only needed while a rebuild can still be resumed.
         await dbContext.Database.ExecuteSqlRawAsync(
             $"DELETE FROM {WarehouseProcessedMessageConfiguration.TableName} WHERE generation_id NOT IN ({resumableGenerations})",

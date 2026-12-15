@@ -23,6 +23,48 @@ namespace Leaderboard.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroDungeonStatistic", b =>
+                {
+                    b.Property<Guid>("GenerationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("generation_id");
+
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("hero_id");
+
+                    b.Property<long>("DungeonsStarted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("dungeons_started");
+
+                    b.HasKey("GenerationId", "HeroId");
+
+                    b.ToTable("warehouse_hero_dungeon_statistics", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroLobbyStatistic", b =>
+                {
+                    b.Property<Guid>("GenerationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("generation_id");
+
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("hero_id");
+
+                    b.Property<long>("LobbiesJoined")
+                        .HasColumnType("bigint")
+                        .HasColumnName("lobbies_joined");
+
+                    b.HasKey("GenerationId", "HeroId");
+
+                    b.ToTable("warehouse_hero_lobby_statistics", (string)null);
+                });
+
             modelBuilder.Entity("Leaderboard.Domain.Entities.HeroPeriodScore", b =>
                 {
                     b.Property<string>("PeriodId")
@@ -325,6 +367,14 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("generation_id");
 
+                    b.Property<int?>("HeroStatisticsVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("hero_statistics_version");
+
+                    b.Property<bool>("IncludesHeroLobbyStatistics")
+                        .HasColumnType("boolean")
+                        .HasColumnName("includes_hero_lobby_statistics");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)")
@@ -355,6 +405,8 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnName("xmin");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GenerationId");
 
                     b.HasIndex("Status")
                         .IsUnique()

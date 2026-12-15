@@ -15,6 +15,7 @@ jobs:
         image: rabbitmq:4-management-alpine
         ports:
           - 5672:5672
+          - 127.0.0.1:15672:15672
         options: >-
           --health-cmd "rabbitmq-diagnostics -q ping"
           --health-interval 5s

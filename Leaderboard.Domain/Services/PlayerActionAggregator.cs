@@ -9,13 +9,21 @@ namespace Leaderboard.Domain.Services;
 /// </summary>
 public static class PlayerActionAggregator
 {
-    public static WarehouseDelta Aggregate(IEnumerable<PlayerAction> actions)
+    public static WarehouseDelta Aggregate(
+        IEnumerable<PlayerAction> actions,
+        int heroStatisticsVersion = HeroCounterDefinition.CurrentVersion
+    )
     {
         List<PlayerAction> all = [.. actions];
+        var playerActions = all.DistinctBy(action =>
+                (action.MessageId, action.PlayerId, action.ActionType)
+            )
+            .ToList();
 
         List<PlayerStatisticsDelta> players =
         [
-            .. all.GroupBy(action => action.PlayerId, StringComparer.Ordinal)
+            .. playerActions
+                .GroupBy(action => action.PlayerId, StringComparer.Ordinal)
                 .Select(group => new PlayerStatisticsDelta(
                     group.Key,
                     group.LongCount(),
@@ -25,7 +33,8 @@ public static class PlayerActionAggregator
 
         List<PlayerActionStatisticsDelta> perAction =
         [
-            .. all.GroupBy(action => (action.PlayerId, action.ActionType))
+            .. playerActions
+                .GroupBy(action => (action.PlayerId, action.ActionType))
                 .Select(group => new PlayerActionStatisticsDelta(
                     group.Key.PlayerId,
                     group.Key.ActionType,
@@ -34,6 +43,17 @@ public static class PlayerActionAggregator
                 )),
         ];
 
-        return new WarehouseDelta(players, perAction);
+        IEnumerable<HeroCounterDefinition> counters = HeroCounterDefinition.All.Where(counter =>
+            counter.IntroducedInVersion <= heroStatisticsVersion
+        );
+        List<HeroCounterDelta> heroCounters = (
+            from action in all
+            where action.HeroId is not null
+            join counter in counters on action.ActionType equals counter.EventType
+            group action by (counter.Key, HeroId: action.HeroId) into hero
+            select new HeroCounterDelta(hero.Key.Key, hero.Key.HeroId, hero.LongCount())
+        ).ToList();
+
+        return new WarehouseDelta(players, perAction) { HeroCounters = heroCounters };
     }
 }

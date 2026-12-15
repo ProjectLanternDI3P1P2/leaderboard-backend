@@ -6,7 +6,7 @@ using Leaderboard.Domain.ValueObjects;
 
 namespace Leaderboard.Infrastructure.Warehouse;
 
-/// <summary>Projects one contract event into one contribution per affected player.</summary>
+/// <summary>Projects a contract event into player actions, retaining each hero of a dungeon start.</summary>
 public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
 {
     public IReadOnlyList<PlayerAction> Decode(RawEvent rawEvent)
@@ -67,15 +67,22 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                 - message.LevelUp.PreviousLevel,
             _ => 0m,
         };
+        // A dungeon start also contributes to each hero's counter, even if a player has
+        // more than one hero in the roster. Player totals are deduplicated in the aggregator.
+        if (message.PayloadCase != GameEventEnvelope.PayloadOneofCase.DungeonRunStarted)
+            actors = actors.DistinctBy(actor => actor.PlayerId);
+
         return actors
-            .DistinctBy(actor => actor.PlayerId)
             .Select(actor => new PlayerAction(
                 Guid.Parse(message.MessageId),
                 actor.PlayerId,
                 message.EventType,
                 value,
                 message.OccurredAt.ToDateTimeOffset()
-            ))
+            )
+            {
+                HeroId = actor.HeroId,
+            })
             .ToArray();
     }
 }
