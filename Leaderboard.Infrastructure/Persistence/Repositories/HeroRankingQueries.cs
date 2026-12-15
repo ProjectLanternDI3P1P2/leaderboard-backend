@@ -87,7 +87,7 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         CancellationToken cancellationToken
     )
     {
-        HeroRanking? hero = await FindAsync(heroId, cancellationToken);
+        (HeroRanking? hero, bool isLive) = await FindAsync(heroId, cancellationToken);
         if (hero is null)
             return null;
 
@@ -121,6 +121,13 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             }
         }
 
+        HeroProgress progress = isLive
+            ? HeroProgress.FromTotal(hero.AllTimeXp)
+            : new HeroProgress(
+                hero.Level,
+                hero.AllTimeXp % HeroRanking.XpPerLevel,
+                HeroRanking.XpPerLevel
+            );
         return new HeroRankingDetail(
             hero.HeroId,
             hero.HeroName,
@@ -128,8 +135,8 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             hero.Level,
             hero.Level / 30,
             hero.CreatedAt,
-            hero.AllTimeXp % HeroRanking.XpPerLevel,
-            HeroRanking.XpPerLevel,
+            progress.IntoLevel,
+            progress.ForNextLevel,
             runs,
             bossesDefeated,
             hero.Runs == 0 ? 0
@@ -213,7 +220,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         );
     }
 
-    private async Task<HeroRanking?> FindAsync(string heroId, CancellationToken cancellationToken)
+    private async Task<(HeroRanking? Hero, bool IsLive)> FindAsync(
+        string heroId,
+        CancellationToken cancellationToken
+    )
     {
         WarehouseState? state = await dbContext
             .WarehouseState.AsNoTracking()
@@ -226,11 +236,14 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
                     hero => hero.GenerationId == generationId && hero.HeroId == heroId,
                     cancellationToken
                 );
-            return snapshot is null ? null : FromSnapshot(snapshot, state.ActivatedAt);
+            return (snapshot is null ? null : FromSnapshot(snapshot, state.ActivatedAt), true);
         }
-        return await dbContext
-            .HeroRankings.AsNoTracking()
-            .SingleOrDefaultAsync(hero => hero.HeroId == heroId, cancellationToken);
+        return (
+            await dbContext
+                .HeroRankings.AsNoTracking()
+                .SingleOrDefaultAsync(hero => hero.HeroId == heroId, cancellationToken),
+            false
+        );
     }
 
     private async Task<RankingData> ReadRankingAsync(
@@ -354,8 +367,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         new()
         {
             HeroId = snapshot.HeroId,
-            HeroName = snapshot.HeroId,
-            HeroClass = "unknown",
+            HeroName = snapshot.HeroName ?? snapshot.HeroId,
+            HeroClass = snapshot.HeroClassId is "warrior" or "shaman" or "mage"
+                ? snapshot.HeroClassId
+                : "unknown",
             PlayerId = snapshot.PlayerId,
             AllTimeXp = snapshot.TotalXp,
             Level = snapshot.Level,

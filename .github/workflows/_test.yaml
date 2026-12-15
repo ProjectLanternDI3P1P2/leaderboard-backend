@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   test:
@@ -55,6 +56,7 @@ jobs:
       # its own build, and doing it twice would only slow this job down.
       - name: Run tests
         env:
+          NuGetPackageSourceCredentials_github: "Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic"
           LEADERBOARD_TEST_DATABASE_CONNECTION: Host=localhost;Port=5432;Database=leaderboard_test;Username=leaderboard
           LEADERBOARD_TEST_RABBITMQ_USER: guest
           LEADERBOARD_TEST_RABBITMQ_PASSWORD: guest

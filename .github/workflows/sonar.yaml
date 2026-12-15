@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
   pull-requests: read
 
 jobs:
@@ -95,6 +96,7 @@ jobs:
       - name: Build, test and analyse
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          NuGetPackageSourceCredentials_github: "Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic"
           LEADERBOARD_TEST_DATABASE_CONNECTION: Host=localhost;Port=5432;Database=leaderboard_test;Username=leaderboard
           LEADERBOARD_TEST_RABBITMQ_USER: guest
           LEADERBOARD_TEST_RABBITMQ_PASSWORD: guest

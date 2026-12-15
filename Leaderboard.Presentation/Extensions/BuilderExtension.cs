@@ -47,7 +47,8 @@ public static class BuilderExtension
             .Services.AddOptions<PlayerApiOptions>()
             .BindConfiguration(PlayerApiOptions.SectionName);
         builder
-            .Services.AddHttpClient<IPlayerHeroOwnershipClient, PlayerHeroOwnershipClient>(
+            .Services.AddHttpClient(
+                "PlayerApi",
                 (services, client) =>
                 {
                     string? address = services
@@ -67,7 +68,9 @@ public static class BuilderExtension
             )
             .ConfigurePrimaryHttpMessageHandler(() =>
                 new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }
-            );
+            )
+            .AddTypedClient<IPlayerHeroOwnershipClient, PlayerHeroOwnershipClient>()
+            .AddTypedClient<PlayerHeroProfilesClient>();
 
         return builder;
     }
