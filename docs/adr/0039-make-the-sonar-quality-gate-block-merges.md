@@ -22,6 +22,9 @@ its `if:` condition as successful, so requiring our job lets them through.
 these files and nobody tests them, so they would fail the coverage condition for no
 good reason. Business logic is never excluded.
 
+`**/DTO/**` is excluded from coverage only. DTOs carry data and hold no business logic,
+so testing them for the sake of the threshold is worthless, but they are still analysed.
+
 Two services keep a path of their own:
 
 - Dungeon excludes its room templates, which are static layouts without logic.
