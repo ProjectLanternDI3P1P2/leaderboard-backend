@@ -64,15 +64,6 @@ public sealed class PostgresWarehouseBatch(
             last_activity_at = greatest(s.last_activity_at, excluded.last_activity_at)
         """;
 
-    private const string ApplyHeroLobbiesSql = $"""
-        INSERT INTO {HeroLobbyStatisticConfiguration.TableName} AS s
-            (generation_id, hero_id, lobbies_joined)
-        SELECT @generation_id, d.hero_id, d.lobbies_joined
-        FROM unnest(@hero_ids, @lobbies_joined) AS d(hero_id, lobbies_joined)
-        ON CONFLICT (generation_id, hero_id) DO UPDATE SET
-            lobbies_joined = s.lobbies_joined + excluded.lobbies_joined
-        """;
-
     public async Task<IReadOnlySet<Guid>> RegisterMessagesAsync(
         IReadOnlyCollection<Guid> messageIds,
         CancellationToken cancellationToken
@@ -162,25 +153,33 @@ public sealed class PostgresWarehouseBatch(
             await actions.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        if (delta.HeroLobbies.Count > 0)
+        // A counter upsert leaves sibling columns to their defaults when it creates a row.
+        foreach (
+            var counter in delta.HeroCounters.GroupBy(value => value.Key, StringComparer.Ordinal)
+        )
         {
-            await using NpgsqlCommand heroLobbies = CreateCommand(ApplyHeroLobbiesSql);
-            heroLobbies.Parameters.Add(Uuid("generation_id", generationId));
-            heroLobbies.Parameters.Add(
+            HeroCounterStorage storage = HeroCounterStorage.ByKey[counter.Key];
+            await using NpgsqlCommand command = CreateCommand(
+                $"""
+                INSERT INTO {storage.Table} AS s (generation_id, hero_id, {storage.Column})
+                SELECT @generation_id, d.hero_id, d.count
+                FROM unnest(@hero_ids, @counts) AS d(hero_id, count)
+                ON CONFLICT (generation_id, hero_id) DO UPDATE SET
+                    {storage.Column} = s.{storage.Column} + excluded.{storage.Column}
+                """
+            );
+            command.Parameters.Add(Uuid("generation_id", generationId));
+            command.Parameters.Add(
                 Array(
                     "hero_ids",
                     NpgsqlDbType.Text,
-                    delta.HeroLobbies.Select(hero => hero.HeroId).ToArray()
+                    counter.Select(value => value.HeroId).ToArray()
                 )
             );
-            heroLobbies.Parameters.Add(
-                Array(
-                    "lobbies_joined",
-                    NpgsqlDbType.Bigint,
-                    delta.HeroLobbies.Select(hero => hero.LobbiesJoined).ToArray()
-                )
+            command.Parameters.Add(
+                Array("counts", NpgsqlDbType.Bigint, counter.Select(value => value.Count).ToArray())
             );
-            await heroLobbies.ExecuteNonQueryAsync(cancellationToken);
+            await command.ExecuteNonQueryAsync(cancellationToken);
         }
     }
 

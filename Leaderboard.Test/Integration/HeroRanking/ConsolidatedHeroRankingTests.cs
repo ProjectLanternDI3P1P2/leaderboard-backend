@@ -140,18 +140,38 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
         Assert.Equal(2000, (await ReadPublicAsync()).Entries.Single().TotalXp);
     }
 
-    [Fact]
-    public async Task Legacy_generation_rebuilds_lobby_counts_by_hero_without_new_receipts()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Legacy_generation_rebuilds_lobby_and_dungeon_counts_by_hero_without_new_receipts(
+        bool includedLobbies
+    )
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         DateTimeOffset firstReceipt = RawEventBuilder.Origin;
         RawEvent firstJoin = ParticipantJoined(HeroId(1), firstReceipt);
+        var start = EventFixtures.Load("run-started.json");
+        start.DungeonRunStarted.Participants[0].HeroId = HeroId(1);
+        start.DungeonRunStarted.Participants[1].HeroId = HeroId(2);
+        start.DungeonRunStarted.Participants[1].PlayerId = start
+            .DungeonRunStarted
+            .Participants[0]
+            .PlayerId;
+        RawEvent firstStart = RawEventBuilder.FromEnvelope(start, firstReceipt.AddSeconds(4));
+        start.MessageId = Guid.NewGuid().ToString();
+        start.DungeonRunStarted.DungeonId = Guid.NewGuid().ToString();
+        start.DungeonRunStarted.Participants.RemoveAt(1);
+        RawEvent secondStart = RawEventBuilder.FromEnvelope(start, firstReceipt.AddSeconds(5));
+
         await harness.RawEventStore.AppendAsync(
             [
                 firstJoin,
                 ParticipantJoined(HeroId(1), firstReceipt.AddSeconds(1)),
                 ParticipantJoined(HeroId(2), firstReceipt.AddSeconds(2)),
                 RawEventBuilder.Redelivery(firstJoin, firstReceipt.AddSeconds(3)),
+                firstStart,
+                secondStart,
+                RawEventBuilder.Redelivery(firstStart, firstReceipt.AddSeconds(6)),
             ],
             cancellationToken
         );
@@ -161,16 +181,43 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
         legacy.Complete(legacy.RequestedAt);
         await using LeaderboardDbContext database = harness.CreateDbContext();
         database.WarehouseRebuilds.Add(legacy);
+        if (includedLobbies)
+        {
+            database.HeroLobbyStatistics.Add(
+                new HeroLobbyStatistic
+                {
+                    GenerationId = legacy.GenerationId,
+                    HeroId = HeroId(1),
+                    LobbiesJoined = 2,
+                }
+            );
+        }
         await database.SaveChangesAsync(cancellationToken);
         await new PostgresWarehouseStore(database).ActivateAsync(legacy, cancellationToken);
         await database
             .WarehouseRebuilds.Where(rebuild => rebuild.Id == legacy.Id)
             .ExecuteUpdateAsync(
-                update => update.SetProperty(rebuild => rebuild.IncludesHeroLobbyStatistics, false),
+                update =>
+                    update
+                        .SetProperty(
+                            rebuild => rebuild.IncludesHeroLobbyStatistics,
+                            includedLobbies
+                        )
+                        .SetProperty(rebuild => rebuild.HeroStatisticsVersion, (int?)null),
                 cancellationToken
             );
         var queries = new HeroRankingQueries(database);
-        Assert.Empty((await queries.GetStatisticsAsync(HeroId(1), cancellationToken)).Statistics);
+        var before = (await queries.GetStatisticsAsync(HeroId(1), cancellationToken)).Statistics;
+        if (includedLobbies)
+        {
+            var lobby = Assert.Single(before);
+            Assert.Equal("lobbies_joined", lobby.Key);
+            Assert.Equal(2, lobby.Value);
+        }
+        else
+        {
+            Assert.Empty(before);
+        }
         var scheduler = new WarehouseRebuildScheduler(database, harness.RawEventStore);
         DateTimeOffset now = legacy.ConsolidatedUntil.AddDays(1);
         Assert.False(
@@ -187,9 +234,18 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
         for (int index = 0; index < expectedCounts.Length; index++)
         {
             var statistics = await queries.GetStatisticsAsync(HeroId(index + 1), cancellationToken);
-            var lobbyCount = Assert.Single(statistics.Statistics);
-            Assert.Equal("lobbies_joined", lobbyCount.Key);
-            Assert.Equal(expectedCounts[index], lobbyCount.Value);
+            Assert.Equal(
+                expectedCounts[index],
+                Assert
+                    .Single(statistics.Statistics, statistic => statistic.Key == "lobbies_joined")
+                    .Value
+            );
+            Assert.Equal(
+                expectedCounts[index],
+                Assert
+                    .Single(statistics.Statistics, statistic => statistic.Key == "dungeons_started")
+                    .Value
+            );
             Assert.False(statistics.IsDemo);
             Assert.NotNull(statistics.ConsolidatedAt);
         }

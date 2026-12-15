@@ -1,5 +1,7 @@
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Domain.Entities;
+using Leaderboard.Domain.ValueObjects;
+using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Microsoft.EntityFrameworkCore;
 
 namespace Leaderboard.Infrastructure.Persistence.Repositories;
@@ -142,38 +144,51 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         CancellationToken cancellationToken
     )
     {
-        var live = await dbContext
-            .WarehouseState.AsNoTracking()
-            .Where(state =>
-                state.Id == WarehouseState.SingletonId && state.ActiveGenerationId != null
-            )
-            .Select(state => new
+        var live = await (
+            from state in dbContext.WarehouseState.AsNoTracking()
+            where state.Id == WarehouseState.SingletonId && state.ActiveGenerationId != null
+            join counter in HeroCounterStorage.ReadForHero(dbContext, heroId)
+                on state.ActiveGenerationId equals (Guid?)counter.GenerationId
+                into counters
+            from counter in counters.DefaultIfEmpty()
+            select new
             {
                 state.ActivatedAt,
-                LobbiesJoined = dbContext.WarehouseRebuilds.Any(rebuild =>
-                    rebuild.GenerationId == state.ActiveGenerationId
-                    && rebuild.IncludesHeroLobbyStatistics
-                )
-                    ? (long?)
-                        dbContext
-                            .HeroLobbyStatistics.Where(statistic =>
-                                statistic.GenerationId == state.ActiveGenerationId
-                                && statistic.HeroId == heroId
-                            )
-                            .Select(statistic => statistic.LobbiesJoined)
-                            .FirstOrDefault()
-                    : null,
-            })
-            .SingleOrDefaultAsync(cancellationToken);
-        if (live is not null)
+                Version = dbContext
+                    .WarehouseRebuilds.Where(rebuild =>
+                        rebuild.GenerationId == state.ActiveGenerationId
+                    )
+                    .Max(rebuild =>
+                        rebuild.HeroStatisticsVersion
+                        ?? (
+                            rebuild.IncludesHeroLobbyStatistics
+                                ? (int?)HeroCounterDefinition.LobbyVersion
+                                : 0
+                        )
+                    )
+                    ?? 0,
+                Key = (string?)counter.Key,
+                Count = (long?)counter.Count,
+            }
+        ).ToListAsync(cancellationToken);
+        if (live.Count > 0)
         {
-            return new HeroStatistics(
-                heroId,
-                live.ActivatedAt,
-                false,
-                false,
-                live.LobbiesJoined is long count ? [new("lobbies_joined", count)] : []
-            );
+            var available = live[0];
+            var counts = live.Where(counter => counter.Key is not null)
+                .ToDictionary(
+                    counter => counter.Key!,
+                    counter => counter.Count.GetValueOrDefault(),
+                    StringComparer.Ordinal
+                );
+            var statistics = HeroCounterDefinition
+                .All.Where(counter => counter.IntroducedInVersion <= available.Version)
+                .Select(counter => new HeroStatistic(
+                    counter.Key,
+                    counts.GetValueOrDefault(counter.Key)
+                ))
+                .ToList();
+
+            return new HeroStatistics(heroId, available.ActivatedAt, false, false, statistics);
         }
 
         HeroRanking? hero = await dbContext

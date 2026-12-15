@@ -16,6 +16,7 @@ public class LeaderboardDbContext(DbContextOptions<LeaderboardDbContext> options
     public virtual DbSet<HeroPeriodScore> HeroPeriodScores { get; set; }
     public virtual DbSet<HeroRankingSnapshot> HeroRankingSnapshots { get; set; }
     public virtual DbSet<HeroLobbyStatistic> HeroLobbyStatistics { get; set; }
+    public virtual DbSet<HeroDungeonStatistic> HeroDungeonStatistics { get; set; }
     public virtual DbSet<HeroStatisticValue> HeroStatisticValues { get; set; }
     public virtual DbSet<WarehouseProcessedMessage> WarehouseProcessedMessages { get; set; }
 

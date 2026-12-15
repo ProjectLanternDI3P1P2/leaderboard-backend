@@ -1,6 +1,7 @@
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.Repositories;
+using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,7 @@ public sealed class WarehouseRebuildScheduler(
     {
         RebuildProgress progress = await ReadProgressAsync(cancellationToken);
         if (
-            !progress.RequiresLobbyBackfill
+            !progress.RequiresHeroStatisticsBackfill
             && !await rawEvents.HasValidEventsAsync(progress.Cutoff, now, cancellationToken)
         )
             return;
@@ -77,10 +78,13 @@ public sealed class WarehouseRebuildScheduler(
                 state.ActiveGenerationId != null
                     && !dbContext.WarehouseRebuilds.Any(rebuild =>
                         rebuild.GenerationId == state.ActiveGenerationId
-                        && rebuild.IncludesHeroLobbyStatistics
+                        && rebuild.HeroStatisticsVersion >= HeroCounterDefinition.CurrentVersion
                     )
             ))
             .SingleAsync(cancellationToken);
 
-    private sealed record RebuildProgress(DateTimeOffset Cutoff, bool RequiresLobbyBackfill);
+    private sealed record RebuildProgress(
+        DateTimeOffset Cutoff,
+        bool RequiresHeroStatisticsBackfill
+    );
 }
