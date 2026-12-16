@@ -84,9 +84,8 @@ public sealed class HeroDeletionTests
                 .ToListAsync(token);
             receipts
                 .Should()
-                .BeEquivalentTo(
-                    history,
-                    options => options.ComparingByMembers<RawEvent>().WithStrictOrdering()
+                .BeEquivalentTo(history, options =>
+                    options.ComparingByMembers<RawEvent>().WithStrictOrdering()
                 );
         }
     }

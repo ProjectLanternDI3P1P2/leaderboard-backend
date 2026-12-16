@@ -12,16 +12,16 @@ public static class MessagingServiceRegistration
         IConfiguration configuration
     )
     {
-        RabbitMqOptions options =
-            configuration.GetSection(RabbitMqOptions.SectionName).Get<RabbitMqOptions>()
+        RabbitMqOptions options = configuration
+            .GetSection(RabbitMqOptions.SectionName)
+            .Get<RabbitMqOptions>()
             ?? new RabbitMqOptions();
         Validate(options);
         services.AddSingleton(Options.Create(options));
 
-        RawEventConsumerOptions consumerOptions =
-            configuration
-                .GetSection(RawEventConsumerOptions.SectionName)
-                .Get<RawEventConsumerOptions>()
+        RawEventConsumerOptions consumerOptions = configuration
+            .GetSection(RawEventConsumerOptions.SectionName)
+            .Get<RawEventConsumerOptions>()
             ?? new RawEventConsumerOptions();
         ValidateConsumer(options, consumerOptions);
         services.AddSingleton(Options.Create(consumerOptions));

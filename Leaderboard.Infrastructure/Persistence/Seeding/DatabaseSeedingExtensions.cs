@@ -26,8 +26,7 @@ public static class DatabaseSeedingExtensions
         LeaderboardDbContext context =
             scope.ServiceProvider.GetRequiredService<LeaderboardDbContext>();
         IConfiguration configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
-        string demoPlayerId =
-            configuration["DevelopmentSeed:PlayerId"]
+        string demoPlayerId = configuration["DevelopmentSeed:PlayerId"]
             ?? throw new InvalidOperationException("DevelopmentSeed:PlayerId is required.");
         string demoPlayerName = configuration["DevelopmentSeed:PlayerName"] ?? "demo";
 

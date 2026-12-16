@@ -13,8 +13,9 @@ public static class MongoServiceRegistration
         IConfiguration configuration
     )
     {
-        MongoOptions options =
-            configuration.GetSection(MongoOptions.SectionName).Get<MongoOptions>()
+        MongoOptions options = configuration
+            .GetSection(MongoOptions.SectionName)
+            .Get<MongoOptions>()
             ?? new MongoOptions();
         // Like the PostgreSQL one, the connection string lives under ConnectionStrings.
         string? connectionString = configuration.GetConnectionString("Mongo");

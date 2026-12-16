@@ -176,14 +176,11 @@ public sealed class HeroRankingQueriesTests
 
         Assert.All(pages, page => Assert.Equal(110, page.TotalCount));
         Assert.Equal([50, 50, 10], pages.Select(page => page.Entries.Count));
-        Assert.All(
-            pages.SelectMany(page => page.Entries),
-            entry =>
-            {
-                Assert.Null(entry.RankDelta);
-                Assert.False(entry.IsNew);
-            }
-        );
+        Assert.All(pages.SelectMany(page => page.Entries), entry =>
+        {
+            Assert.Null(entry.RankDelta);
+            Assert.False(entry.IsNew);
+        });
         Assert.Equal(
             Enumerable.Range(1, 110).Select(index => $"hero-{index:000}"),
             pages.SelectMany(page => page.Entries).Select(hero => hero.HeroId)

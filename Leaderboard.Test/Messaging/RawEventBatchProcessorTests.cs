@@ -77,10 +77,7 @@ public sealed class RawEventBatchProcessorTests
         var delivery = Valid(1);
         var envelope = GameEventEnvelope.Parser.ParseFrom(delivery.Body);
         // Unknown wire fields and repeated scalar encoding must survive archival.
-        delivery = delivery with
-        {
-            Body = [.. delivery.Body, 8, 1, 160, 6, 42],
-        };
+        delivery = delivery with { Body = [.. delivery.Body, 8, 1, 160, 6, 42] };
         byte[] expected = delivery.Body.ToArray();
         var entered = new TaskCompletionSource<RawEvent>(
             TaskCreationOptions.RunContinuationsAsynchronously

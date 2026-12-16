@@ -15,10 +15,9 @@ public static class WarehouseServiceRegistration
         IConfiguration configuration
     )
     {
-        WarehouseRebuildOptions options =
-            configuration
-                .GetSection(WarehouseRebuildOptions.SectionName)
-                .Get<WarehouseRebuildOptions>()
+        WarehouseRebuildOptions options = configuration
+            .GetSection(WarehouseRebuildOptions.SectionName)
+            .Get<WarehouseRebuildOptions>()
             ?? new WarehouseRebuildOptions();
         Validate(options);
 

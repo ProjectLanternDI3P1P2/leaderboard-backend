@@ -16,8 +16,10 @@ public sealed class ResumeWarehouseRebuildCommandHandler(
         CancellationToken cancellationToken
     )
     {
-        WarehouseRebuild rebuild =
-            await rebuildRepository.GetByIdAsync(request.RebuildId, cancellationToken)
+        WarehouseRebuild rebuild = await rebuildRepository.GetByIdAsync(
+            request.RebuildId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Warehouse rebuild not found with RebuildId '{request.RebuildId}'."
             );

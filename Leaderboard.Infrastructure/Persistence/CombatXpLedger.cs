@@ -33,10 +33,9 @@ public sealed class CombatXpLedger(LeaderboardDbContext database)
             if (departures.TryGetValue(heroId, out var leftAt) && leftAt < endedAt)
                 continue;
             await LockAsync(heroId, 271828, cancellationToken);
-            long previous =
-                await database
-                    .HeroXpAwards.Where(a => a.HeroId == heroId && a.CombatId != null)
-                    .MaxAsync(a => (long?)a.TotalXpAfter, cancellationToken)
+            long previous = await database
+                .HeroXpAwards.Where(a => a.HeroId == heroId && a.CombatId != null)
+                .MaxAsync(a => (long?)a.TotalXpAfter, cancellationToken)
                 ?? 0;
             long total = checked(previous + reward.Amount);
             int before = HeroProgress.FromTotal(previous).Level;
