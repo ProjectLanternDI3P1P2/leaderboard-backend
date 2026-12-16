@@ -73,8 +73,10 @@ Sur les lectures connectées du classement et du détail d’un héros, Leaderbo
 résout le sujet Keycloak transmis par la Gateway avec le service gRPC
 `PlayerIdentityService.ResolvePlayerId` de `Player.Contracts` 8.0.0. Déployer
 Player avec cette méthode avant de mettre Leaderboard à jour.
-`Grpc__Player__Address` vaut `http://player:8081` par défaut. Sur k3s, utiliser
-`http://player-api.player.svc.cluster.local:8081`.
+Configurer `Grpc__Player__Address` dans l’environnement. Compose fournit
+`http://player:8081` et k3s fournit `http://player-api.player.svc.cluster.local:8081`
+sur leurs réseaux internes. Utiliser une adresse HTTPS si le service termine TLS.
+Sans adresse, la résolution est indisponible et le classement public reste accessible.
 
 Un compte sans fiche Player reçoit le classement avec une liste personnelle vide.
 Si la résolution échoue ou dépasse le délai configuré par

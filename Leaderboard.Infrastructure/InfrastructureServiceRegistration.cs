@@ -31,22 +31,26 @@ public static class InfrastructureServiceRegistration
             .Get<DatabaseOptions>()
             ?? new DatabaseOptions();
 
-        services
-            .AddOptions<PlayerGrpcOptions>()
-            .Bind(configuration.GetSection(PlayerGrpcOptions.SectionName))
-            .Validate(
-                options => options.TimeoutSeconds > 0,
-                "Grpc:Player:TimeoutSeconds must be positive."
-            )
-            .ValidateOnStart();
-        services.AddGrpcClient<PlayerIdentityService.PlayerIdentityServiceClient>(
-            (provider, options) =>
-                options.Address = new Uri(
-                    provider.GetRequiredService<IOptions<PlayerGrpcOptions>>().Value.Address
-                )
-        );
+        var player = configuration
+            .GetSection(PlayerGrpcOptions.SectionName)
+            .Get<PlayerGrpcOptions>()
+            ?? new PlayerGrpcOptions();
+        if (player.TimeoutSeconds <= 0)
+            throw new InvalidOperationException("Grpc:Player:TimeoutSeconds must be positive.");
+
+        if (player.Address is { } address)
+        {
+            if (!address.IsAbsoluteUri || address.Scheme is not ("http" or "https"))
+                throw new InvalidOperationException(
+                    "Grpc:Player:Address must be an absolute HTTP or HTTPS URI."
+                );
+            services.AddGrpcClient<PlayerIdentityService.PlayerIdentityServiceClient>(options =>
+                options.Address = address
+            );
+        }
 
         return services
+            .AddSingleton(Options.Create(player))
             .AddTransient<IPlayerIdentityClient, PlayerIdentityClient>()
             .AddSingleton(Options.Create(databaseOptions))
             .AddSingleton<IClock, SystemClock>()

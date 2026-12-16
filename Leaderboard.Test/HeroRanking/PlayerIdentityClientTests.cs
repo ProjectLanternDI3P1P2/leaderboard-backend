@@ -49,6 +49,16 @@ public sealed class PlayerIdentityClientTests
     }
 
     [Fact]
+    public async Task Missing_endpoint_does_not_fall_back_to_the_external_subject()
+    {
+        var client = new PlayerIdentityClient(Options.Create(new PlayerGrpcOptions()));
+
+        var result = await client.ResolveAsync(PlayerId, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PlayerIdentity(false, null), result);
+    }
+
+    [Fact]
     public async Task Request_cancellation_is_propagated()
     {
         using var source = new CancellationTokenSource();
@@ -95,6 +105,6 @@ public sealed class PlayerIdentityClientTests
                     () => { }
                 )
             );
-        return new PlayerIdentityClient(grpc.Object, Options.Create(options));
+        return new PlayerIdentityClient(Options.Create(options), grpc.Object);
     }
 }

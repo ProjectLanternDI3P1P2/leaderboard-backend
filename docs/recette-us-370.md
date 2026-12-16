@@ -42,3 +42,12 @@ Les 27 contrôles anonymes et 17 contrôles connectés passent sous Chromium,
 avec des parcours sur ordinateur et mobile. Les tests du client gRPC couvrent
 aussi l'absence de profil, une réponse invalide, une panne, le délai et
 l'annulation de la requête.
+
+## Vérifications complémentaires
+
+En retirant temporairement le lien entre le compte du guerrier classé 55e et
+son profil dans la base de test, la liste personnelle est vide et la lecture
+ne crée aucun profil. Une fois le lien rétabli, le rang 55 réapparaît.
+Avec un service Player indisponible, puis sans adresse gRPC configurée,
+le classement public renvoie toujours les 55 mages (HTTP 200) et la route
+connectée signale l'indisponibilité (HTTP 503).

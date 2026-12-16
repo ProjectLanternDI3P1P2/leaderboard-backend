@@ -6,8 +6,8 @@ using Player.Contracts.V1;
 namespace Leaderboard.Infrastructure.ExternalServices;
 
 public sealed class PlayerIdentityClient(
-    PlayerIdentityService.PlayerIdentityServiceClient client,
-    IOptions<PlayerGrpcOptions> options
+    IOptions<PlayerGrpcOptions> options,
+    PlayerIdentityService.PlayerIdentityServiceClient? client = null
 ) : IPlayerIdentityClient
 {
     public async Task<PlayerIdentity> ResolveAsync(
@@ -15,6 +15,9 @@ public sealed class PlayerIdentityClient(
         CancellationToken cancellationToken
     )
     {
+        if (client is null)
+            return new PlayerIdentity(false, null);
+
         try
         {
             using var call = client.ResolvePlayerIdAsync(
