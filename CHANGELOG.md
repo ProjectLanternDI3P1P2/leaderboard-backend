@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.3.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.2.0...v2.3.0) (2026-12-16)
+
+
+### Added
+
+* **leaderboard:** publish weighted hero scores and catalogue sorts ([992fd22](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/992fd2277292d357b4a8fa052dca60bdd33e7920))
+* **leaderboard:** publish weighted scores and catalogue sorts ([5101dda](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/5101ddab79f9dc27059f65e7e726e3a9b76b95f7))
+* **warehouse:** consolidate hero results when a dungeon run ends ([010ac4d](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/010ac4d3868f70ccd477ed3c29161730d2762cc2))
+* **warehouse:** consolidate hero results when a dungeon run ends ([88db253](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/88db253f9190f4945a5ec0ca5864ae9a79130c12))
+* **warehouse:** consolidate new receipts from the published snapshot ([510b7fd](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/510b7fdbd56929dfb8957a30485c666ad5514c03))
+* **warehouse:** unlink deleted heroes when publishing rankings ([d34457d](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/d34457d2629f5bedf23582fb625b95b7c4df8c38))
+* **warehouse:** unlink deleted heroes when publishing rankings ([e6c4a4b](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/e6c4a4be36263194b352c2da32853c94157a2007))
+
+
+### Fixed
+
+* **deps:** fix conflict ([7444bd0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/7444bd02da5043e57eb21b4645a1fef94447b0ab))
+* **leaderboard:** keep lifetime scores and legacy checkpoints consistent ([cf2d356](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/cf2d3569edbed53b72d27ba0f6a9affd5d1350d3))
+* **leaderboard:** resolve Player identity for personal class rankings ([7ff31f9](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/7ff31f9f4bd2c9372b80392fcc4388ecc8e355ba))
+* **leaderboard:** resolve Player identity for personal class rankings ([2b67b19](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/2b67b191bc3b4c64cf0b1ff2166605edbb82bbd9))
+* **leaderboard:** use the configured Player gRPC endpoint only ([9df27c2](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/9df27c234e9235f8a249027e41495d37b1730f41))
+* **warehouse:** propagate cancellation and preserve SQL task results ([5b35a46](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/5b35a46701629baf8ee5f16d5f9f14aaa699f70a))
+
+
+### Performance
+
+* **warehouse:** probe the applied message index for each terminal receipt ([e08eefe](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/e08eefe19085b01da3d8720e0d46103eeca49295))
+
 ## [2.2.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.1.0...v2.2.0) (2026-12-15)
 
 
