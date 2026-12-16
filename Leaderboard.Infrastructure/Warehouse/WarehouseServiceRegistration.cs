@@ -1,6 +1,7 @@
 using Leaderboard.Application.Features.WarehouseRebuildUseCase;
 using Leaderboard.Application.Ports;
 using Leaderboard.Domain.Repositories;
+using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,9 @@ public static class WarehouseServiceRegistration
 
         services
             .AddSingleton(Options.Create(options))
+            .AddScoped(_ => new RankingCatalogue(
+                configuration.GetSection("Ranking:Statistics").Get<Dictionary<string, ScoreRule>>()
+            ))
             .AddSingleton<MatchEndTrigger>()
             .AddSingleton<IPlayerActionDecoder, GameEventPlayerActionDecoder>()
             .AddSingleton<IHeroRankingEventDecoder, GameEventHeroRankingDecoder>()

@@ -9,6 +9,7 @@ public sealed class HeroRankingSnapshot
     public string? HeroName { get; set; }
     public string? HeroClassId { get; set; }
     public long TotalXp { get; set; }
+    public long? Score { get; set; }
     public int Level { get; set; } = 1;
     public DateTimeOffset FirstSeenAt { get; set; }
     public DateTimeOffset LastActivityAt { get; set; }

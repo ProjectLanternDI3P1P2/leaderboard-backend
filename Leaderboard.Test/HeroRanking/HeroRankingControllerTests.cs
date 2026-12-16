@@ -32,7 +32,7 @@ public sealed class HeroRankingControllerTests
                     null,
                     "all-time",
                     null,
-                    "total-xp",
+                    "score",
                     1,
                     50,
                     It.IsAny<CancellationToken>()
@@ -52,6 +52,7 @@ public sealed class HeroRankingControllerTests
     [InlineData("rogue", "all-time", "total-xp", 1, 50, "Unknown hero class.")]
     [InlineData(null, "unknown", "total-xp", 1, 50, "Unknown period.")]
     [InlineData(null, "all-time", "unknown", 1, 50, "Unknown sort.")]
+    [InlineData(null, "all-time", "games_completed", 1, 50, "Unknown sort.")]
     public async Task Public_ranking_rejects_invalid_ranking_controls(
         string? heroClass,
         string period,
@@ -134,6 +135,7 @@ public sealed class HeroRankingControllerTests
     [InlineData("rogue", "all-time", "total-xp", 1)]
     [InlineData(null, "unknown", "total-xp", 1)]
     [InlineData(null, "all-time", "unknown", 1)]
+    [InlineData(null, "all-time", "games_completed", 1)]
     [InlineData(null, "all-time", "total-xp", 0)]
     public async Task Heroes_with_invalid_filters_answer_bad_request(
         string? heroClass,
@@ -178,7 +180,7 @@ public sealed class HeroRankingControllerTests
                     null,
                     "all-time",
                     null,
-                    "total-xp",
+                    "score",
                     1,
                     50,
                     It.IsAny<CancellationToken>()

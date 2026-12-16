@@ -11,6 +11,9 @@ public class WarehouseState
     public int Id { get; init; } = SingletonId;
     public Guid? ActiveGenerationId { get; set; }
 
+    /// <summary>Rules published in the same transaction as the active scores.</summary>
+    public string? RankingRules { get; set; }
+
     /// <summary>Kept until the next switch, so a read started before the switch still finds its rows.</summary>
     public Guid? PreviousGenerationId { get; set; }
 

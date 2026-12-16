@@ -15,6 +15,8 @@ public sealed record PlayerAction(
 {
     public string? HeroId { get; init; }
     public RunParticipation? Participation { get; init; }
+    public int BossesKilled { get; init; }
+    public int SecondaryBossesKilled { get; init; }
 }
 
 /// <summary>Won is null for the starting roster and records the outcome for a terminal actor.</summary>

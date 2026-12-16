@@ -34,6 +34,12 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("hero_id");
 
+                    b.Property<long>("BossesKilled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("bosses_killed");
+
                     b.Property<long>("DungeonsCompleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")
@@ -51,6 +57,12 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("bigint")
                         .HasDefaultValue(0L)
                         .HasColumnName("games_completed");
+
+                    b.Property<long>("SecondaryBossesKilled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("secondary_bosses_killed");
 
                     b.HasKey("GenerationId", "HeroId");
 
@@ -216,6 +228,10 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
                         .HasColumnName("player_id");
+
+                    b.Property<long?>("Score")
+                        .HasColumnType("bigint")
+                        .HasColumnName("score");
 
                     b.Property<long>("TotalXp")
                         .HasColumnType("bigint")
@@ -545,6 +561,10 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.Property<Guid?>("PreviousGenerationId")
                         .HasColumnType("uuid")
                         .HasColumnName("previous_generation_id");
+
+                    b.Property<string>("RankingRules")
+                        .HasColumnType("text")
+                        .HasColumnName("ranking_rules");
 
                     b.HasKey("Id");
 

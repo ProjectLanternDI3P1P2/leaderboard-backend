@@ -18,6 +18,7 @@ public sealed class HeroRankingSnapshotConfiguration : IEntityTypeConfiguration<
         builder.Property(hero => hero.HeroName).HasColumnName("hero_name").HasMaxLength(24);
         builder.Property(hero => hero.HeroClassId).HasColumnName("hero_class_id").HasMaxLength(128);
         builder.Property(hero => hero.TotalXp).HasColumnName("total_xp");
+        builder.Property(hero => hero.Score).HasColumnName("score");
         builder.Property(hero => hero.Level).HasColumnName("level");
         builder.Property(hero => hero.FirstSeenAt).HasColumnName("first_seen_at");
         builder.Property(hero => hero.LastActivityAt).HasColumnName("last_activity_at");

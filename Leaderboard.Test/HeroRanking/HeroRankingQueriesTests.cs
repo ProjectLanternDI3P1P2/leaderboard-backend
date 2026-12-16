@@ -130,6 +130,46 @@ public sealed class HeroRankingQueriesTests
     }
 
     [Fact]
+    public async Task Demo_values_use_the_catalogue_and_preserve_raw_xp()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var db = CreateDatabase();
+        db.HeroRankings.Add(Hero("mira", "mage", "owner", 700, null, null));
+        db.HeroStatisticValues.AddRange(
+            new HeroStatisticValue
+            {
+                HeroId = "mira",
+                Key = "dungeons_completed",
+                Value = 1,
+            },
+            new HeroStatisticValue
+            {
+                HeroId = "mira",
+                Key = "bosses_killed",
+                Value = 2,
+            },
+            new HeroStatisticValue
+            {
+                HeroId = "mira",
+                Key = "secondary_bosses_killed",
+                Value = 3,
+            },
+            new HeroStatisticValue
+            {
+                HeroId = "mira",
+                Key = "lobbies_joined",
+                Value = 40,
+            }
+        );
+        await db.SaveChangesAsync(token);
+        var queries = new HeroRankingQueries(db);
+        var result = await queries.GetPublicAsync(null, "all-time", null, "score", 1, 50, token);
+        var row = Assert.Single(result.Entries);
+        Assert.Equal(766, row.Score);
+        Assert.Equal(700, row.TotalXp);
+    }
+
+    [Fact]
     public async Task Public_ranking_pages_fifty_heroes_with_stable_ties_and_no_gaps()
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;

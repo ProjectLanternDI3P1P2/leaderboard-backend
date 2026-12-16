@@ -53,6 +53,14 @@ public static class PlayerActionAggregator
             select new HeroCounterDelta(hero.Key.Key, hero.Key.HeroId, hero.LongCount())
         ).ToList();
 
+        if (heroStatisticsVersion >= HeroCounterDefinition.BossVersion)
+        {
+            AddKills(heroCounters, all, HeroCounterDefinition.BossesKilled, a => a.BossesKilled);
+            AddKills(heroCounters, all, HeroCounterDefinition.SecondaryBossesKilled, a =>
+                a.SecondaryBossesKilled
+            );
+        }
+
         return new WarehouseDelta(players, perAction)
         {
             HeroCounters = heroCounters,
@@ -62,4 +70,17 @@ public static class PlayerActionAggregator
                     : [],
         };
     }
+
+    private static void AddKills(
+        List<HeroCounterDelta> counters,
+        List<PlayerAction> actions,
+        string key,
+        Func<PlayerAction, long> count
+    ) =>
+        counters.AddRange(
+            from action in actions
+            where action.HeroId is not null && count(action) > 0
+            group action by action.HeroId into hero
+            select new HeroCounterDelta(key, hero.Key, hero.Sum(count))
+        );
 }

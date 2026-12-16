@@ -41,6 +41,14 @@ internal sealed record HeroCounterStorage(
             HeroCounterDefinition.DungeonsCompleted,
             nameof(HeroDungeonStatistic.DungeonsCompleted)
         ),
+        [HeroCounterDefinition.BossesKilled] = DungeonCounter(
+            HeroCounterDefinition.BossesKilled,
+            nameof(HeroDungeonStatistic.BossesKilled)
+        ),
+        [HeroCounterDefinition.SecondaryBossesKilled] = DungeonCounter(
+            HeroCounterDefinition.SecondaryBossesKilled,
+            nameof(HeroDungeonStatistic.SecondaryBossesKilled)
+        ),
     };
 
     private static HeroCounterStorage DungeonCounter(string key, string property) =>
@@ -59,8 +67,8 @@ internal sealed record HeroCounterStorage(
         LeaderboardDbContext dbContext,
         string heroId
     ) =>
-        ByKey
-            .Values.Select(counter => counter.Read(dbContext, heroId))
+        HeroCounterDefinition
+            .All.Select(counter => ByKey[counter.Key].Read(dbContext, heroId))
             .Aggregate((left, right) => left.Concat(right));
 }
 
