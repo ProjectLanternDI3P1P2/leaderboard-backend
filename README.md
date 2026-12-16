@@ -131,6 +131,8 @@ The complete AMQP body is archived before ACK, including invalid/unknown envelop
 See [integration decisions](docs/collection/integration-pr-10-14.md),
 [deployment configuration](docs/deployment-configuration.md) and [OPS notes](docs/ops/README.md).
 
+For the opt-in [k6 collector capacity test](scripts/collection/README.md), use a dedicated test stack. It checks 30,000 broker confirmations and stored messages over ten minutes.
+
 ## Warehouse rebuild
 
 The warehouse (player statistics, league table and hero rankings) is recalculated from the raw

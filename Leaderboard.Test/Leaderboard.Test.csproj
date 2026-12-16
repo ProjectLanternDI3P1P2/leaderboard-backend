@@ -32,6 +32,11 @@
 
   <ItemGroup>
     <None
+      Include="../scripts/collection/collector.k6.js"
+      Link="collector.k6.js"
+      CopyToOutputDirectory="PreserveNewest"
+    />
+    <None
       Include="..\docs\fixtures\us-collecte-01\**\*.json"
       Link="CollectionFixtures\%(RecursiveDir)%(Filename)%(Extension)"
       CopyToOutputDirectory="PreserveNewest"

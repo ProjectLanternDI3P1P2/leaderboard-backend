@@ -50,6 +50,7 @@ public sealed class WarehouseTestHarness : IAsyncDisposable
     }
 
     public MongoRawEventStore RawEventStore { get; }
+    internal MongoTestDatabase Mongo => mongo;
 
     public static async Task<WarehouseTestHarness> CreateAsync(CancellationToken cancellationToken)
     {
