@@ -38,7 +38,7 @@ export const options = {
     },
 };
 
-export default function () {
+export default function publishEvent() {
     const index = exec.scenario.iterationInTest;
     // A timer tick on the exclusive end boundary must not generate a surplus event.
     if (index >= expected) return;
