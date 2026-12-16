@@ -11,7 +11,7 @@ namespace Leaderboard.Test.Integration.HeroRankings;
 
 public sealed class DevelopmentHeroSeedingTests
 {
-    private const string DemoPlayerId = "00000000-0000-0000-0000-000000000010";
+    private const string DemoPlayerId = "00000000-0000-0000-0000-000000000001";
     private const string DemoWarriorId = "00000000-0000-0000-0000-000000000101";
     private const string DemoMageId = "00000000-0000-0000-0000-000000000103";
 
@@ -33,6 +33,7 @@ public sealed class DevelopmentHeroSeedingTests
             );
             Assert.Equal(0.642, warrior.WinRate);
             warrior.WinRate = 0.64;
+            warrior.PlayerId = "00000000-0000-0000-0000-000000000010";
             var brenna = await initial.HeroRankings.SingleAsync(
                 hero => hero.HeroId == "demo-hero-001",
                 cancellationToken

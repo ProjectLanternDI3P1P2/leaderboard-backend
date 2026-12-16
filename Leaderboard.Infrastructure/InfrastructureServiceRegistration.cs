@@ -1,5 +1,7 @@
 using Leaderboard.Application.Features.HeroRanking;
+using Leaderboard.Application.Ports;
 using Leaderboard.Domain.Services;
+using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Messaging;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Mongo;
@@ -13,6 +15,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using Player.Contracts.V1;
 
 namespace Leaderboard.Infrastructure;
 
@@ -28,7 +31,27 @@ public static class InfrastructureServiceRegistration
             .Get<DatabaseOptions>()
             ?? new DatabaseOptions();
 
+        var player = configuration
+            .GetSection(PlayerGrpcOptions.SectionName)
+            .Get<PlayerGrpcOptions>()
+            ?? new PlayerGrpcOptions();
+        if (player.TimeoutSeconds <= 0)
+            throw new InvalidOperationException("Grpc:Player:TimeoutSeconds must be positive.");
+
+        if (player.Address is { } address)
+        {
+            if (!address.IsAbsoluteUri || address.Scheme is not ("http" or "https"))
+                throw new InvalidOperationException(
+                    "Grpc:Player:Address must be an absolute HTTP or HTTPS URI."
+                );
+            services.AddGrpcClient<PlayerIdentityService.PlayerIdentityServiceClient>(options =>
+                options.Address = address
+            );
+        }
+
         return services
+            .AddSingleton(Options.Create(player))
+            .AddTransient<IPlayerIdentityClient, PlayerIdentityClient>()
             .AddSingleton(Options.Create(databaseOptions))
             .AddSingleton<IClock, SystemClock>()
             .AddScoped<IHeroRankingQueries, HeroRankingQueries>()

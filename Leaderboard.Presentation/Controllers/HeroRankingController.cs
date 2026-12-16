@@ -9,7 +9,8 @@ namespace Leaderboard.Presentation.Controllers;
 [Route("api/leaderboard/v1")]
 public sealed class HeroRankingController(
     IHeroRankingQueries queries,
-    IPlayerHeroOwnershipClient ownership
+    IPlayerHeroOwnershipClient ownership,
+    IPlayerIdentityClient identities
 ) : ControllerBase
 {
     [HttpGet("heroes")]
@@ -29,9 +30,13 @@ public sealed class HeroRankingController(
         if (ValidateRankingRequest(heroClass, period, sort, page, pageSize) is { } validationError)
             return BadRequest(validationError);
 
+        var identity = await identities.ResolveAsync(authenticatedPlayer, cancellationToken);
+        if (!identity.IsAvailable)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
         return Ok(
             await queries.GetPageAsync(
-                authenticatedPlayer,
+                identity.PlayerId?.ToString("D"),
                 heroClass,
                 period,
                 search,
@@ -78,8 +83,17 @@ public sealed class HeroRankingController(
         HeroRankingDetail? detail = await queries.GetDetailAsync(heroId, cancellationToken);
         if (detail is null)
             return NotFound();
+        var identity = await identities.ResolveAsync(authenticatedPlayer, cancellationToken);
+        if (!identity.IsAvailable)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
         return Ok(
-            detail.PlayerId == authenticatedPlayer ? detail with { PlayerId = "me" } : detail
+            identity.PlayerId is Guid owner && detail.PlayerId == owner.ToString("D")
+                ? detail with
+                {
+                    PlayerId = "me",
+                }
+                : detail
         );
     }
 

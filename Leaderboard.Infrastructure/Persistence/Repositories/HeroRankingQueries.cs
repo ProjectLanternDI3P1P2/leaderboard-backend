@@ -27,7 +27,7 @@ public sealed class HeroRankingQueries(
     );
 
     public async Task<HeroRankingPage> GetPageAsync(
-        string playerId,
+        string? playerId,
         string? heroClass,
         string period,
         string? search,
@@ -41,7 +41,14 @@ public sealed class HeroRankingQueries(
 
         // The authenticated player's identity is represented by the Player route alias.
         List<HeroRankingEntry> matching = Search(RankWithTrend(data, heroClass, sort), search)
-            .Select(entry => entry.PlayerId == playerId ? entry with { PlayerId = "me" } : entry)
+            .Select(entry =>
+                playerId is not null && entry.PlayerId == playerId
+                    ? entry with
+                    {
+                        PlayerId = "me",
+                    }
+                    : entry
+            )
             .ToList();
 
         return new HeroRankingPage(

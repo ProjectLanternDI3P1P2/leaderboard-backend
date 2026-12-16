@@ -161,6 +161,12 @@ public static class DatabaseSeedingExtensions
                 if (!existingHeroes.TryGetValue(heroId, out HeroRanking? existingHero))
                     continue;
 
+                // Earlier development data stored the demo Keycloak subject as owner.
+                if (
+                    demoHero.HeroId is not null
+                    && existingHero.PlayerId == "00000000-0000-0000-0000-000000000010"
+                )
+                    existingHero.PlayerId = demoPlayerId;
                 if (Math.Abs(existingHero.WinRate - wholePercent / 100.0) < 1e-9)
                     existingHero.WinRate = winRate;
                 if (level > 60 && existingHero.Level == 60 && existingHero.AllTimeXp == xp)

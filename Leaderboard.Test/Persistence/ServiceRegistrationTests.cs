@@ -1,6 +1,9 @@
 using FluentAssertions;
+using Leaderboard.Application.Ports;
 using Leaderboard.Domain.Repositories;
 using Leaderboard.Domain.Services;
+using Leaderboard.Infrastructure;
+using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Messaging;
 using Leaderboard.Infrastructure.Persistence.Mongo;
 using Microsoft.Extensions.Configuration;
@@ -9,6 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using Player.Contracts.V1;
 
 namespace Leaderboard.Test.Persistence;
 
@@ -18,6 +22,61 @@ public sealed class ServiceRegistrationTests
         new ConfigurationBuilder()
             .AddInMemoryCollection(values.ToDictionary(v => v.Key, v => (string?)v.Value))
             .Build();
+
+    [Fact]
+    public void PlayerIdentity_ResolvesTheConfiguredGrpcClientAndDeadline()
+    {
+        const string address = "https://player.test:8443";
+        var configuration = Configuration(
+            ("Grpc:Player:Address", address),
+            ("Grpc:Player:TimeoutSeconds", "12")
+        );
+        using var provider = new ServiceCollection()
+            .AddInfrastructureServices(configuration)
+            .BuildServiceProvider();
+
+        var options = provider.GetRequiredService<IOptions<PlayerGrpcOptions>>().Value;
+        options.TimeoutSeconds.Should().Be(12);
+        options.Address.Should().Be(new Uri(address));
+        provider
+            .GetRequiredService<PlayerIdentityService.PlayerIdentityServiceClient>()
+            .Should()
+            .NotBeNull();
+        provider
+            .GetRequiredService<IPlayerIdentityClient>()
+            .Should()
+            .BeOfType<PlayerIdentityClient>();
+    }
+
+    [Fact]
+    public async Task PlayerIdentity_WithoutAnEndpointResolvesTheAdapterButSkipsGrpc()
+    {
+        using var provider = new ServiceCollection()
+            .AddInfrastructureServices(Configuration())
+            .BuildServiceProvider();
+
+        provider.GetService<PlayerIdentityService.PlayerIdentityServiceClient>().Should().BeNull();
+        var client = provider.GetRequiredService<IPlayerIdentityClient>();
+        var result = await client.ResolveAsync(
+            "test-subject",
+            TestContext.Current.CancellationToken
+        );
+
+        result.Should().Be(new PlayerIdentity(false, null));
+    }
+
+    [Theory]
+    [InlineData("Grpc:Player:TimeoutSeconds", "0")]
+    [InlineData("Grpc:Player:TimeoutSeconds", "-1")]
+    [InlineData("Grpc:Player:Address", "relative/path")]
+    [InlineData("Grpc:Player:Address", "file:///player")]
+    public void PlayerIdentity_RejectsInvalidConfiguration(string key, string value)
+    {
+        Action register = () =>
+            new ServiceCollection().AddInfrastructureServices(Configuration((key, value)));
+
+        register.Should().Throw<InvalidOperationException>().WithMessage($"*{key}*");
+    }
 
     [Fact]
     public void AddMongoEventStore_UsesTheConnectionStringsEntry()
