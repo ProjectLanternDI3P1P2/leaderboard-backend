@@ -210,25 +210,7 @@ public sealed class HeroRankingControllerTests
         string expected
     )
     {
-        var queries = new Mock<IHeroRankingQueries>();
-        queries
-            .Setup(query => query.GetDetailAsync("hero-1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(
-                new HeroRankingDetail(
-                    "hero-1",
-                    "Aldric",
-                    "warrior",
-                    9,
-                    0,
-                    DateTimeOffset.UtcNow,
-                    0,
-                    100,
-                    [],
-                    0,
-                    0,
-                    OwnerId
-                )
-            );
+        var queries = QueriesWithHero();
         var controller = CreateController(
             queries.Object,
             "keycloak-subject",
@@ -369,7 +351,7 @@ public sealed class HeroRankingControllerTests
             .Setup(client => client.ResolveAsync(OwnerId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlayerIdentity(false, null));
         var controller = CreateController(
-            new Mock<IHeroRankingQueries>(MockBehavior.Strict).Object,
+            QueriesWithHero().Object,
             OwnerId,
             identities: identity.Object
         );
@@ -378,6 +360,35 @@ public sealed class HeroRankingControllerTests
             StatusCodes.Status503ServiceUnavailable,
             Assert.IsType<StatusCodeResult>(result).StatusCode
         );
+        var detail = await controller.GetHero("hero-1", TestContext.Current.CancellationToken);
+        Assert.Equal(
+            StatusCodes.Status503ServiceUnavailable,
+            Assert.IsType<StatusCodeResult>(detail).StatusCode
+        );
+    }
+
+    private static Mock<IHeroRankingQueries> QueriesWithHero()
+    {
+        var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
+        queries
+            .Setup(query => query.GetDetailAsync("hero-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+                new HeroRankingDetail(
+                    "hero-1",
+                    "Aldric",
+                    "warrior",
+                    9,
+                    0,
+                    DateTimeOffset.UtcNow,
+                    0,
+                    100,
+                    [],
+                    0,
+                    0,
+                    OwnerId
+                )
+            );
+        return queries;
     }
 
     private static IPlayerIdentityClient Lookup(string? owner)
