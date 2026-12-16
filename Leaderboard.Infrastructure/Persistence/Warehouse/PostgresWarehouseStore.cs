@@ -103,7 +103,7 @@ public sealed class PostgresWarehouseStore(
 
     // A win lists only survivors. Count each terminal message once for every participant,
     // including eliminated heroes from the start and terminal actors with a missing start.
-    private Task ConsolidateMatchesAsync(Guid generationId, CancellationToken token) =>
+    private Task<int> ConsolidateMatchesAsync(Guid generationId, CancellationToken token) =>
         dbContext.Database.ExecuteSqlAsync(
             $"""
             WITH results AS (

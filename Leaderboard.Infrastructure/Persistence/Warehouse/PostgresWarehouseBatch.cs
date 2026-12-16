@@ -187,7 +187,7 @@ public sealed class PostgresWarehouseBatch(
         }
     }
 
-    private Task StageParticipationsAsync(
+    private Task<int> StageParticipationsAsync(
         IReadOnlyList<RunParticipation> facts,
         CancellationToken token
     ) =>

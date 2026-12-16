@@ -64,7 +64,7 @@ public sealed class WarehouseRebuildScheduler(
             .GetByPeriodAsync(from, now, token)
             .Where(item => item.ParseStatus == "Valid" && item.MessageId.HasValue)
             .Select(item => item.MessageId!.Value);
-        await foreach (var batch in messages.Chunk(256))
+        await foreach (var batch in messages.Chunk(256).WithCancellation(token))
         {
             var ids = batch.Distinct().ToArray();
             int applied = await dbContext.WarehouseProcessedMessages.CountAsync(
