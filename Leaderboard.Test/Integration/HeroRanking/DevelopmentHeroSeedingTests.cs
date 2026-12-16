@@ -55,6 +55,22 @@ public sealed class DevelopmentHeroSeedingTests
             )
         );
         Assert.Equal(3300, await context.HeroStatisticValues.CountAsync(cancellationToken));
+        var queries = new HeroRankingQueries(context);
+        var ranking = await queries.GetPublicAsync(
+            null,
+            "all-time",
+            null,
+            "total-xp",
+            1,
+            50,
+            cancellationToken
+        );
+        Assert.Equal(217, ranking.TotalCount);
+        const string deletedId = "demo-hero-009";
+        Assert.DoesNotContain(ranking.Entries, hero => hero.HeroId == deletedId);
+        Assert.Null(await queries.GetDetailAsync(deletedId, cancellationToken));
+        Assert.Empty((await queries.GetStatisticsAsync(deletedId, cancellationToken)).Statistics);
+
         var brennaDetail = await new HeroRankingQueries(context).GetDetailAsync(
             "demo-hero-001",
             cancellationToken

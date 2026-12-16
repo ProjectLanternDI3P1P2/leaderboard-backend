@@ -2,8 +2,10 @@ using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.Repositories;
 using Leaderboard.Domain.ValueObjects;
+using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Configurations;
+using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -11,7 +13,8 @@ namespace Leaderboard.Infrastructure.Warehouse;
 
 public sealed class WarehouseRebuildScheduler(
     LeaderboardDbContext dbContext,
-    IRawEventStore rawEvents
+    IRawEventStore rawEvents,
+    PlayerHeroProfilesClient? heroProfiles = null
 )
 {
     public async Task ScheduleIfNeededAsync(
@@ -24,6 +27,7 @@ public sealed class WarehouseRebuildScheduler(
         if (
             !progress.RequiresHeroStatisticsBackfill
             && !await rawEvents.HasValidEventsAsync(progress.Cutoff, now, cancellationToken)
+            && !await HasMissingHeroesAsync(cancellationToken)
         )
             return;
 
@@ -68,6 +72,16 @@ public sealed class WarehouseRebuildScheduler(
         {
             // A manual request queued a rebuild first.
         }
+    }
+
+    private async Task<bool> HasMissingHeroesAsync(CancellationToken token)
+    {
+        // Player deletion need not produce a new raw game event.
+        if (heroProfiles?.IsConfigured != true)
+            return false;
+
+        var profiles = await WarehouseHeroProfiles.ReadAsync(dbContext, heroProfiles, token);
+        return profiles.Missing.Length > 0;
     }
 
     private Task<RebuildProgress> ReadProgressAsync(CancellationToken cancellationToken) =>

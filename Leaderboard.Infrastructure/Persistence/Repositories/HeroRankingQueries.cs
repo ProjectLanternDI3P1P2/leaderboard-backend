@@ -200,6 +200,7 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
 
         HeroRanking? hero = await dbContext
             .HeroRankings.AsNoTracking()
+            .Where(hero => hero.PlayerId != null)
             .SingleOrDefaultAsync(item => item.HeroId == heroId, cancellationToken);
         if (hero is null)
         {
@@ -220,27 +221,38 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         );
     }
 
+    private sealed record ActiveHero(DateTimeOffset? ActivatedAt, HeroRankingSnapshot? Snapshot);
+
+    // Read the pointer and rows in one statement. Publication can now remove an
+    // old snapshot, and an empty active generation must still hide the seed.
+    private IQueryable<ActiveHero> ActiveHeroes(IQueryable<HeroRankingSnapshot> snapshots) =>
+        from state in dbContext.WarehouseState.AsNoTracking()
+        where state.Id == WarehouseState.SingletonId && state.ActiveGenerationId != null
+        join snapshot in snapshots.AsNoTracking()
+            on state.ActiveGenerationId equals (Guid?)snapshot.GenerationId
+            into heroes
+        from hero in heroes.DefaultIfEmpty()
+        select new ActiveHero(state.ActivatedAt, hero);
+
     private async Task<(HeroRanking? Hero, bool IsLive)> FindAsync(
         string heroId,
         CancellationToken cancellationToken
     )
     {
-        WarehouseState? state = await dbContext
-            .WarehouseState.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == WarehouseState.SingletonId, cancellationToken);
-        if (state?.ActiveGenerationId is { } generationId)
-        {
-            HeroRankingSnapshot? snapshot = await dbContext
-                .HeroRankingSnapshots.AsNoTracking()
-                .SingleOrDefaultAsync(
-                    hero => hero.GenerationId == generationId && hero.HeroId == heroId,
-                    cancellationToken
-                );
-            return (snapshot is null ? null : FromSnapshot(snapshot, state.ActivatedAt), true);
-        }
+        var row = await ActiveHeroes(
+                dbContext.HeroRankingSnapshots.Where(hero => hero.HeroId == heroId)
+            )
+            .SingleOrDefaultAsync(cancellationToken);
+        if (row is not null)
+            return (
+                row.Snapshot is null ? null : FromSnapshot(row.Snapshot, row.ActivatedAt),
+                true
+            );
+
         return (
             await dbContext
                 .HeroRankings.AsNoTracking()
+                .Where(hero => hero.PlayerId != null)
                 .SingleOrDefaultAsync(hero => hero.HeroId == heroId, cancellationToken),
             false
         );
@@ -251,24 +263,24 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         CancellationToken cancellationToken
     )
     {
-        WarehouseState? state = await dbContext
-            .WarehouseState.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == WarehouseState.SingletonId, cancellationToken);
-        if (state?.ActiveGenerationId is { } generationId)
+        var live = await ActiveHeroes(
+                dbContext.HeroRankingSnapshots.Where(hero => hero.TotalXp > 0)
+            )
+            .ToListAsync(cancellationToken);
+        if (live.Count > 0)
         {
-            List<HeroRankingSnapshot> snapshots = await dbContext
-                .HeroRankingSnapshots.AsNoTracking()
-                .Where(hero => hero.GenerationId == generationId && hero.TotalXp > 0)
-                .ToListAsync(cancellationToken);
             return new RankingData(
-                snapshots.Select(hero => FromSnapshot(hero, state.ActivatedAt)).ToList(),
-                state.ActivatedAt,
+                live.Where(row => row.Snapshot is not null)
+                    .Select(row => FromSnapshot(row.Snapshot!, row.ActivatedAt))
+                    .ToList(),
+                live[0].ActivatedAt,
                 true,
                 period
             );
         }
         List<HeroRanking> seeded = await dbContext
             .HeroRankings.AsNoTracking()
+            .Where(hero => hero.PlayerId != null)
             .ToListAsync(cancellationToken);
         return await ReadDemoRankingAsync(seeded, period, cancellationToken);
     }
