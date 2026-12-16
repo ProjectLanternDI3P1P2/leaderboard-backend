@@ -18,7 +18,7 @@ namespace Leaderboard.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -34,11 +34,23 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("hero_id");
 
+                    b.Property<long>("DungeonsCompleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("dungeons_completed");
+
                     b.Property<long>("DungeonsStarted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")
                         .HasDefaultValue(0L)
                         .HasColumnName("dungeons_started");
+
+                    b.Property<long>("GamesCompleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("games_completed");
 
                     b.HasKey("GenerationId", "HeroId");
 
@@ -538,6 +550,21 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.ToTable("warehouse_excluded_heroes", (string)null);
                 });
 
+            modelBuilder.Entity("Leaderboard.Infrastructure.Persistence.Warehouse.WarehouseMatchEnd", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.HasKey("MessageId");
+
+                    b.ToTable("warehouse_match_ends", (string)null);
+                });
+
             modelBuilder.Entity("Leaderboard.Infrastructure.Persistence.Warehouse.WarehouseProcessedMessage", b =>
                 {
                     b.Property<Guid>("GenerationId")
@@ -551,6 +578,38 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.HasKey("GenerationId", "MessageId");
 
                     b.ToTable("warehouse_processed_messages", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Infrastructure.Persistence.Warehouse.WarehouseRunParticipant", b =>
+                {
+                    b.Property<Guid>("GenerationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("generation_id");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("hero_id");
+
+                    b.Property<Guid>("DungeonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dungeon_id");
+
+                    b.Property<Guid>("GameSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("game_session_id");
+
+                    b.Property<bool?>("Won")
+                        .HasColumnType("boolean")
+                        .HasColumnName("won");
+
+                    b.HasKey("GenerationId", "MessageId", "HeroId");
+
+                    b.ToTable("warehouse_run_participants", (string)null);
                 });
 
             modelBuilder.Entity("Leaderboard.Domain.Entities.HeroPeriodScore", b =>

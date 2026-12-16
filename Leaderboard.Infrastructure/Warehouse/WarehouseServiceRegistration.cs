@@ -23,6 +23,7 @@ public static class WarehouseServiceRegistration
 
         services
             .AddSingleton(Options.Create(options))
+            .AddSingleton<MatchEndTrigger>()
             .AddSingleton<IPlayerActionDecoder, GameEventPlayerActionDecoder>()
             .AddSingleton<IHeroRankingEventDecoder, GameEventHeroRankingDecoder>()
             .AddScoped<IWarehouseStore, PostgresWarehouseStore>()

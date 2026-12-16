@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using Google.Protobuf;
 using Leaderboard.Contracts.Collection.V1;
 using Leaderboard.Domain.Entities;
+using Leaderboard.Infrastructure.Warehouse;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Serilog.Context;
@@ -35,7 +36,8 @@ public interface IDeliveryAcknowledger
 public sealed class RawEventBatchProcessor(
     RawEventBatchWriter writer,
     IOptions<RawEventConsumerOptions> options,
-    ILogger<RawEventBatchProcessor> logger
+    ILogger<RawEventBatchProcessor> logger,
+    MatchEndTrigger? matchEnds = null
 )
 {
     public async Task<List<RawEventDelivery>> ReadBatchAsync(
@@ -81,10 +83,13 @@ public sealed class RawEventBatchProcessor(
         if (events.Count == 0)
             return;
 
-        bool stored = await writer.TryWriteAsync(
-            events.Select(item => item.Event).ToList(),
-            cancellationToken
-        );
+        var rawEvents = events.Select(item => item.Event).ToList();
+        bool stored = await writer.TryWriteAsync(rawEvents, cancellationToken);
+
+        // Persist the request after MongoDB confirms the write, before any broker ACK.
+        // On failure the consumer closes the channel and RabbitMQ redelivers the batch.
+        if (stored && matchEnds is not null)
+            await matchEnds.NotifyAsync(rawEvents, cancellationToken);
 
         foreach ((RawEventDelivery delivery, RawEvent rawEvent) in events)
         {

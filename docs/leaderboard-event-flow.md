@@ -123,7 +123,7 @@ Les trois statuts sont archivés et acquittés si MongoDB confirme l'écriture. 
 
 ## 4. Le warehouse calcule les compteurs par héros
 
-Le warehouse est le stockage PostgreSQL des données calculées. Chaque recalcul complet, appelé _rebuild_, écrit dans une nouvelle génération. Le worker vérifie par défaut **chaque minute** s'il existe des événements valides reçus depuis la dernière borne, ou si la génération active doit être recalculée pour intégrer la projection par héros. Un seul recalcul peut être en attente ou en cours. Un opérateur peut aussi en demander un via `POST /api/leaderboard/v1/warehouse/rebuilds`. [WarehouseRebuildOptions.cs][warehouse-options], [WarehouseRebuildScheduler.cs][warehouse-scheduler], [WarehouseRebuildController.cs][warehouse-api]
+Le warehouse est le stockage PostgreSQL des données calculées. Chaque recalcul complet, appelé _rebuild_, écrit dans une nouvelle génération. Une fin de partie valide déclenche immédiatement le calcul. Pour les autres événements, le worker vérifie par défaut **chaque minute** les identifiants encore absents de la génération active. La vérification inclut l'intervalle précédent pour les lots écrits en retard. Le worker vérifie aussi la version des compteurs pour reprendre l'historique après une évolution du modèle. Un seul recalcul peut être en attente ou en cours. Un opérateur peut aussi en demander un via `POST /api/leaderboard/v1/warehouse/rebuilds`. [WarehouseRebuildOptions.cs][warehouse-options], [WarehouseRebuildScheduler.cs][warehouse-scheduler], [WarehouseRebuildController.cs][warehouse-api]
 
 1. **Relire le journal.** Le recalcul rejoue les livraisons reçues avant la borne exclusive `ConsolidatedUntil`, fixée à la demande du rebuild. MongoDB les renvoie par `receivedAt`, puis par identifiant de reçu. Les livraisons reçues à partir de la borne pourront être intégrées au prochain recalcul. [WarehouseRebuildRunner.cs][warehouse-run], [MongoRawEventStore.cs][mongo-store]
 2. **Décoder et dédupliquer.** Le worker décode les événements `Valid` en actions. Pour `ParticipantJoined`, une action porte les identifiants de `actor`. Le worker déduplique les événements par `messageId` dans chaque lot, puis enregistre les nouveaux dans `warehouse_processed_messages` avec la clé `(generation_id, message_id)`. Les messages déjà appliqués dans cette génération sont ignorés. [GameEventPlayerActionDecoder.cs][warehouse-decode], [WarehouseRebuildRunner.cs][warehouse-batch], [PostgresWarehouseBatch.cs][warehouse-sql]
@@ -131,6 +131,19 @@ Le warehouse est le stockage PostgreSQL des données calculées. Chaque recalcul
 4. **Activer la génération.** Après le dernier lot, le worker bascule la génération active dans `warehouse_state`. L'API continue de servir l'ancienne génération pendant le calcul. La nouvelle devient visible d'un coup après la transaction d'activation. [WarehouseRebuildRunner.cs][warehouse-run], [PostgresWarehouseStore.cs][warehouse-activate]
 
 Exemple pour un même joueur. Le héros A crée deux lobbies distincts. La livraison de son premier événement est répétée. Le héros B crée un lobby. Après consolidation, **A = 2** et **B = 1**. Le journal MongoDB conserve les quatre reçus et la projection applique les trois `messageId` distincts. [ConsolidatedHeroRankingTests.cs][test-warehouse]
+
+### Quand une partie se termine
+
+Après confirmation de l'écriture MongoDB, le collecteur inscrit le `message_id` de chaque `dungeon.dungeon-run-ended.v1` valide dans `warehouse_match_ends`, réveille le worker et acquitte la livraison. Une interruption avant l'acquittement permet à RabbitMQ de relivrer le message. Le worker regroupe les demandes en attente et écarte les identifiants déjà publiés. Si un calcul est en cours, les nouvelles demandes restent en base jusqu'au prochain passage. Une réception antérieure à la borne peut donc encore déclencher le calcul si le lot a été écrit après la lecture. [MatchEndTrigger](../Leaderboard.Infrastructure/Warehouse/MatchEndTrigger.cs) · [Planification](../Leaderboard.Infrastructure/Warehouse/WarehouseRebuildScheduler.cs)
+
+La version 3 ajoute deux compteurs aux statistiques personnelles. Les lignes de départ et de fin sont conservées dans `warehouse_run_participants` avec le point de reprise de chaque lot. Lors de l'activation, le rapprochement utilise le couple `(dungeon_id, game_session_id)`. Les lignes de travail sont supprimées dans la même transaction.
+
+| Compteur | Contribution d'un événement de fin distinct |
+| --- | --- |
+| `games_completed` | Une partie pour chaque héros présent au départ ou à la fin, y compris en cas de défaite ou d'abandon. |
+| `dungeons_completed` | Une victoire pour chaque héros présent dans le résultat gagné. Dungeon omet les héros éliminés de cette liste. |
+
+Deux héros du même joueur gardent leurs propres compteurs. Deux messages distincts peuvent partager leur `transaction_id`. Le classement lit le nombre de parties et le taux de victoire dans la même génération que les XP. [Recette chronométrée de l'US 358](recette-us-358.md)
 
 ## 5. Le site public lit et affiche la statistique
 
@@ -155,7 +168,7 @@ sequenceDiagram
     Note over B: Affiche Lobbies joined dans Games
 ```
 
-Sur `/leaderboard/statistics`, `PlayerStatistics.vue` charge les héros si l'utilisateur est connecté, sélectionne le héros actif ou le premier, puis monte `HeroStatisticsView.vue` pour ce héros. Le changement de héros déclenche une nouvelle lecture. `useHeroStatistics` effectue la requête au montage et annule une requête qui n'est plus utilisée. Pour voir une consolidation arrivée entre-temps, rouvrir ou recharger la page. [statistics.vue][front-stats], [PlayerStatistics.vue][front-roster], [useHeroStatistics.ts][front-loader], [leaderboardApi.ts][front-api]
+Sur `/leaderboard/statistics`, `PlayerStatistics.vue` charge les héros si l'utilisateur est connecté, sélectionne le héros actif ou le premier, puis monte `HeroStatisticsView.vue` pour ce héros. Le changement de héros déclenche une nouvelle lecture. `useHeroStatistics` effectue la requête au montage et annule une requête qui n'est plus utilisée. La page visible relit les compteurs toutes les 30 secondes et au retour sur l'onglet. Une erreur transitoire de rafraîchissement laisse les dernières valeurs visibles. [statistics.vue][front-stats], [PlayerStatistics.vue][front-roster], [useHeroStatistics.ts][front-loader], [leaderboardApi.ts][front-api]
 
 Traefik retire les en-têtes d'identité fournis par le client et valide le jeton Keycloak. Il transmet ensuite le `sub` du jeton comme `X-User-Id`. Leaderboard vérifie que le chemin demande `me` ou l'identité authentifiée et que le héros a un GUID valide. Il relaie l'identité externe à Player, qui connaît la relation entre ce compte et le héros. Cet appel HTTP interne utilise `PlayerApi__BaseAddress`. La vérification protège aussi la lecture pour un héros qui n'a encore aucun événement. L'API renvoie **401** sans identité, **403** si l'accès au héros est refusé et **503** si la vérification auprès de Player est indisponible. [Routes Compose][game-traefik], [Middleware JWT k3s][k3s-jwt], [HeroRankingController.cs][stats-controller], [PlayerHeroOwnershipClient.cs][ownership-client], [Configuration Compose][game-compose-leaderboard-settings], [Configuration k3s][k3s-leaderboard-settings]
 
@@ -167,11 +180,16 @@ Exemple de réponse une fois deux participations consolidées pour ce héros.
   "consolidatedAt": "2026-12-14T10:01:00Z",
   "isConsolidating": false,
   "isDemo": false,
-  "statistics": [{ "key": "lobbies_joined", "value": 2 }]
+  "statistics": [
+    { "key": "lobbies_joined", "value": 2 },
+    { "key": "dungeons_started", "value": 1 },
+    { "key": "games_completed", "value": 1 },
+    { "key": "dungeons_completed", "value": 0 }
+  ]
 }
 ```
 
-La date `consolidatedAt` correspond à l'activation de la génération pour les données réelles. Cette requête renvoie actuellement `isConsolidating: false`, y compris si un autre rebuild est en cours. Le site prend la valeur fournie par l'API, associe `lobbies_joined` au libellé **Lobbies joined** et présente la carte dans **Games**. [HeroRankingQueries.cs][stats-query], [statisticsCatalogue.ts][front-catalogue], [HeroStatisticsGroups.vue][front-cards]
+La date `consolidatedAt` correspond à l'activation de la génération pour les données réelles. Quand une génération est active et qu'un recalcul est en attente ou en cours, l'API renvoie ses valeurs avec `isConsolidating: true`. Le site prend la valeur fournie par l'API, associe `lobbies_joined` au libellé **Lobbies joined** et présente la carte dans **Games**. [HeroRankingQueries.cs][stats-query], [statisticsCatalogue.ts][front-catalogue], [HeroStatisticsGroups.vue][front-cards]
 
 | Situation                                                                  | Réponse et affichage                                                                                                                        |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |

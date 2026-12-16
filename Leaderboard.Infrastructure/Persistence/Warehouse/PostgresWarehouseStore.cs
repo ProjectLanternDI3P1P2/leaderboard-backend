@@ -83,6 +83,8 @@ public sealed class PostgresWarehouseStore(
         await using IDbContextTransaction transaction =
             await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
+        await ConsolidateMatchesAsync(rebuild.GenerationId, cancellationToken);
+
         if (profiles is not null)
             await ApplyProfilesAsync(rebuild.GenerationId, profiles, cancellationToken);
 
@@ -98,6 +100,41 @@ public sealed class PostgresWarehouseStore(
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+
+    // A win lists only survivors. Count each terminal message once for every participant,
+    // including eliminated heroes from the start and terminal actors with a missing start.
+    private Task ConsolidateMatchesAsync(Guid generationId, CancellationToken token) =>
+        dbContext.Database.ExecuteSqlAsync(
+            $"""
+            WITH results AS (
+                SELECT message_id, dungeon_id, game_session_id, hero_id, won
+                FROM warehouse_run_participants
+                WHERE generation_id = {generationId} AND won IS NOT NULL
+            ), matches AS (
+                SELECT DISTINCT message_id, dungeon_id, game_session_id FROM results
+            ), participants AS (
+                SELECT m.message_id, r.hero_id, false AS won
+                FROM matches m
+                JOIN warehouse_run_participants r USING (dungeon_id, game_session_id)
+                WHERE r.generation_id = {generationId} AND r.won IS NULL
+                UNION ALL
+                SELECT message_id, hero_id, won FROM results
+            ), per_match AS (
+                SELECT message_id, hero_id, bool_or(won) AS won
+                FROM participants GROUP BY message_id, hero_id
+            )
+            INSERT INTO warehouse_hero_dungeon_statistics
+                (generation_id, hero_id, games_completed, dungeons_completed)
+            SELECT {generationId}, hero_id, count(*), count(*) FILTER (WHERE won)
+            FROM per_match GROUP BY hero_id
+            ON CONFLICT (generation_id, hero_id) DO UPDATE SET
+                games_completed = excluded.games_completed,
+                dungeons_completed = excluded.dungeons_completed;
+
+            DELETE FROM warehouse_run_participants WHERE generation_id = {generationId};
+            """,
+            token
+        );
 
     private async Task<string[]> ReadRestoredIdsAsync(
         PlayerHeroProfilesClient player,
@@ -176,8 +213,9 @@ public sealed class PostgresWarehouseStore(
             UNION SELECT previous_generation_id FROM warehouse_state WHERE previous_generation_id IS NOT NULL
             UNION SELECT generation_id FROM {WarehouseRebuildConfiguration.TableName} WHERE status <> 'Completed'
             """;
-        const string resumableGenerations = $"""
-            SELECT generation_id FROM {WarehouseRebuildConfiguration.TableName} WHERE status <> 'Completed'
+        const string deduplicationGenerations = $"""
+            SELECT active_generation_id FROM warehouse_state WHERE active_generation_id IS NOT NULL
+            UNION SELECT generation_id FROM {WarehouseRebuildConfiguration.TableName} WHERE status <> 'Completed'
             """;
 
         await dbContext.Database.ExecuteSqlRawAsync(
@@ -198,9 +236,9 @@ public sealed class PostgresWarehouseStore(
             .Select(table => $"DELETE FROM {table} WHERE generation_id NOT IN ({keptGenerations})");
         foreach (string command in counterDeletes)
             await dbContext.Database.ExecuteSqlRawAsync(command, cancellationToken);
-        // The deduplication set is only needed while a rebuild can still be resumed.
+        // Keep the active set too, to recognize redeliveries and late writes after publication.
         await dbContext.Database.ExecuteSqlRawAsync(
-            $"DELETE FROM {WarehouseProcessedMessageConfiguration.TableName} WHERE generation_id NOT IN ({resumableGenerations})",
+            $"DELETE FROM {WarehouseProcessedMessageConfiguration.TableName} WHERE generation_id NOT IN ({deduplicationGenerations})",
             cancellationToken
         );
     }

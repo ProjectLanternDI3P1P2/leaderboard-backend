@@ -154,6 +154,9 @@ public sealed class PostgresWarehouseBatch(
             await actions.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        if (delta.Participations.Count > 0)
+            await StageParticipationsAsync(delta.Participations, cancellationToken);
+
         // A counter upsert leaves sibling columns to their defaults when it creates a row.
         foreach (
             var counter in delta.HeroCounters.GroupBy(value => value.Key, StringComparer.Ordinal)
@@ -183,6 +186,26 @@ public sealed class PostgresWarehouseBatch(
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
     }
+
+    private Task StageParticipationsAsync(
+        IReadOnlyList<RunParticipation> facts,
+        CancellationToken token
+    ) =>
+        dbContext.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO warehouse_run_participants (generation_id, message_id, dungeon_id, game_session_id, hero_id, won)
+            SELECT {generationId}, f.* FROM unnest(
+                {facts.Select(f => f.MessageId).ToArray()}, {facts.Select(f =>
+                f.DungeonId
+            ).ToArray()},
+                {facts.Select(f => f.GameSessionId).ToArray()}, {facts.Select(f =>
+                f.HeroId
+            ).ToArray()},
+                {facts.Select(f => f.Won).ToArray()}
+            ) AS f
+            """,
+            token
+        );
 
     public async Task ApplyHeroRankingsAsync(
         IReadOnlyList<HeroRankingDelta> changes,

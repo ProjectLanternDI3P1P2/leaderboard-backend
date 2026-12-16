@@ -62,14 +62,17 @@ public class WarehouseRebuild
     public bool IsActive =>
         Status is WarehouseRebuildStatus.Pending or WarehouseRebuildStatus.Running;
 
-    public static WarehouseRebuild Request(DateTimeOffset now) =>
+    public static WarehouseRebuild Request(
+        DateTimeOffset now,
+        DateTimeOffset? consolidatedUntil = null
+    ) =>
         new()
         {
             Id = Guid.NewGuid(),
             GenerationId = Guid.NewGuid(),
             Status = WarehouseRebuildStatus.Pending,
             RequestedAt = now,
-            ConsolidatedUntil = now,
+            ConsolidatedUntil = consolidatedUntil ?? now,
             UpdatedAt = now,
         };
 

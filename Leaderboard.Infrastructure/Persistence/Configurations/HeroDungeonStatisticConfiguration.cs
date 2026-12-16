@@ -1,4 +1,5 @@
 using Leaderboard.Domain.Entities;
+using Leaderboard.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -8,7 +9,6 @@ public sealed class HeroDungeonStatisticConfiguration
     : IEntityTypeConfiguration<HeroDungeonStatistic>
 {
     public const string TableName = "warehouse_hero_dungeon_statistics";
-    public const string CountColumn = "dungeons_started";
 
     public void Configure(EntityTypeBuilder<HeroDungeonStatistic> builder)
     {
@@ -18,7 +18,15 @@ public sealed class HeroDungeonStatisticConfiguration
         builder.Property(statistic => statistic.HeroId).HasColumnName("hero_id").HasMaxLength(128);
         builder
             .Property(statistic => statistic.DungeonsStarted)
-            .HasColumnName(CountColumn)
+            .HasColumnName(HeroCounterDefinition.DungeonsStarted)
+            .HasDefaultValue(0L);
+        builder
+            .Property(statistic => statistic.GamesCompleted)
+            .HasColumnName(HeroCounterDefinition.GamesCompleted)
+            .HasDefaultValue(0L);
+        builder
+            .Property(statistic => statistic.DungeonsCompleted)
+            .HasColumnName(HeroCounterDefinition.DungeonsCompleted)
             .HasDefaultValue(0L);
     }
 }
