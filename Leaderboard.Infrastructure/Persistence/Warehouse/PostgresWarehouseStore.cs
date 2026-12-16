@@ -1,6 +1,7 @@
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.Repositories;
+using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,8 @@ namespace Leaderboard.Infrastructure.Persistence.Warehouse;
 
 public sealed class PostgresWarehouseStore(
     LeaderboardDbContext dbContext,
-    PlayerHeroProfilesClient? heroProfiles = null
+    PlayerHeroProfilesClient? heroProfiles = null,
+    RankingCatalogue? catalogue = null
 ) : IWarehouseStore
 {
     public async Task<WarehouseRebuild?> StartNextPendingAsync(
@@ -113,6 +115,9 @@ public sealed class PostgresWarehouseStore(
         if (profiles is not null)
             await ApplyProfilesAsync(generation, profiles, cancellationToken);
 
+        var rules = catalogue ?? RankingCatalogue.Default;
+        await UpdateScoresAsync(generation, rules, cancellationToken);
+        state.RankingRules = rules.Rules;
         state.PreviousGenerationId = state.ActiveGenerationId;
         state.ActiveGenerationId = rebuild.GenerationId;
         state.ActivatedAt = rebuild.CompletedAt;
@@ -121,6 +126,49 @@ public sealed class PostgresWarehouseStore(
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+
+    // A rules-only generation also goes through here, even when no events were received.
+    // Always use the raw counters, so changing a multiplier never compounds a previous score.
+    private Task<int> UpdateScoresAsync(
+        Guid generation,
+        RankingCatalogue rules,
+        CancellationToken token
+    ) =>
+        dbContext.Database.ExecuteSqlAsync(
+            $"""
+            WITH scores AS (
+                SELECT h.hero_id,
+                    h.total_xp * {rules.Weight(RankingCatalogue.TotalXp)}
+                    + h.level::bigint * {rules.Weight(RankingCatalogue.Level)}
+                    + COALESCE(d.dungeons_completed, 0) * {rules.Weight(
+                HeroCounterDefinition.DungeonsCompleted
+            )}
+                    + COALESCE(d.bosses_killed, 0) * {rules.Weight(
+                HeroCounterDefinition.BossesKilled
+            )}
+                    + COALESCE(d.secondary_bosses_killed, 0) * {rules.Weight(
+                HeroCounterDefinition.SecondaryBossesKilled
+            )}
+                    + COALESCE(d.games_completed, 0) * {rules.Weight(
+                HeroCounterDefinition.GamesCompleted
+            )}
+                    + COALESCE(d.dungeons_started, 0) * {rules.Weight(
+                HeroCounterDefinition.DungeonsStarted
+            )}
+                    + COALESCE(l.lobbies_joined, 0) * {rules.Weight(
+                HeroCounterDefinition.LobbiesJoined
+            )}
+                    AS score
+                FROM warehouse_hero_rankings h
+                LEFT JOIN warehouse_hero_dungeon_statistics d USING (generation_id, hero_id)
+                LEFT JOIN warehouse_hero_lobby_statistics l USING (generation_id, hero_id)
+                WHERE h.generation_id = {generation}
+            )
+            UPDATE warehouse_hero_rankings h SET score = s.score
+            FROM scores s WHERE h.generation_id = {generation} AND h.hero_id = s.hero_id
+            """,
+            token
+        );
 
     // Carry forward only aggregate rows. The copy and the first checkpoint share
     // a transaction so a retry never adds the same baseline twice.
@@ -150,8 +198,10 @@ public sealed class PostgresWarehouseStore(
             FROM warehouse_hero_lobby_statistics WHERE generation_id = {source};
 
             INSERT INTO warehouse_hero_dungeon_statistics
-                (generation_id, hero_id, dungeons_started, games_completed, dungeons_completed)
-            SELECT {target}, hero_id, dungeons_started, games_completed, dungeons_completed
+                (generation_id, hero_id, dungeons_started, games_completed, dungeons_completed,
+                 bosses_killed, secondary_bosses_killed)
+            SELECT {target}, hero_id, dungeons_started, games_completed, dungeons_completed,
+                   bosses_killed, secondary_bosses_killed
             FROM warehouse_hero_dungeon_statistics WHERE generation_id = {source};
             """,
             token

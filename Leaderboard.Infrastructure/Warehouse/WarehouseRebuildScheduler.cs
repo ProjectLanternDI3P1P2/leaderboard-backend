@@ -14,7 +14,8 @@ namespace Leaderboard.Infrastructure.Warehouse;
 public sealed class WarehouseRebuildScheduler(
     LeaderboardDbContext dbContext,
     IRawEventStore rawEvents,
-    PlayerHeroProfilesClient? heroProfiles = null
+    PlayerHeroProfilesClient? heroProfiles = null,
+    RankingCatalogue? catalogue = null
 )
 {
     /// <returns>True when the worker should service a match end before its periodic checks.</returns>
@@ -36,6 +37,10 @@ public sealed class WarehouseRebuildScheduler(
         RebuildProgress progress = await ReadProgressAsync(cancellationToken);
         if (
             !progress.RequiresHeroStatisticsBackfill
+            && (
+                progress.ActiveGenerationId is null
+                || progress.RankingRules == (catalogue ?? RankingCatalogue.Default).Rules
+            )
             && !await HasNewEventsAsync(progress, now, cancellationToken)
             && !await HasMissingHeroesAsync(cancellationToken)
         )
@@ -186,6 +191,7 @@ public sealed class WarehouseRebuildScheduler(
                 state.ConsolidatedUntil ?? DateTimeOffset.UnixEpoch,
                 state.ActiveGenerationId,
                 state.HistoryGenerationId,
+                state.RankingRules,
                 state.ActiveGenerationId != null
                     && !dbContext.WarehouseRebuilds.Any(rebuild =>
                         rebuild.GenerationId == state.ActiveGenerationId
@@ -200,6 +206,7 @@ public sealed class WarehouseRebuildScheduler(
         DateTimeOffset Cutoff,
         Guid? ActiveGenerationId,
         Guid? HistoryGenerationId,
+        string? RankingRules,
         bool RequiresHeroStatisticsBackfill
     )
     {

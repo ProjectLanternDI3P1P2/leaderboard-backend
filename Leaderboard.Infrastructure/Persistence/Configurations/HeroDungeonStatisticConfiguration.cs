@@ -28,5 +28,13 @@ public sealed class HeroDungeonStatisticConfiguration
             .Property(statistic => statistic.DungeonsCompleted)
             .HasColumnName(HeroCounterDefinition.DungeonsCompleted)
             .HasDefaultValue(0L);
+        builder
+            .Property(statistic => statistic.BossesKilled)
+            .HasColumnName(HeroCounterDefinition.BossesKilled)
+            .HasDefaultValue(0L);
+        builder
+            .Property(statistic => statistic.SecondaryBossesKilled)
+            .HasColumnName(HeroCounterDefinition.SecondaryBossesKilled)
+            .HasDefaultValue(0L);
     }
 }

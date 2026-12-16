@@ -93,6 +93,7 @@ public class WarehouseRebuild
     {
         var rebuild = Request(now, cutoff);
         rebuild.BaseGenerationId = baseGenerationId;
+        rebuild.HeroStatisticsVersion = HeroCounterDefinition.CurrentVersion;
         rebuild.IncrementalFrom = from;
         rebuild.LateReceiptMilliseconds = receipts
             .Where(received => received < from)
@@ -130,6 +131,17 @@ public class WarehouseRebuild
         // A legacy checkpoint has already skipped part of the history for this projection.
         if (EventsProcessed == 0)
         {
+            // An increment queued before an upgrade would inherit incomplete counters.
+            if (
+                BaseGenerationId.HasValue
+                && HeroStatisticsVersion != HeroCounterDefinition.CurrentVersion
+            )
+            {
+                BaseGenerationId = null;
+                IncrementalFrom = null;
+                LateReceiptMilliseconds = [];
+            }
+
             IncludesHeroLobbyStatistics = true;
             HeroStatisticsVersion = HeroCounterDefinition.CurrentVersion;
         }

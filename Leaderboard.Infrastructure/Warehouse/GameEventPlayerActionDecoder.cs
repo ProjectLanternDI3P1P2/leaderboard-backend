@@ -6,7 +6,7 @@ using Leaderboard.Domain.ValueObjects;
 
 namespace Leaderboard.Infrastructure.Warehouse;
 
-/// <summary>Projects a contract event into player actions, retaining each hero in a dungeon roster or result.</summary>
+/// <summary>Projects a contract event into player actions, retaining the heroes in run and combat results.</summary>
 public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
 {
     public IReadOnlyList<PlayerAction> Decode(RawEvent rawEvent)
@@ -67,10 +67,19 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                 - message.LevelUp.PreviousLevel,
             _ => 0m,
         };
-        // Preserve every hero for runs. The aggregator counts each affected player once.
-        if (message.DungeonRunStarted is null && message.DungeonRunEnded is null)
+        // Preserve each hero even if several belong to one player. Player totals
+        // still count one action per player in the aggregator.
+        if (
+            message.DungeonRunStarted is null
+            && message.DungeonRunEnded is null
+            && message.CombatCompleted is null
+        )
             actors = actors.DistinctBy(actor => actor.PlayerId);
 
+        // Only a completion confirms Dungeon accepted the result. CombatEnded
+        // carries the same monsters under a separate message ID.
+        int bosses = CountDefeated(message.CombatCompleted, MonsterRank.Boss);
+        int secondaryBosses = CountDefeated(message.CombatCompleted, MonsterRank.MiniBoss);
         Guid messageId = Guid.Parse(message.MessageId);
         return actors
             .Select(actor => new PlayerAction(
@@ -82,6 +91,8 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
             )
             {
                 HeroId = actor.HeroId,
+                BossesKilled = bosses,
+                SecondaryBossesKilled = secondaryBosses,
                 Participation = message switch
                 {
                     { DungeonRunStarted: { } start } => new RunParticipation(
@@ -103,4 +114,9 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
             })
             .ToArray();
     }
+
+    private static int CountDefeated(CombatCompleted? completed, MonsterRank rank) =>
+        completed?.Result.MonsterResults.Count(result =>
+            result.Outcome == MonsterOutcome.Defeated && result.Monster.Rank == rank
+        ) ?? 0;
 }

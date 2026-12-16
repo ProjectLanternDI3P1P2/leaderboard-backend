@@ -1,5 +1,6 @@
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Application.Ports;
+using Leaderboard.Domain.ValueObjects;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Leaderboard.Presentation.Controllers;
@@ -17,7 +18,7 @@ public sealed class HeroRankingController(
         [FromQuery(Name = "class")] string? heroClass = null,
         [FromQuery] string period = "all-time",
         [FromQuery] string? search = null,
-        [FromQuery] string sort = "total-xp",
+        [FromQuery] string sort = RankingCatalogue.Score,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50
     )
@@ -48,7 +49,7 @@ public sealed class HeroRankingController(
         [FromQuery(Name = "class")] string? heroClass = null,
         [FromQuery] string period = "all-time",
         [FromQuery] string? search = null,
-        [FromQuery] string sort = "total-xp",
+        [FromQuery] string sort = RankingCatalogue.Score,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50
     )
@@ -125,7 +126,7 @@ public sealed class HeroRankingController(
             return "Unknown hero class.";
         if (period is not ("all-time" or "season" or "week"))
             return "Unknown period.";
-        if (sort is not ("total-xp" or "level" or "win-rate" or "last-activity"))
+        if (!RankingCatalogue.IsSortable(sort))
             return "Unknown sort.";
         return null;
     }
