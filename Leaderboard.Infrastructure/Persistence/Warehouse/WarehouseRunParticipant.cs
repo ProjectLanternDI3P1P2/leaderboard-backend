@@ -1,6 +1,6 @@
 namespace Leaderboard.Infrastructure.Persistence.Warehouse;
 
-/// <summary>Checkpointed facts for one unpublished generation. Removed on activation.</summary>
+/// <summary>Per-message rosters and results retained across increments for late participants.</summary>
 public sealed class WarehouseRunParticipant
 {
     public Guid GenerationId { get; init; }

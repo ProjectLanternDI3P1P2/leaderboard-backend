@@ -14,6 +14,9 @@ public class WarehouseState
     /// <summary>Kept until the next switch, so a read started before the switch still finds its rows.</summary>
     public Guid? PreviousGenerationId { get; set; }
 
+    /// <summary>Stable namespace for applied IDs and run facts until the next complete replay.</summary>
+    public Guid? HistoryGenerationId { get; set; }
+
     public DateTimeOffset? ActivatedAt { get; set; }
 
     /// <summary>The active generation contains every event received before this instant.</summary>

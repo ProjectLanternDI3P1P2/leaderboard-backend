@@ -83,7 +83,8 @@ public sealed class HeroMatchTests
             );
         }
 
-        Assert.False(await db.Set<WarehouseRunParticipant>().AnyAsync(token));
+        // Only distinct facts survive in the history used by subsequent increments.
+        Assert.Equal(7, await db.Set<WarehouseRunParticipant>().CountAsync(token));
         var rebuild = await db.WarehouseRebuilds.SingleAsync(token);
         Assert.Equal(4, rebuild.EventsApplied);
         Assert.Equal(3, rebuild.DuplicatesIgnored);
@@ -150,7 +151,16 @@ public sealed class HeroMatchTests
                 new InterruptingRawEventStore(harness.RawEventStore, 1, stop)
             )
         );
-        Assert.Equal(2, await db.Set<WarehouseRunParticipant>().CountAsync(token));
+        Assert.Equal(
+            2,
+            await db.Set<WarehouseRunParticipant>()
+                .CountAsync(
+                    fact =>
+                        fact.GenerationId
+                        != db.WarehouseState.Select(state => state.HistoryGenerationId).Single(),
+                    token
+                )
+        );
         var during = await queries.GetStatisticsAsync(roster[0].HeroId, token);
         Assert.Equal(before.ConsolidatedAt, during.ConsolidatedAt);
         Assert.Equal(before.Statistics, during.Statistics);

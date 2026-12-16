@@ -166,7 +166,7 @@ public sealed class MatchEndTriggerTests : IAsyncLifetime
         var active = await database.WarehouseState.AsNoTracking().SingleAsync(token);
         Assert.NotEqual(running.GenerationId, active.ActiveGenerationId);
         var applied = await database.WarehouseProcessedMessages.SingleAsync(token);
-        Assert.Equal(active.ActiveGenerationId, applied.GenerationId);
+        Assert.Equal(active.HistoryGenerationId, applied.GenerationId);
         Assert.Equal(Guid.Parse(late.BrokerMessageId!), applied.MessageId);
 
         await Processor.ProcessAsync(

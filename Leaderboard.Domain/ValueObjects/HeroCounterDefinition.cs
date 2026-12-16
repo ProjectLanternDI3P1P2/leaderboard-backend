@@ -10,7 +10,9 @@ public sealed record HeroCounterDefinition(string Key, string? EventType, int In
 
     public const int LobbyVersion = 1;
     public const int MatchVersion = 3;
-    public const int CurrentVersion = MatchVersion;
+
+    // A v3 publication discarded the starting rosters. Rebuild once before reusing them.
+    public const int CurrentVersion = 4;
 
     public static IReadOnlyList<HeroCounterDefinition> All { get; } =
         Array.AsReadOnly<HeroCounterDefinition>([

@@ -36,7 +36,7 @@ public sealed class WarehouseRebuildScheduler(
         RebuildProgress progress = await ReadProgressAsync(cancellationToken);
         if (
             !progress.RequiresHeroStatisticsBackfill
-            && !await HasNewEventsAsync(progress, now, interval, cancellationToken)
+            && !await HasNewEventsAsync(progress, now, cancellationToken)
             && !await HasMissingHeroesAsync(cancellationToken)
         )
             return;
@@ -47,19 +47,15 @@ public sealed class WarehouseRebuildScheduler(
     private async Task<bool> HasNewEventsAsync(
         RebuildProgress progress,
         DateTimeOffset now,
-        TimeSpan interval,
         CancellationToken token
     )
     {
-        if (progress.ActiveGenerationId is null)
+        if (progress.HistoryGenerationId is null)
             return await rawEvents.HasValidEventsAsync(progress.Cutoff, now, token);
 
-        // Receipts are stamped before the batch is flushed. Overlap the last interval
+        // Receipts are stamped before the batch is flushed. Overlap the last minute
         // to catch late non-terminal events too, ignoring IDs already published.
-        DateTimeOffset from =
-            progress.Cutoff - DateTimeOffset.UnixEpoch > interval
-                ? progress.Cutoff - interval
-                : DateTimeOffset.UnixEpoch;
+        DateTimeOffset from = progress.WindowStart;
         var messages = rawEvents
             .GetByPeriodAsync(from, now, token)
             .Where(item => item.ParseStatus == "Valid" && item.MessageId.HasValue)
@@ -69,7 +65,7 @@ public sealed class WarehouseRebuildScheduler(
             var ids = batch.Distinct().ToArray();
             int applied = await dbContext.WarehouseProcessedMessages.CountAsync(
                 message =>
-                    message.GenerationId == progress.ActiveGenerationId
+                    message.GenerationId == progress.HistoryGenerationId
                     && ids.Contains(message.MessageId),
                 token
             );
@@ -107,23 +103,35 @@ public sealed class WarehouseRebuildScheduler(
         )
             return;
 
-        if (periodic is not null && periodic.Progress != await ReadProgressAsync(cancellationToken))
+        RebuildProgress current = await ReadProgressAsync(cancellationToken);
+        if (periodic is not null && periodic.Progress != current)
             return;
 
-        DateTimeOffset cutoff = now;
-        if (periodic is null)
+        DateTimeOffset[] receipts = periodic is null
+            ? await DrainMatchEndsAsync(cancellationToken)
+            : [];
+        if (periodic is null && receipts.Length == 0)
         {
-            DateTimeOffset? requiredCutoff = await DrainMatchEndsAsync(cancellationToken);
-            if (requiredCutoff is null)
-            {
-                await transaction.CommitAsync(cancellationToken);
-                return;
-            }
-
-            cutoff = requiredCutoff.Value > now ? requiredCutoff.Value : now;
+            await transaction.CommitAsync(cancellationToken);
+            return;
         }
 
-        dbContext.WarehouseRebuilds.Add(WarehouseRebuild.Request(now, cutoff));
+        // A superseded checkpoint cannot be resumed. Its usual window will be read
+        // again from the same base, but its older terminal receipts need explicit ranges.
+        var late = await dbContext
+            .WarehouseRebuilds.Where(item =>
+                item.BaseGenerationId != null
+                && item.BaseGenerationId == current.ActiveGenerationId
+                && (
+                    item.Status == WarehouseRebuildStatus.Interrupted
+                    || item.Status == WarehouseRebuildStatus.Failed
+                )
+            )
+            .Select(item => item.LateReceiptMilliseconds)
+            .ToListAsync(cancellationToken);
+        var recovered = late.SelectMany(stamps => stamps)
+            .Select(DateTimeOffset.FromUnixTimeMilliseconds);
+        dbContext.WarehouseRebuilds.Add(current.Request(now, [.. receipts, .. recovered]));
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -142,34 +150,24 @@ public sealed class WarehouseRebuildScheduler(
         }
     }
 
-    private async Task<DateTimeOffset?> DrainMatchEndsAsync(CancellationToken token)
-    {
-        // Delete only the notifications seen by this statement, in the same transaction
-        // as the new request. An older receipt can have been written after the previous
-        // rebuild read past it, so check the IDs actually applied, not just the cutoff.
-        // The exclusive cutoff must cover the last MongoDB millisecond and never
-        // move backwards when the consumer and the worker have slightly different clocks.
-        var cutoffs = await dbContext
-            .Database.SqlQueryRaw<DateTimeOffset?>(
+    // Take only the notifications visible to this statement. The delete and the
+    // scheduling checkpoint commit together. Applied IDs survive every increment.
+    private Task<DateTimeOffset[]> DrainMatchEndsAsync(CancellationToken token) =>
+        dbContext
+            .Database.SqlQueryRaw<DateTimeOffset>(
                 """
                 WITH notifications AS (
                     DELETE FROM warehouse_match_ends RETURNING message_id, received_at
                 )
-                SELECT GREATEST(
-                    MAX(received_at) + INTERVAL '1 millisecond',
-                    (SELECT consolidated_until FROM warehouse_state)
-                ) AS "Value" FROM notifications AS n
+                SELECT DISTINCT n.received_at AS "Value" FROM notifications AS n
                 WHERE NOT EXISTS (
                     SELECT 1 FROM warehouse_state AS s
-                    JOIN warehouse_processed_messages AS m ON m.generation_id = s.active_generation_id
+                    JOIN warehouse_processed_messages AS m ON m.generation_id = s.history_generation_id
                     WHERE m.message_id = n.message_id
                 )
-                HAVING COUNT(*) > 0
                 """
             )
             .ToArrayAsync(token);
-        return cutoffs.SingleOrDefault();
-    }
 
     private async Task<bool> HasMissingHeroesAsync(CancellationToken token)
     {
@@ -187,6 +185,7 @@ public sealed class WarehouseRebuildScheduler(
             .Select(state => new RebuildProgress(
                 state.ConsolidatedUntil ?? DateTimeOffset.UnixEpoch,
                 state.ActiveGenerationId,
+                state.HistoryGenerationId,
                 state.ActiveGenerationId != null
                     && !dbContext.WarehouseRebuilds.Any(rebuild =>
                         rebuild.GenerationId == state.ActiveGenerationId
@@ -200,6 +199,33 @@ public sealed class WarehouseRebuildScheduler(
     private sealed record RebuildProgress(
         DateTimeOffset Cutoff,
         Guid? ActiveGenerationId,
+        Guid? HistoryGenerationId,
         bool RequiresHeroStatisticsBackfill
-    );
+    )
+    {
+        // Cover collection batches that straddle the previous publication. A longer
+        // periodic interval must not cause proportionally larger historical reads.
+        public DateTimeOffset WindowStart =>
+            Cutoff > DateTimeOffset.UnixEpoch.AddMinutes(1)
+                ? DateTimeOffset.FromUnixTimeMilliseconds(
+                    Cutoff.AddMinutes(-1).ToUnixTimeMilliseconds()
+                )
+                : DateTimeOffset.UnixEpoch;
+
+        public WarehouseRebuild Request(DateTimeOffset now, DateTimeOffset[] receipts)
+        {
+            // MongoDB stores milliseconds and the upper bound is exclusive.
+            var until = receipts.Length == 0 ? now : receipts.Max().AddMilliseconds(1);
+            if (until < now)
+                until = now;
+            if (until < Cutoff)
+                until = Cutoff;
+            return
+                !RequiresHeroStatisticsBackfill
+                && ActiveGenerationId is { } source
+                && HistoryGenerationId.HasValue
+                ? WarehouseRebuild.Increment(now, until, source, WindowStart, receipts)
+                : WarehouseRebuild.Request(now, until);
+        }
+    }
 }

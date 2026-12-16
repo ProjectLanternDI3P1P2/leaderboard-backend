@@ -16,6 +16,14 @@ public sealed class WarehouseRunParticipantConfiguration
             fact.MessageId,
             fact.HeroId,
         });
+        builder
+            .HasIndex(fact => new
+            {
+                fact.GenerationId,
+                fact.DungeonId,
+                fact.GameSessionId,
+            })
+            .HasDatabaseName("ix_warehouse_run_participants_run");
         builder.Property(fact => fact.GenerationId).HasColumnName("generation_id");
         builder.Property(fact => fact.MessageId).HasColumnName("message_id");
         builder.Property(fact => fact.DungeonId).HasColumnName("dungeon_id");

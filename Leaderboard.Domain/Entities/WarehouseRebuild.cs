@@ -5,7 +5,7 @@ using Leaderboard.Domain.ValueObjects;
 namespace Leaderboard.Domain.Entities;
 
 /// <summary>
-/// One full recalculation of the warehouse from the raw event store, written into its
+/// One full replay or incremental update from the raw event store, written into its
 /// own generation and checkpointed after every batch so that it can be resumed.
 /// </summary>
 public class WarehouseRebuild
@@ -16,6 +16,13 @@ public class WarehouseRebuild
 
     /// <summary>The warehouse generation this rebuild writes; activated once complete.</summary>
     public Guid GenerationId { get; private set; }
+
+    /// <summary>Null for a full replay. Incremental checkpoints depend on this published snapshot.</summary>
+    public Guid? BaseGenerationId { get; private set; }
+    public DateTimeOffset? IncrementalFrom { get; private set; }
+
+    /// <summary>Older terminal receipts to revisit via exact MongoDB millisecond ranges.</summary>
+    public long[] LateReceiptMilliseconds { get; private set; } = [];
 
     /// <summary>Saved by existing deployments that calculate lobby counts.</summary>
     public bool IncludesHeroLobbyStatistics { get; private set; }
@@ -75,6 +82,26 @@ public class WarehouseRebuild
             ConsolidatedUntil = consolidatedUntil ?? now,
             UpdatedAt = now,
         };
+
+    public static WarehouseRebuild Increment(
+        DateTimeOffset now,
+        DateTimeOffset cutoff,
+        Guid baseGenerationId,
+        DateTimeOffset from,
+        IEnumerable<DateTimeOffset> receipts
+    )
+    {
+        var rebuild = Request(now, cutoff);
+        rebuild.BaseGenerationId = baseGenerationId;
+        rebuild.IncrementalFrom = from;
+        rebuild.LateReceiptMilliseconds = receipts
+            .Where(received => received < from)
+            .Select(received => received.ToUnixTimeMilliseconds())
+            .Distinct()
+            .Order()
+            .ToArray();
+        return rebuild;
+    }
 
     public void Resume(DateTimeOffset now)
     {

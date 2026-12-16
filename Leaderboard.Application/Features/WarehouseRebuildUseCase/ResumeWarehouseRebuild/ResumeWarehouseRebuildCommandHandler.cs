@@ -29,6 +29,14 @@ public sealed class ResumeWarehouseRebuildCommandHandler(
             throw new ConflictException("A warehouse rebuild is already pending or running.");
         }
 
+        if (
+            rebuild.BaseGenerationId is { } source
+            && !await rebuildRepository.IsPublishedAsync(source, cancellationToken)
+        )
+            throw new ConflictException(
+                "This incremental checkpoint belongs to a superseded generation."
+            );
+
         rebuild.Resume(clock.UtcNow);
 
         return WarehouseRebuildReport.From(rebuild);

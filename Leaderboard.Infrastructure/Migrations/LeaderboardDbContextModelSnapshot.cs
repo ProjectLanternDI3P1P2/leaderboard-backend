@@ -423,6 +423,10 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("attempt_count");
 
+                    b.Property<Guid?>("BaseGenerationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("base_generation_id");
+
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("completed_at");
@@ -464,10 +468,21 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("includes_hero_lobby_statistics");
 
+                    b.Property<DateTimeOffset?>("IncrementalFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("incremental_from");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)")
                         .HasColumnName("last_error");
+
+                    b.PrimitiveCollection<long[]>("LateReceiptMilliseconds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("late_receipt_milliseconds")
+                        .HasDefaultValueSql("'{}'::bigint[]");
 
                     b.Property<DateTimeOffset?>("LatestEventReceivedAt")
                         .HasColumnType("timestamp with time zone")
@@ -522,6 +537,10 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.Property<DateTimeOffset?>("ConsolidatedUntil")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("consolidated_until");
+
+                    b.Property<Guid?>("HistoryGenerationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("history_generation_id");
 
                     b.Property<Guid?>("PreviousGenerationId")
                         .HasColumnType("uuid")
@@ -608,6 +627,9 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnName("won");
 
                     b.HasKey("GenerationId", "MessageId", "HeroId");
+
+                    b.HasIndex("GenerationId", "DungeonId", "GameSessionId")
+                        .HasDatabaseName("ix_warehouse_run_participants_run");
 
                     b.ToTable("warehouse_run_participants", (string)null);
                 });
