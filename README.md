@@ -142,9 +142,10 @@ direct calls, `X-Roles` may be comma-separated; the gateway sends Keycloak's
 `realm_access` JSON object.
 
 The worker checks for new valid raw events every minute
-(`Warehouse__Rebuild__AutomaticInterval`). It queues a full rebuild only when
-there are new events and no rebuild is queued or running. Reads keep using
-the current generation until the new one is complete.
+(`Warehouse__Rebuild__AutomaticInterval`). A missing Player profile or a counter
+backfill can also trigger a rebuild without new game events. Only one rebuild
+can be pending or running at a time. Reads keep using the current generation
+until the new one is complete.
 
 | Endpoint | Does |
 | --- | --- |
@@ -169,11 +170,31 @@ player account IDs.
 The hero ranking projection reads validated `HeroCreated`, `XpAwarded` and `LevelUp`
 events. A rebuild publishes hero scores only when its generation completes; an
 interrupted rebuild leaves the previous generation visible. An empty completed
-generation yields an empty ranking. The event contract currently supplies hero
-and class IDs but no display name or class code, so projected rows expose the
-hero ID and `unknown` class until the producers provide those fields. The
-existing seeded hero data remains available in Development before the first
-completed rebuild.
+generation yields an empty ranking. Before the first completed rebuild, Development
+shows seeded heroes with an owner.
+
+### Hero deletion
+
+Apply the `ExcludeUnlinkedHeroes` migration and set `PlayerApi__BaseAddress` to
+Player's internal API. The worker checks `POST /internal/hero-ranking-profiles`
+in batches of 100 IDs, including heroes without XP. Player returns names and
+classes for active heroes and omits deleted or unknown IDs. A failed request
+prevents publication. Without a configured Player API, event-only rebuilds
+cannot detect new deletions.
+
+At publication, missing heroes leave public and personal rankings and detail
+views. The same transaction removes their snapshots from every generation
+and clears matching seed owner IDs and names. The table
+`warehouse_excluded_heroes` stores only hero IDs so that even a partial replay
+cannot recreate an owner link. A fresh rebuild can lift an exclusion if Player
+explicitly returns an active profile for a previously unknown ID.
+
+The rebuild still counts historical matches in player action totals. It never
+rewrites the MongoDB receipts or the separate [combat XP ledger](docs/collection/progression.md).
+The [integration tests](Leaderboard.Test/Integration/HeroRanking/HeroDeletionTests.cs)
+exercise deletion, replay and Player outages against PostgreSQL and MongoDB.
+
+To request an immediate rebuild locally, run
 
 ```bash
 curl -X POST -H "X-User-Id: local-operator" -H "X-Roles: operator" http://localhost:8080/api/leaderboard/v1/warehouse/rebuilds

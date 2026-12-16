@@ -55,6 +55,7 @@ public sealed class PostgresWarehouseBatch(
         FROM unnest(@hero_ids, @hero_player_ids, @hero_class_ids, @hero_total_xps,
             @hero_levels, @first_seen_ats, @hero_last_activity_ats)
             AS d(hero_id, player_id, hero_class_id, total_xp, level, first_seen_at, last_activity_at)
+        WHERE NOT EXISTS (SELECT 1 FROM {ExcludedHeroConfiguration.TableName} x WHERE x.hero_id = d.hero_id)
         ON CONFLICT (generation_id, hero_id) DO UPDATE SET
             player_id = excluded.player_id,
             hero_class_id = coalesce(excluded.hero_class_id, s.hero_class_id),

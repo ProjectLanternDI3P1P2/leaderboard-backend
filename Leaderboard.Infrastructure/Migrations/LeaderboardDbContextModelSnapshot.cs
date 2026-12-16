@@ -186,6 +186,11 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("hero_class_id");
 
+                    b.Property<string>("HeroName")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("hero_name");
+
                     b.Property<DateTimeOffset>("LastActivityAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_activity_at");
@@ -233,6 +238,78 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.HasKey("HeroId", "Key");
 
                     b.ToTable("hero_statistic_values", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.HeroXpAward", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("CombatId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("combat_id");
+
+                    b.Property<Guid>("HeroId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("hero_id");
+
+                    b.Property<Guid?>("LevelUpId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("level_up_id");
+
+                    b.Property<int?>("NewLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_level");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("player_id");
+
+                    b.Property<int?>("PreviousLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("previous_level");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<Guid>("SourceMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_message_id");
+
+                    b.Property<long>("TotalXpAfter")
+                        .HasColumnType("bigint")
+                        .HasColumnName("total_xp_after");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Id")
+                        .HasDatabaseName("ix_hero_xp_awards_pending")
+                        .HasFilter("published_at IS NULL");
+
+                    b.HasIndex("CombatId", "HeroId")
+                        .IsUnique();
+
+                    b.HasIndex("HeroId", "TotalXpAfter");
+
+                    b.ToTable("hero_xp_awards", (string)null);
                 });
 
             modelBuilder.Entity("Leaderboard.Domain.Entities.PlayerActionStatistics", b =>
@@ -447,6 +524,18 @@ namespace Leaderboard.Infrastructure.Migrations
                         {
                             Id = 1
                         });
+                });
+
+            modelBuilder.Entity("Leaderboard.Infrastructure.Persistence.Warehouse.ExcludedHero", b =>
+                {
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("hero_id");
+
+                    b.HasKey("HeroId");
+
+                    b.ToTable("warehouse_excluded_heroes", (string)null);
                 });
 
             modelBuilder.Entity("Leaderboard.Infrastructure.Persistence.Warehouse.WarehouseProcessedMessage", b =>

@@ -1,13 +1,17 @@
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.Repositories;
+using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence.Configurations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Leaderboard.Infrastructure.Persistence.Warehouse;
 
-public sealed class PostgresWarehouseStore(LeaderboardDbContext dbContext) : IWarehouseStore
+public sealed class PostgresWarehouseStore(
+    LeaderboardDbContext dbContext,
+    PlayerHeroProfilesClient? heroProfiles = null
+) : IWarehouseStore
 {
     public async Task<WarehouseRebuild?> StartNextPendingAsync(
         DateTimeOffset now,
@@ -42,16 +46,45 @@ public sealed class PostgresWarehouseStore(LeaderboardDbContext dbContext) : IWa
         CancellationToken cancellationToken
     )
     {
+        // A missing profile can also mean "unknown". Only an explicit active profile
+        // can lift an exclusion, before replaying a fresh generation from the start.
+        string[] restored =
+            rebuild.EventsProcessed == 0 && heroProfiles?.IsConfigured == true
+                ? await ReadRestoredIdsAsync(heroProfiles, cancellationToken)
+                : [];
+
         IDbContextTransaction transaction = await dbContext.Database.BeginTransactionAsync(
             cancellationToken
         );
-        return new PostgresWarehouseBatch(dbContext, transaction, rebuild.GenerationId);
+        try
+        {
+            if (restored.Length > 0)
+                await dbContext
+                    .ExcludedHeroes.Where(hero => restored.Contains(hero.HeroId))
+                    .ExecuteDeleteAsync(cancellationToken);
+
+            return new PostgresWarehouseBatch(dbContext, transaction, rebuild.GenerationId);
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
     }
 
     public async Task ActivateAsync(WarehouseRebuild rebuild, CancellationToken cancellationToken)
     {
+        // Finish every HTTP lookup before starting the publication transaction.
+        WarehouseHeroProfiles? profiles =
+            heroProfiles?.IsConfigured == true
+                ? await WarehouseHeroProfiles.ReadAsync(dbContext, heroProfiles, cancellationToken)
+                : null;
+
         await using IDbContextTransaction transaction =
             await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        if (profiles is not null)
+            await ApplyProfilesAsync(rebuild.GenerationId, profiles, cancellationToken);
 
         WarehouseState state = await dbContext.WarehouseState.SingleAsync(
             s => s.Id == WarehouseState.SingletonId,
@@ -66,8 +99,66 @@ public sealed class PostgresWarehouseStore(LeaderboardDbContext dbContext) : IWa
         await transaction.CommitAsync(cancellationToken);
     }
 
+    private async Task<string[]> ReadRestoredIdsAsync(
+        PlayerHeroProfilesClient player,
+        CancellationToken token
+    )
+    {
+        var excluded = await dbContext
+            .ExcludedHeroes.Select(hero => hero.HeroId)
+            .ToListAsync(token);
+        var restored = await player.ReadAsync(excluded.Select(Guid.Parse), token);
+        return restored.Keys.Select(id => id.ToString("D")).ToArray();
+    }
+
+    private async Task ApplyProfilesAsync(
+        Guid generationId,
+        WarehouseHeroProfiles profiles,
+        CancellationToken token
+    )
+    {
+        string[] missing = profiles.Missing;
+        if (missing.Length > 0)
+        {
+            // Delete across generations at the same instant as the switch. Counters
+            // and player action totals have no owner-to-hero link and stay intact.
+            await dbContext
+                .HeroRankingSnapshots.Where(hero => missing.Contains(hero.HeroId))
+                .ExecuteDeleteAsync(token);
+            await dbContext
+                .HeroRankings.Where(hero => missing.Contains(hero.HeroId))
+                .ExecuteUpdateAsync(
+                    update =>
+                        update
+                            .SetProperty(hero => hero.PlayerId, (string?)null)
+                            .SetProperty(hero => hero.PlayerName, (string?)null),
+                    token
+                );
+            await dbContext.Database.ExecuteSqlAsync(
+                $"""
+                INSERT INTO warehouse_excluded_heroes (hero_id)
+                SELECT unnest({missing})
+                ON CONFLICT DO NOTHING
+                """,
+                token
+            );
+        }
+
+        var ranking = await dbContext
+            .HeroRankingSnapshots.Where(hero => hero.GenerationId == generationId)
+            .ToListAsync(token);
+        foreach (HeroRankingSnapshot hero in ranking)
+        {
+            PlayerHeroProfile profile = profiles.Active[Guid.Parse(hero.HeroId)];
+            hero.HeroName = profile.Name;
+            hero.HeroClassId = profile.ClassCode;
+        }
+    }
+
     public async Task ReloadAsync(WarehouseRebuild rebuild, CancellationToken cancellationToken)
     {
+        dbContext.ChangeTracker.Clear();
+        dbContext.WarehouseRebuilds.Attach(rebuild);
         await dbContext.Entry(rebuild).ReloadAsync(cancellationToken);
     }
 

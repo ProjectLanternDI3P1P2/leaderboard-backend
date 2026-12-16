@@ -43,6 +43,8 @@ public sealed class GameEventHeroRankingDecoder : IHeroRankingEventDecoder
                 if (message.XpAwarded.TotalXpAfter > long.MaxValue)
                     return [];
                 totalXpAfter = (long)message.XpAwarded.TotalXpAfter;
+                // The level-up message may arrive in the next generation.
+                level = HeroProgress.FromTotal(totalXpAfter.Value).Level;
                 break;
             case GameEventEnvelope.PayloadOneofCase.LevelUp:
                 actor = message.LevelUp.Actor;
