@@ -90,6 +90,66 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
         Assert.NotNull(first.ConsolidatedAt);
     }
 
+    [Theory]
+    [InlineData("week")]
+    [InlineData("season")]
+    public async Task Limited_periods_never_reuse_the_lifetime_score(string period)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await harness.RawEventStore.AppendAsync(
+            [
+                RawEventBuilder.XpAwarded(
+                    RawEventBuilder.Ari,
+                    HeroId(1),
+                    450,
+                    RawEventBuilder.Origin
+                ),
+            ],
+            token
+        );
+        await harness.StartAsync(token);
+        await harness.RunAsync(1, token);
+        await using var db = harness.CreateDbContext();
+        db.HeroRankings.Add(
+            new HeroRankingEntity
+            {
+                HeroId = "demo",
+                PlayerId = "visitor",
+                WeekXp = 20,
+                SeasonXp = 100,
+                AllTimeXp = 500,
+            }
+        );
+        await db.SaveChangesAsync(token);
+        var queries = new HeroRankingQueries(db);
+        var cumulative = await queries.GetPublicAsync(
+            null,
+            "all-time",
+            null,
+            "score",
+            1,
+            50,
+            token
+        );
+        Assert.Equal(450, Assert.Single(cumulative.Entries).Score);
+        var restricted = await queries.GetPublicAsync(null, period, null, "score", 1, 50, token);
+        var personal = await queries.GetPageAsync(
+            RawEventBuilder.Ari,
+            null,
+            period,
+            null,
+            "score",
+            1,
+            50,
+            token
+        );
+        Assert.Equal(cumulative.ConsolidatedAt, restricted.ConsolidatedAt);
+        Assert.Equal(cumulative.Catalogue, personal.Catalogue);
+        Assert.Empty(restricted.Entries);
+        Assert.Empty(personal.Entries);
+        Assert.Empty(personal.Me);
+    }
+
     [Fact]
     public async Task Interrupted_rebuild_keeps_the_last_complete_hero_score_visible()
     {

@@ -94,10 +94,16 @@ public sealed class RankingCatalogue
         );
     }
 
-    public static RankingCatalogue Published(string? rules) =>
-        rules is null ? Legacy
-        : rules == Default.Rules ? Default
-        : new RankingCatalogue(JsonSerializer.Deserialize<Dictionary<string, ScoreRule>>(rules));
+    public static RankingCatalogue Published(string? rules)
+    {
+        if (rules is null)
+            return Legacy;
+        if (rules == Default.Rules)
+            return Default;
+        return new RankingCatalogue(
+            JsonSerializer.Deserialize<Dictionary<string, ScoreRule>>(rules)
+        );
+    }
 
     // Display-only and development counters cannot silently contribute zero in the warehouse.
     private static bool HasProjectedValue(string key) =>

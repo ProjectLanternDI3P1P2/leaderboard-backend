@@ -170,6 +170,10 @@ preserves their ranks. The podium, top heroes and class leaders describe the ful
 filtered and sorted result. Anonymous responses include display names and omit
 player account IDs.
 
+The live warehouse exposes cumulative scores. Weekly and seasonal requests
+return empty results when these periods have no dedicated data. The Development
+seed provides period-specific rows.
+
 The hero ranking projection reads validated `HeroCreated`, `XpAwarded` and `LevelUp`
 events. A rebuild publishes hero scores only when its generation completes; an
 interrupted rebuild leaves the previous generation visible. An empty completed

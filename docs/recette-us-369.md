@@ -30,6 +30,10 @@ L’environnement local associe MongoDB 8 en replica set, PostgreSQL 17, le work
 
 Pour chaque changement de règles, la réponse a conservé le classement et la formule précédents jusqu’à la publication. Chacun des deux incréments a appliqué zéro nouvel événement. Le score affiché, l’XP brute et la formule ont été contrôlés dans Chromium. La clé de déduplication et la distinction entre la fin et la confirmation du combat empêchent de compter plusieurs fois le même résultat.
 
+## Contrôles complémentaires
+
+Pour Corvin, le détail du héros renvoie les deux boss vaincus utilisés pour son score. Les demandes de classement hebdomadaire et saisonnier gardent les listes vides en l’absence de données pour ces périodes. Un calcul repris avec les anciens compteurs conserve la formule fondée sur l’XP jusqu’à la publication de la première génération complète en version 5.
+
 ## Régressions automatisées
 
 - [RankingCatalogueTests](../Leaderboard.Test/HeroRanking/RankingCatalogueTests.cs) vérifie les valeurs par défaut, le chargement de la configuration et le rejet des règles non prises en charge.

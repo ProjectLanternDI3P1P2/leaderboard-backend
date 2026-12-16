@@ -115,9 +115,15 @@ public sealed class PostgresWarehouseStore(
         if (profiles is not null)
             await ApplyProfilesAsync(generation, profiles, cancellationToken);
 
-        var rules = catalogue ?? RankingCatalogue.Default;
-        await UpdateScoresAsync(generation, rules, cancellationToken);
-        state.RankingRules = rules.Rules;
+        // A pre-upgrade checkpoint resumed after its first batch still lacks
+        // monster counts. Keep its original XP ranking until the full v5 backfill.
+        state.RankingRules = null;
+        if (rebuild.EffectiveHeroStatisticsVersion >= HeroCounterDefinition.BossVersion)
+        {
+            var rules = catalogue ?? RankingCatalogue.Default;
+            await UpdateScoresAsync(generation, rules, cancellationToken);
+            state.RankingRules = rules.Rules;
+        }
         state.PreviousGenerationId = state.ActiveGenerationId;
         state.ActiveGenerationId = rebuild.GenerationId;
         state.ActivatedAt = rebuild.CompletedAt;

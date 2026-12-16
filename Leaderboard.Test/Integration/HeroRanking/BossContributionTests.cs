@@ -3,6 +3,7 @@ using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.Persistence.Repositories;
+using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Leaderboard.Infrastructure.Warehouse;
 using Leaderboard.Test.Collection;
 using Leaderboard.Test.Integration.Warehouse;
@@ -83,6 +84,63 @@ public sealed class BossContributionTests
         var generation = await harness.GetGenerationAsync(increment.GenerationId);
         var combats = Assert.Single(generation.Actions, row => row.ActionType == win.EventType);
         Assert.Equal(2, combats.ActionCount);
+    }
+
+    [Fact]
+    public async Task Resumed_legacy_projection_keeps_xp_only_until_monsters_have_been_backfilled()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var harness = await WarehouseTestHarness.CreateAsync(token);
+        await using var db = harness.CreateDbContext();
+        var legacy = WarehouseRebuild.Request(Cutoff);
+        legacy.Start(Cutoff);
+        legacy.Complete(Cutoff);
+        db.WarehouseRebuilds.Add(legacy);
+        db.Entry(legacy).Property(r => r.HeroStatisticsVersion).CurrentValue = 4;
+        string hero = Guid.NewGuid().ToString();
+        db.HeroRankingSnapshots.Add(
+            new HeroRankingSnapshot
+            {
+                GenerationId = legacy.GenerationId,
+                HeroId = hero,
+                PlayerId = Ari,
+                TotalXp = 100,
+                FirstSeenAt = Origin,
+                LastActivityAt = Origin,
+            }
+        );
+        db.HeroDungeonStatistics.Add(
+            new HeroDungeonStatistic
+            {
+                GenerationId = legacy.GenerationId,
+                HeroId = hero,
+                GamesCompleted = 1,
+                DungeonsCompleted = 1,
+            }
+        );
+        await db.SaveChangesAsync(token);
+        await new PostgresWarehouseStore(db).ActivateAsync(legacy, token);
+        var publicPage = await new HeroRankingQueries(db).GetPublicAsync(
+            null,
+            "all-time",
+            null,
+            "score",
+            1,
+            50,
+            token
+        );
+        Assert.Equal(100, Assert.Single(publicPage.Entries).Score);
+        Assert.Equal("total-xp", Assert.Single(publicPage.Catalogue, stat => stat.Counted).Key);
+        await new WarehouseRebuildScheduler(db, harness.RawEventStore).ScheduleIfNeededAsync(
+            Cutoff.AddMinutes(2),
+            TimeSpan.FromMinutes(1),
+            token
+        );
+        var next = await db.WarehouseRebuilds.SingleAsync(
+            r => r.Status == WarehouseRebuildStatus.Pending,
+            token
+        );
+        Assert.Null(next.BaseGenerationId);
     }
 
     private static async Task CheckScoresAsync(

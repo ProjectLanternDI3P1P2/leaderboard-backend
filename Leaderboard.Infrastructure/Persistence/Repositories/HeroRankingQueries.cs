@@ -302,7 +302,11 @@ public sealed class HeroRankingQueries(
     )
     {
         var live = await ActiveHeroes(
-                dbContext.HeroRankingSnapshots.Where(hero => hero.TotalXp > 0 || hero.Score > 0)
+                // Live snapshots contain cumulative values only. Keep the active state
+                // even for periods without rows so they cannot fall back to demo data.
+                dbContext.HeroRankingSnapshots.Where(hero =>
+                    period == RankingPeriod.AllTime && (hero.TotalXp > 0 || hero.Score > 0)
+                )
             )
             .ToListAsync(cancellationToken);
         if (live.Count > 0)
@@ -347,36 +351,7 @@ public sealed class HeroRankingQueries(
         if (periods.Count == 0)
             return new RankingData(seed, consolidatedAt, false, rules);
 
-        DateTimeOffset now = DateTimeOffset.UtcNow;
-        var season = periods.SingleOrDefault(item =>
-            item.Kind == RankingPeriod.Season && item.StartsAt <= now && now < item.EndsAt
-        );
-        var previousSeason = season is null
-            ? null
-            : periods.SingleOrDefault(item =>
-                item.Kind == RankingPeriod.Season && item.EndsAt == season.StartsAt
-            );
-        RankingSeason? seasonLabel = season is null
-            ? null
-            : new RankingSeason(season.Id, season.Label, season.StartsAt, previousSeason?.Id);
-
-        var current =
-            period == RankingPeriod.Season
-                ? season
-                : periods.SingleOrDefault(item =>
-                    item.Kind == period && item.StartsAt <= now && now < item.EndsAt
-                );
-        var previous = period switch
-        {
-            RankingPeriod.AllTime => periods
-                .Where(item => item.Kind == period)
-                .MaxBy(item => item.EndsAt),
-            RankingPeriod.Season => previousSeason,
-            _ when current is not null => periods.SingleOrDefault(item =>
-                item.Kind == period && item.EndsAt == current.StartsAt
-            ),
-            _ => null,
-        };
+        var (current, previous, seasonLabel) = SelectDemoPeriods(periods, period);
         string? currentId = current?.Id;
         string? previousId = previous?.Id;
         var scoreRows = await dbContext
@@ -410,6 +385,45 @@ public sealed class HeroRankingQueries(
             previous is null ? null : comparison,
             seasonLabel
         );
+    }
+
+    private static (
+        RankingPeriod? Current,
+        RankingPeriod? Previous,
+        RankingSeason? SeasonLabel
+    ) SelectDemoPeriods(List<RankingPeriod> periods, string period)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var season = periods.SingleOrDefault(item =>
+            item.Kind == RankingPeriod.Season && item.StartsAt <= now && now < item.EndsAt
+        );
+        var previousSeason = season is null
+            ? null
+            : periods.SingleOrDefault(item =>
+                item.Kind == RankingPeriod.Season && item.EndsAt == season.StartsAt
+            );
+        RankingSeason? seasonLabel = season is null
+            ? null
+            : new RankingSeason(season.Id, season.Label, season.StartsAt, previousSeason?.Id);
+
+        var current =
+            period == RankingPeriod.Season
+                ? season
+                : periods.SingleOrDefault(item =>
+                    item.Kind == period && item.StartsAt <= now && now < item.EndsAt
+                );
+        var previous = period switch
+        {
+            RankingPeriod.AllTime => periods
+                .Where(item => item.Kind == period)
+                .MaxBy(item => item.EndsAt),
+            RankingPeriod.Season => previousSeason,
+            _ when current is not null => periods.SingleOrDefault(item =>
+                item.Kind == period && item.EndsAt == current.StartsAt
+            ),
+            _ => null,
+        };
+        return (current, previous, seasonLabel);
     }
 
     // The pre-publication development seed has no warehouse rows. Never mix cumulative
