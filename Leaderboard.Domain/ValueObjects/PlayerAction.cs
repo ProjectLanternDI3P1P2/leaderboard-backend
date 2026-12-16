@@ -14,4 +14,14 @@ public sealed record PlayerAction(
 )
 {
     public string? HeroId { get; init; }
+    public RunParticipation? Participation { get; init; }
 }
+
+/// <summary>Won is null for the starting roster and records the outcome for a terminal actor.</summary>
+public sealed record RunParticipation(
+    Guid MessageId,
+    Guid DungeonId,
+    Guid GameSessionId,
+    string HeroId,
+    bool? Won
+);

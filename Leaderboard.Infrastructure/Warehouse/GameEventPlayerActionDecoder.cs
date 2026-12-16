@@ -6,7 +6,7 @@ using Leaderboard.Domain.ValueObjects;
 
 namespace Leaderboard.Infrastructure.Warehouse;
 
-/// <summary>Projects a contract event into player actions, retaining each hero of a dungeon start.</summary>
+/// <summary>Projects a contract event into player actions, retaining each hero in a dungeon roster or result.</summary>
 public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
 {
     public IReadOnlyList<PlayerAction> Decode(RawEvent rawEvent)
@@ -67,14 +67,14 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                 - message.LevelUp.PreviousLevel,
             _ => 0m,
         };
-        // A dungeon start also contributes to each hero's counter, even if a player has
-        // more than one hero in the roster. Player totals are deduplicated in the aggregator.
-        if (message.PayloadCase != GameEventEnvelope.PayloadOneofCase.DungeonRunStarted)
+        // Preserve every hero for runs. The aggregator counts each affected player once.
+        if (message.DungeonRunStarted is null && message.DungeonRunEnded is null)
             actors = actors.DistinctBy(actor => actor.PlayerId);
 
+        Guid messageId = Guid.Parse(message.MessageId);
         return actors
             .Select(actor => new PlayerAction(
-                Guid.Parse(message.MessageId),
+                messageId,
                 actor.PlayerId,
                 message.EventType,
                 value,
@@ -82,6 +82,24 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
             )
             {
                 HeroId = actor.HeroId,
+                Participation = message switch
+                {
+                    { DungeonRunStarted: { } start } => new RunParticipation(
+                        messageId,
+                        Guid.Parse(start.DungeonId),
+                        Guid.Parse(start.GameSessionId),
+                        actor.HeroId,
+                        null
+                    ),
+                    { DungeonRunEnded: { } end } => new RunParticipation(
+                        messageId,
+                        Guid.Parse(end.DungeonId),
+                        Guid.Parse(end.GameSessionId),
+                        actor.HeroId,
+                        end.Outcome == RunOutcome.Won
+                    ),
+                    _ => null,
+                },
             })
             .ToArray();
     }

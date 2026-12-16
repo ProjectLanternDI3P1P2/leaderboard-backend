@@ -7,6 +7,7 @@ public sealed record WarehouseDelta(
 )
 {
     public IReadOnlyList<HeroCounterDelta> HeroCounters { get; init; } = [];
+    public IReadOnlyList<RunParticipation> Participations { get; init; } = [];
 }
 
 public sealed record PlayerStatisticsDelta(

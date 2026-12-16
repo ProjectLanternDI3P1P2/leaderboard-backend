@@ -17,6 +17,16 @@ public sealed class WarehouseRebuildScheduler(
     PlayerHeroProfilesClient? heroProfiles = null
 )
 {
+    /// <returns>True when the worker should service a match end before its periodic checks.</returns>
+    public async Task<bool> ScheduleMatchEndsAsync(DateTimeOffset now, CancellationToken token)
+    {
+        if (!await dbContext.Set<WarehouseMatchEnd>().AnyAsync(token))
+            return false;
+
+        await ScheduleAsync(now, null, token);
+        return true;
+    }
+
     public async Task ScheduleIfNeededAsync(
         DateTimeOffset now,
         TimeSpan interval,
@@ -26,24 +36,62 @@ public sealed class WarehouseRebuildScheduler(
         RebuildProgress progress = await ReadProgressAsync(cancellationToken);
         if (
             !progress.RequiresHeroStatisticsBackfill
-            && !await rawEvents.HasValidEventsAsync(progress.Cutoff, now, cancellationToken)
+            && !await HasNewEventsAsync(progress, now, cancellationToken)
             && !await HasMissingHeroesAsync(cancellationToken)
         )
             return;
 
+        await ScheduleAsync(now, new PeriodicCheck(progress, now - interval), cancellationToken);
+    }
+
+    private async Task<bool> HasNewEventsAsync(
+        RebuildProgress progress,
+        DateTimeOffset now,
+        CancellationToken token
+    )
+    {
+        if (progress.HistoryGenerationId is null)
+            return await rawEvents.HasValidEventsAsync(progress.Cutoff, now, token);
+
+        // Receipts are stamped before the batch is flushed. Overlap the last minute
+        // to catch late non-terminal events too, ignoring IDs already published.
+        DateTimeOffset from = progress.WindowStart;
+        var messages = rawEvents
+            .GetByPeriodAsync(from, now, token)
+            .Where(item => item.ParseStatus == "Valid" && item.MessageId.HasValue)
+            .Select(item => item.MessageId!.Value);
+        await foreach (var batch in messages.Chunk(256).WithCancellation(token))
+        {
+            var ids = batch.Distinct().ToArray();
+            int applied = await dbContext.WarehouseProcessedMessages.CountAsync(
+                message =>
+                    message.GenerationId == progress.HistoryGenerationId
+                    && ids.Contains(message.MessageId),
+                token
+            );
+            if (applied < ids.Length)
+                return true;
+        }
+
+        return false;
+    }
+
+    private async Task ScheduleAsync(
+        DateTimeOffset now,
+        PeriodicCheck? periodic,
+        CancellationToken cancellationToken
+    )
+    {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             cancellationToken
         );
-        // Coordinate the minute tick across replicas using a transaction-scoped lock.
-        bool schedulerLock = await dbContext
-            .Database.SqlQuery<bool>(
-                $"""SELECT pg_try_advisory_xact_lock(1279348308, 1) AS "Value" """
-            )
-            .SingleAsync(cancellationToken);
-        if (!schedulerLock || progress != await ReadProgressAsync(cancellationToken))
-            return;
-
-        DateTimeOffset recentRequest = now - interval;
+        // Serialize both scheduling paths across replicas. A terminal signal racing
+        // a minute check waits for that short transaction, not the next worker poll.
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(1279348308, 1)",
+            cancellationToken
+        );
+        DateTimeOffset? recentRequest = periodic?.RecentRequest;
         if (
             await dbContext.WarehouseRebuilds.AnyAsync(
                 rebuild =>
@@ -55,7 +103,35 @@ public sealed class WarehouseRebuildScheduler(
         )
             return;
 
-        dbContext.WarehouseRebuilds.Add(WarehouseRebuild.Request(now));
+        RebuildProgress current = await ReadProgressAsync(cancellationToken);
+        if (periodic is not null && periodic.Progress != current)
+            return;
+
+        DateTimeOffset[] receipts = periodic is null
+            ? await DrainMatchEndsAsync(cancellationToken)
+            : [];
+        if (periodic is null && receipts.Length == 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return;
+        }
+
+        // A superseded checkpoint cannot be resumed. Its usual window will be read
+        // again from the same base, but its older terminal receipts need explicit ranges.
+        var late = await dbContext
+            .WarehouseRebuilds.Where(item =>
+                item.BaseGenerationId != null
+                && item.BaseGenerationId == current.ActiveGenerationId
+                && (
+                    item.Status == WarehouseRebuildStatus.Interrupted
+                    || item.Status == WarehouseRebuildStatus.Failed
+                )
+            )
+            .Select(item => item.LateReceiptMilliseconds)
+            .ToListAsync(cancellationToken);
+        var recovered = late.SelectMany(stamps => stamps)
+            .Select(DateTimeOffset.FromUnixTimeMilliseconds);
+        dbContext.WarehouseRebuilds.Add(current.Request(now, [.. receipts, .. recovered]));
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -74,6 +150,25 @@ public sealed class WarehouseRebuildScheduler(
         }
     }
 
+    // Take only the notifications visible to this statement. The delete and the
+    // scheduling checkpoint commit together. Applied IDs survive every increment.
+    private Task<DateTimeOffset[]> DrainMatchEndsAsync(CancellationToken token) =>
+        dbContext
+            .Database.SqlQueryRaw<DateTimeOffset>(
+                """
+                WITH notifications AS (
+                    DELETE FROM warehouse_match_ends RETURNING message_id, received_at
+                )
+                SELECT DISTINCT n.received_at AS "Value" FROM notifications AS n
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM warehouse_processed_messages AS m
+                    WHERE m.generation_id = (SELECT history_generation_id FROM warehouse_state)
+                        AND m.message_id = n.message_id
+                )
+                """
+            )
+            .ToArrayAsync(token);
+
     private async Task<bool> HasMissingHeroesAsync(CancellationToken token)
     {
         // Player deletion need not produce a new raw game event.
@@ -89,6 +184,8 @@ public sealed class WarehouseRebuildScheduler(
             .WarehouseState.Where(state => state.Id == WarehouseState.SingletonId)
             .Select(state => new RebuildProgress(
                 state.ConsolidatedUntil ?? DateTimeOffset.UnixEpoch,
+                state.ActiveGenerationId,
+                state.HistoryGenerationId,
                 state.ActiveGenerationId != null
                     && !dbContext.WarehouseRebuilds.Any(rebuild =>
                         rebuild.GenerationId == state.ActiveGenerationId
@@ -97,8 +194,38 @@ public sealed class WarehouseRebuildScheduler(
             ))
             .SingleAsync(cancellationToken);
 
+    private sealed record PeriodicCheck(RebuildProgress Progress, DateTimeOffset RecentRequest);
+
     private sealed record RebuildProgress(
         DateTimeOffset Cutoff,
+        Guid? ActiveGenerationId,
+        Guid? HistoryGenerationId,
         bool RequiresHeroStatisticsBackfill
-    );
+    )
+    {
+        // Cover collection batches that straddle the previous publication. A longer
+        // periodic interval must not cause proportionally larger historical reads.
+        public DateTimeOffset WindowStart =>
+            Cutoff > DateTimeOffset.UnixEpoch.AddMinutes(1)
+                ? DateTimeOffset.FromUnixTimeMilliseconds(
+                    Cutoff.AddMinutes(-1).ToUnixTimeMilliseconds()
+                )
+                : DateTimeOffset.UnixEpoch;
+
+        public WarehouseRebuild Request(DateTimeOffset now, DateTimeOffset[] receipts)
+        {
+            // MongoDB stores milliseconds and the upper bound is exclusive.
+            var until = receipts.Length == 0 ? now : receipts.Max().AddMilliseconds(1);
+            if (until < now)
+                until = now;
+            if (until < Cutoff)
+                until = Cutoff;
+            return
+                !RequiresHeroStatisticsBackfill
+                && ActiveGenerationId is { } source
+                && HistoryGenerationId.HasValue
+                ? WarehouseRebuild.Increment(now, until, source, WindowStart, receipts)
+                : WarehouseRebuild.Request(now, until);
+        }
+    }
 }

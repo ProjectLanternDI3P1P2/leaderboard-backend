@@ -17,6 +17,7 @@ public sealed class WarehouseRebuildWorker(
     IServiceScopeFactory scopeFactory,
     IOptions<WarehouseRebuildOptions> options,
     IClock clock,
+    MatchEndTrigger matchEnds,
     ILogger<WarehouseRebuildWorker> logger
 ) : BackgroundService
 {
@@ -31,13 +32,20 @@ public sealed class WarehouseRebuildWorker(
             try
             {
                 DateTimeOffset now = clock.UtcNow;
-                if (now >= nextAutomaticCheck)
+                await using (AsyncServiceScope scope = scopeFactory.CreateAsyncScope())
                 {
-                    nextAutomaticCheck = now + settings.AutomaticInterval;
-                    await using AsyncServiceScope schedulingScope = scopeFactory.CreateAsyncScope();
-                    await schedulingScope
-                        .ServiceProvider.GetRequiredService<WarehouseRebuildScheduler>()
-                        .ScheduleIfNeededAsync(now, settings.AutomaticInterval, stoppingToken);
+                    var scheduler =
+                        scope.ServiceProvider.GetRequiredService<WarehouseRebuildScheduler>();
+                    bool matchPending = await scheduler.ScheduleMatchEndsAsync(now, stoppingToken);
+                    if (!matchPending && now >= nextAutomaticCheck)
+                    {
+                        nextAutomaticCheck = now + settings.AutomaticInterval;
+                        await scheduler.ScheduleIfNeededAsync(
+                            now,
+                            settings.AutomaticInterval,
+                            stoppingToken
+                        );
+                    }
                 }
 
                 hasRun = await RunOnceAsync(settings, stoppingToken);
@@ -56,7 +64,7 @@ public sealed class WarehouseRebuildWorker(
             {
                 try
                 {
-                    await Task.Delay(settings.PollingInterval, stoppingToken);
+                    await matchEnds.WaitAsync(settings.PollingInterval, stoppingToken);
                 }
                 catch (OperationCanceledException)
                 {

@@ -1,5 +1,6 @@
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Domain.Entities;
+using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Microsoft.EntityFrameworkCore;
@@ -161,6 +162,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             select new
             {
                 state.ActivatedAt,
+                IsConsolidating = dbContext.WarehouseRebuilds.Any(rebuild =>
+                    rebuild.Status == WarehouseRebuildStatus.Pending
+                    || rebuild.Status == WarehouseRebuildStatus.Running
+                ),
                 Version = dbContext
                     .WarehouseRebuilds.Where(rebuild =>
                         rebuild.GenerationId == state.ActiveGenerationId
@@ -195,7 +200,13 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
                 ))
                 .ToList();
 
-            return new HeroStatistics(heroId, available.ActivatedAt, false, false, statistics);
+            return new HeroStatistics(
+                heroId,
+                available.ActivatedAt,
+                available.IsConsolidating,
+                false,
+                statistics
+            );
         }
 
         HeroRanking? hero = await dbContext
@@ -221,7 +232,11 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         );
     }
 
-    private sealed record ActiveHero(DateTimeOffset? ActivatedAt, HeroRankingSnapshot? Snapshot);
+    private sealed record ActiveHero(
+        DateTimeOffset? ActivatedAt,
+        HeroRankingSnapshot? Snapshot,
+        HeroDungeonStatistic? Matches
+    );
 
     // Read the pointer and rows in one statement. Publication can now remove an
     // old snapshot, and an empty active generation must still hide the seed.
@@ -232,7 +247,15 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             on state.ActiveGenerationId equals (Guid?)snapshot.GenerationId
             into heroes
         from hero in heroes.DefaultIfEmpty()
-        select new ActiveHero(state.ActivatedAt, hero);
+        join statistic in dbContext.HeroDungeonStatistics.AsNoTracking()
+            on new { hero.GenerationId, hero.HeroId } equals new
+            {
+                statistic.GenerationId,
+                statistic.HeroId,
+            }
+            into statistics
+        from matches in statistics.DefaultIfEmpty()
+        select new ActiveHero(state.ActivatedAt, hero, matches);
 
     private async Task<(HeroRanking? Hero, bool IsLive)> FindAsync(
         string heroId,
@@ -271,7 +294,7 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         {
             return new RankingData(
                 live.Where(row => row.Snapshot is not null)
-                    .Select(row => FromSnapshot(row.Snapshot!, row.ActivatedAt))
+                    .Select(row => FromSnapshot(row.Snapshot!, row.ActivatedAt, row.Matches))
                     .ToList(),
                 live[0].ActivatedAt,
                 true,
@@ -374,7 +397,8 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
 
     private static HeroRanking FromSnapshot(
         HeroRankingSnapshot snapshot,
-        DateTimeOffset? activatedAt
+        DateTimeOffset? activatedAt,
+        HeroDungeonStatistic? matches = null
     ) =>
         new()
         {
@@ -385,6 +409,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
                 : "unknown",
             PlayerId = snapshot.PlayerId,
             AllTimeXp = snapshot.TotalXp,
+            Runs = (int)Math.Min(int.MaxValue, matches?.GamesCompleted ?? 0),
+            WinRate = matches is { GamesCompleted: > 0 }
+                ? (double)matches.DungeonsCompleted / matches.GamesCompleted
+                : 0,
             Level = snapshot.Level,
             CreatedAt = snapshot.FirstSeenAt,
             LastActivityAt = snapshot.LastActivityAt,

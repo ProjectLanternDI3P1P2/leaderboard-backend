@@ -15,12 +15,25 @@ namespace Leaderboard.Infrastructure.Persistence.Warehouse;
 public sealed class PostgresWarehouseBatch(
     LeaderboardDbContext dbContext,
     IDbContextTransaction transaction,
-    Guid generationId
+    Guid generationId,
+    bool incremental = false
 ) : IWarehouseBatch
 {
     private const string RegisterSql = $"""
         INSERT INTO {WarehouseProcessedMessageConfiguration.TableName} (generation_id, message_id)
         SELECT @generation_id, unnest(@message_ids)
+        ON CONFLICT DO NOTHING
+        RETURNING message_id
+        """;
+
+    private const string RegisterIncrementSql = """
+        INSERT INTO warehouse_processed_messages (generation_id, message_id)
+        SELECT @generation_id, input.id FROM unnest(@message_ids) AS input(id)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM warehouse_processed_messages applied
+            WHERE applied.generation_id = (SELECT history_generation_id FROM warehouse_state)
+                AND applied.message_id = input.id
+        )
         ON CONFLICT DO NOTHING
         RETURNING message_id
         """;
@@ -76,7 +89,9 @@ public sealed class PostgresWarehouseBatch(
             return registered;
         }
 
-        await using NpgsqlCommand command = CreateCommand(RegisterSql);
+        await using NpgsqlCommand command = CreateCommand(
+            incremental ? RegisterIncrementSql : RegisterSql
+        );
         command.Parameters.Add(Uuid("generation_id", generationId));
         command.Parameters.Add(Array("message_ids", NpgsqlDbType.Uuid, messageIds.ToArray()));
 
@@ -154,6 +169,9 @@ public sealed class PostgresWarehouseBatch(
             await actions.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        if (delta.Participations.Count > 0)
+            await StageParticipationsAsync(delta.Participations, cancellationToken);
+
         // A counter upsert leaves sibling columns to their defaults when it creates a row.
         foreach (
             var counter in delta.HeroCounters.GroupBy(value => value.Key, StringComparer.Ordinal)
@@ -183,6 +201,26 @@ public sealed class PostgresWarehouseBatch(
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
     }
+
+    private Task<int> StageParticipationsAsync(
+        IReadOnlyList<RunParticipation> facts,
+        CancellationToken token
+    ) =>
+        dbContext.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO warehouse_run_participants (generation_id, message_id, dungeon_id, game_session_id, hero_id, won)
+            SELECT {generationId}, f.* FROM unnest(
+                {facts.Select(f => f.MessageId).ToArray()}, {facts.Select(f =>
+                f.DungeonId
+            ).ToArray()},
+                {facts.Select(f => f.GameSessionId).ToArray()}, {facts.Select(f =>
+                f.HeroId
+            ).ToArray()},
+                {facts.Select(f => f.Won).ToArray()}
+            ) AS f
+            """,
+            token
+        );
 
     public async Task ApplyHeroRankingsAsync(
         IReadOnlyList<HeroRankingDelta> changes,
