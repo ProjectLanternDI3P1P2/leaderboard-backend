@@ -131,9 +131,11 @@ The complete AMQP body is archived before ACK, including invalid/unknown envelop
 See [integration decisions](docs/collection/integration-pr-10-14.md),
 [deployment configuration](docs/deployment-configuration.md) and [OPS notes](docs/ops/README.md).
 
+For the opt-in [k6 collector capacity test](scripts/collection/README.md), use a dedicated test stack. It checks 30,000 broker confirmations and stored messages over ten minutes.
+
 ## Warehouse rebuild
 
-The warehouse (player statistics, league table and hero XP rankings) is recalculated from the raw
+The warehouse (player statistics, league table and hero rankings) is recalculated from the raw
 event store; the design is in
 [ADR-0038](./docs/adr/0038-rebuild-the-warehouse-into-a-new-generation-from-the-raw-event-store.md).
 The rebuild endpoints require a trusted `X-User-Id` and the `operator` role in
@@ -142,9 +144,10 @@ direct calls, `X-Roles` may be comma-separated; the gateway sends Keycloak's
 `realm_access` JSON object.
 
 The worker checks for new valid raw events every minute
-(`Warehouse__Rebuild__AutomaticInterval`). It queues a full rebuild only when
-there are new events and no rebuild is queued or running. Reads keep using
-the current generation until the new one is complete.
+(`Warehouse__Rebuild__AutomaticInterval`). A missing Player profile, updated scoring rules or a counter
+backfill can also trigger a rebuild without new game events. Only one rebuild
+can be pending or running at a time. Reads keep using the current generation
+until the new one is complete.
 
 | Endpoint | Does |
 | --- | --- |
@@ -153,27 +156,86 @@ the current generation until the new one is complete.
 | `GET /api/leaderboard/v1/warehouse/rebuilds/{id}` | Report: status, events processed, applied, deduplicated, ignored, most recent one |
 | `GET /api/leaderboard/v1/players/{playerId}/statistics` | Statistics of a player, from the last consolidated generation |
 | `GET /api/leaderboard/v1/leaderboard?page=1&pageSize=20` | League table, from the last consolidated generation |
-| `GET /api/leaderboard/v1/public?page=1&pageSize=50` | Public hero ranking, 50 heroes per page by total XP, with stable hero-ID ties |
+| `GET /api/leaderboard/v1/public?page=1&pageSize=50` | Public hero ranking, 50 heroes per page by descending score, with stable hero-ID ties |
 
 The public ranking accepts the same query controls as the authenticated hero
 ranking. `class` accepts `warrior`, `shaman` or `mage`. `period` accepts
 `all-time` (default), `season` or `week`. `search` matches hero and player
-names without regard to case. `sort` accepts `total-xp` (default), `level`,
-`win-rate` or `last-activity`. The backend selects the class and period, sorts
-the heroes, and assigns their ranks. Ties in other sort modes use period XP,
+names without regard to case. Both `/public` and `/heroes` return the same
+`catalogue` with key, label, sortable, counted and multiplier for each statistic.
+`sort` accepts `score` (default), `total-xp`, `level`, `win-rate`, `last-activity`
+and `dungeons_completed`. Both unknown and non-sortable keys return HTTP 400.
+Entries keep `totalXp` and `score` separate. For the dungeon sort, `sortValue`
+contains the win count. Ties in other sort modes use the published score,
 then hero ID. Name search filters the ranked results before pagination and
 preserves their ranks. The podium, top heroes and class leaders describe the full
 filtered and sorted result. Anonymous responses include display names and omit
 player account IDs.
 
+The live warehouse exposes cumulative scores. Weekly and seasonal requests
+return empty results when these periods have no dedicated data. The Development
+seed provides period-specific rows.
+
 The hero ranking projection reads validated `HeroCreated`, `XpAwarded` and `LevelUp`
 events. A rebuild publishes hero scores only when its generation completes; an
 interrupted rebuild leaves the previous generation visible. An empty completed
-generation yields an empty ranking. The event contract currently supplies hero
-and class IDs but no display name or class code, so projected rows expose the
-hero ID and `unknown` class until the producers provide those fields. The
-existing seeded hero data remains available in Development before the first
-completed rebuild.
+generation yields an empty ranking. Before the first completed rebuild, Development
+shows seeded heroes with an owner.
+
+### Scoring rules
+
+The default score adds XP, 50 points per dungeon won, 5 per defeated boss and 2
+per defeated mini-boss. Each participating hero receives credit for defeated
+monsters in the accepted `combat.combat-completed.v1` result. The preceding
+`combat.combat-ended.v1` message carries the same monsters and earns no points.
+A dungeon victory alone never implies a boss kill. New statistics are excluded
+by default and their multiplier defaults to one.
+
+Apply the additive `PublishRankingScores` migration first. The first v5 projection
+replays older history once to recover monster results. The previous ranking and
+its XP-only scoring rules stay visible until publication. Subsequent rule changes
+trigger an incremental publication at the periodic check even without new events.
+Each update derives scores from the complete raw counters of the next generation.
+The score and its rules become visible in the same PostgreSQL transaction.
+
+Use identical `Ranking:Statistics` settings on every worker replica. For example,
+these environment overrides give 100 points per win and count completed matches
+at 50 points each. Omit the overrides to return to the default formula.
+
+```sh
+Ranking__Statistics__dungeons_completed__Multiplier=100
+Ranking__Statistics__games_completed__Counted=true
+Ranking__Statistics__games_completed__Multiplier=50
+```
+
+The supported score inputs are `total-xp`, `level`, `lobbies_joined`,
+`dungeons_started`, `games_completed`, `dungeons_completed`, `bosses_killed`
+and `secondary_bosses_killed`. Multipliers are non-negative integers.
+Display-only fields and unprojected demo statistics cannot be enabled.
+See the [acceptance results](docs/recette-us-369.md).
+
+### Hero deletion
+
+Apply the `ExcludeUnlinkedHeroes` migration and set `PlayerApi__BaseAddress` to
+Player's internal API. The worker checks `POST /internal/hero-ranking-profiles`
+in batches of 100 IDs, including heroes without XP. Player returns names and
+classes for active heroes and omits deleted or unknown IDs. A failed request
+prevents publication. Without a configured Player API, event-only rebuilds
+cannot detect new deletions.
+
+At publication, missing heroes leave public and personal rankings and detail
+views. The same transaction removes their snapshots from every generation
+and clears matching seed owner IDs and names. The table
+`warehouse_excluded_heroes` stores only hero IDs so that even a partial replay
+cannot recreate an owner link. A fresh rebuild can lift an exclusion if Player
+explicitly returns an active profile for a previously unknown ID.
+
+The rebuild still counts historical matches in player action totals. It never
+rewrites the MongoDB receipts or the separate [combat XP ledger](docs/collection/progression.md).
+The [integration tests](Leaderboard.Test/Integration/HeroRanking/HeroDeletionTests.cs)
+exercise deletion, replay and Player outages against PostgreSQL and MongoDB.
+
+To request an immediate rebuild locally, run
 
 ```bash
 curl -X POST -H "X-User-Id: local-operator" -H "X-Roles: operator" http://localhost:8080/api/leaderboard/v1/warehouse/rebuilds

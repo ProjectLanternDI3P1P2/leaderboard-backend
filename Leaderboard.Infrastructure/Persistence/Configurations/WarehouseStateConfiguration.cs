@@ -13,6 +13,8 @@ public class WarehouseStateConfiguration : IEntityTypeConfiguration<WarehouseSta
 
         builder.Property(s => s.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(s => s.ActiveGenerationId).HasColumnName("active_generation_id");
+        builder.Property(s => s.RankingRules).HasColumnName("ranking_rules");
+        builder.Property(s => s.HistoryGenerationId).HasColumnName("history_generation_id");
         builder.Property(s => s.PreviousGenerationId).HasColumnName("previous_generation_id");
         builder.Property(s => s.ActivatedAt).HasColumnName("activated_at");
         builder.Property(s => s.ConsolidatedUntil).HasColumnName("consolidated_until");

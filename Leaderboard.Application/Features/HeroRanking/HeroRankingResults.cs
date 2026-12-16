@@ -1,3 +1,5 @@
+using Leaderboard.Domain.ValueObjects;
+
 namespace Leaderboard.Application.Features.HeroRanking;
 
 public sealed record HeroRankingEntry(
@@ -14,7 +16,9 @@ public sealed record HeroRankingEntry(
     string? PlayerId,
     string? PlayerName,
     bool IsPending,
-    bool IsNew = false
+    bool IsNew = false,
+    long Score = 0,
+    long? SortValue = null
 );
 
 public sealed record RankingStatusDetail(
@@ -44,7 +48,11 @@ public sealed record HeroRankingPage(
     int TotalCount,
     IReadOnlyList<HeroRankingEntry> Entries,
     IReadOnlyList<HeroRankingEntry> Me
-);
+)
+{
+    public IReadOnlyList<RankingStatistic> Catalogue { get; init; } =
+        RankingCatalogue.Default.Statistics;
+}
 
 public sealed record ClassLeader(string HeroClass, HeroRankingEntry? Entry);
 
@@ -58,7 +66,11 @@ public sealed record PublicHeroRanking(
     int Page,
     int PageSize,
     IReadOnlyList<HeroRankingEntry> Entries
-);
+)
+{
+    public IReadOnlyList<RankingStatistic> Catalogue { get; init; } =
+        RankingCatalogue.Default.Statistics;
+}
 
 public sealed record HeroRun(
     string Outcome,
@@ -97,7 +109,7 @@ public sealed record HeroStatistics(
 public interface IHeroRankingQueries
 {
     Task<HeroRankingPage> GetPageAsync(
-        string playerId,
+        string? playerId,
         string? heroClass,
         string period,
         string? search,

@@ -32,15 +32,12 @@ namespace Leaderboard.Infrastructure.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey(
-                        "PK_warehouse_player_action_statistics",
-                        x => new
-                        {
-                            x.generation_id,
-                            x.player_id,
-                            x.action_type,
-                        }
-                    );
+                    table.PrimaryKey("PK_warehouse_player_action_statistics", x => new
+                    {
+                        x.generation_id,
+                        x.player_id,
+                        x.action_type,
+                    });
                 }
             );
 
@@ -63,10 +60,11 @@ namespace Leaderboard.Infrastructure.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey(
-                        "PK_warehouse_player_statistics",
-                        x => new { x.generation_id, x.player_id }
-                    );
+                    table.PrimaryKey("PK_warehouse_player_statistics", x => new
+                    {
+                        x.generation_id,
+                        x.player_id,
+                    });
                 }
             );
 
@@ -79,10 +77,11 @@ namespace Leaderboard.Infrastructure.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey(
-                        "PK_warehouse_processed_messages",
-                        x => new { x.generation_id, x.message_id }
-                    );
+                    table.PrimaryKey("PK_warehouse_processed_messages", x => new
+                    {
+                        x.generation_id,
+                        x.message_id,
+                    });
                 }
             );
 

@@ -11,7 +11,7 @@ namespace Leaderboard.Test.Integration.HeroRankings;
 
 public sealed class DevelopmentHeroSeedingTests
 {
-    private const string DemoPlayerId = "00000000-0000-0000-0000-000000000010";
+    private const string DemoPlayerId = "00000000-0000-0000-0000-000000000001";
     private const string DemoWarriorId = "00000000-0000-0000-0000-000000000101";
     private const string DemoMageId = "00000000-0000-0000-0000-000000000103";
 
@@ -33,6 +33,7 @@ public sealed class DevelopmentHeroSeedingTests
             );
             Assert.Equal(0.642, warrior.WinRate);
             warrior.WinRate = 0.64;
+            warrior.PlayerId = "00000000-0000-0000-0000-000000000010";
             var brenna = await initial.HeroRankings.SingleAsync(
                 hero => hero.HeroId == "demo-hero-001",
                 cancellationToken
@@ -55,6 +56,22 @@ public sealed class DevelopmentHeroSeedingTests
             )
         );
         Assert.Equal(3300, await context.HeroStatisticValues.CountAsync(cancellationToken));
+        var queries = new HeroRankingQueries(context);
+        var ranking = await queries.GetPublicAsync(
+            null,
+            "all-time",
+            null,
+            "total-xp",
+            1,
+            50,
+            cancellationToken
+        );
+        Assert.Equal(217, ranking.TotalCount);
+        const string deletedId = "demo-hero-009";
+        Assert.DoesNotContain(ranking.Entries, hero => hero.HeroId == deletedId);
+        Assert.Null(await queries.GetDetailAsync(deletedId, cancellationToken));
+        Assert.Empty((await queries.GetStatisticsAsync(deletedId, cancellationToken)).Statistics);
+
         var brennaDetail = await new HeroRankingQueries(context).GetDetailAsync(
             "demo-hero-001",
             cancellationToken
@@ -73,18 +90,15 @@ public sealed class DevelopmentHeroSeedingTests
             .HeroPeriodScores.Where(score => score.PeriodId == closedWeek.Id)
             .ToListAsync(cancellationToken);
         Assert.NotEmpty(weeklyScores);
-        Assert.All(
-            weeklyScores,
-            score =>
-            {
-                Assert.True(score.Xp > 0);
-                Assert.InRange(
-                    score.LastActivityAt!.Value,
-                    closedWeek.StartsAt,
-                    closedWeek.EndsAt.AddTicks(-1)
-                );
-            }
-        );
+        Assert.All(weeklyScores, score =>
+        {
+            Assert.True(score.Xp > 0);
+            Assert.InRange(
+                score.LastActivityAt!.Value,
+                closedWeek.StartsAt,
+                closedWeek.EndsAt.AddTicks(-1)
+            );
+        });
         var weeklyRanking = await new HeroRankingQueries(context).GetPublicAsync(
             null,
             RankingPeriod.Week,
@@ -94,9 +108,8 @@ public sealed class DevelopmentHeroSeedingTests
             50,
             cancellationToken
         );
-        Assert.All(
-            weeklyRanking.Entries,
-            entry => Assert.True(entry.IsNew || entry.RankDelta.HasValue)
+        Assert.All(weeklyRanking.Entries, entry =>
+            Assert.True(entry.IsNew || entry.RankDelta.HasValue)
         );
         Assert.Equal(
             0.642,

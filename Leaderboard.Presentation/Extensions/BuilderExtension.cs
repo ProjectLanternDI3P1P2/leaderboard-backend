@@ -47,25 +47,22 @@ public static class BuilderExtension
             .Services.AddOptions<PlayerApiOptions>()
             .BindConfiguration(PlayerApiOptions.SectionName);
         builder
-            .Services.AddHttpClient(
-                "PlayerApi",
-                (services, client) =>
+            .Services.AddHttpClient("PlayerApi", (services, client) =>
+            {
+                string? address = services
+                    .GetRequiredService<IOptions<PlayerApiOptions>>()
+                    .Value.BaseAddress;
+                if (
+                    Uri.TryCreate(address, UriKind.Absolute, out Uri? baseAddress)
+                    && baseAddress.Scheme is "http" or "https"
+                    && string.IsNullOrEmpty(baseAddress.UserInfo)
+                )
                 {
-                    string? address = services
-                        .GetRequiredService<IOptions<PlayerApiOptions>>()
-                        .Value.BaseAddress;
-                    if (
-                        Uri.TryCreate(address, UriKind.Absolute, out Uri? baseAddress)
-                        && baseAddress.Scheme is "http" or "https"
-                        && string.IsNullOrEmpty(baseAddress.UserInfo)
-                    )
-                    {
-                        client.BaseAddress = baseAddress;
-                    }
-
-                    client.Timeout = TimeSpan.FromSeconds(3);
+                    client.BaseAddress = baseAddress;
                 }
-            )
+
+                client.Timeout = TimeSpan.FromSeconds(3);
+            })
             .ConfigurePrimaryHttpMessageHandler(() =>
                 new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }
             )

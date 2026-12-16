@@ -1,0 +1,257 @@
+using Google.Protobuf;
+using Leaderboard.Application.Features.WarehouseRebuildUseCase.RunWarehouseRebuild;
+using Leaderboard.Domain.Entities;
+using Leaderboard.Domain.Enums;
+using Leaderboard.Domain.Repositories;
+using Leaderboard.Domain.Services;
+using Leaderboard.Infrastructure.Messaging;
+using Leaderboard.Infrastructure.Persistence;
+using Leaderboard.Infrastructure.Persistence.Warehouse;
+using Leaderboard.Infrastructure.Warehouse;
+using Leaderboard.Test.Collection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Moq;
+
+namespace Leaderboard.Test.Integration.Warehouse;
+
+public sealed class MatchEndTriggerTests : IAsyncLifetime
+{
+    private static readonly DateTimeOffset Boundary = new(2026, 11, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private readonly TaskCompletionSource workerIdle = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
+    private readonly Mock<IDeliveryAcknowledger> acknowledger = new();
+    private WarehouseTestHarness harness = null!;
+    private ServiceProvider services = null!;
+
+    private RawEventBatchProcessor Processor =>
+        services.GetRequiredService<RawEventBatchProcessor>();
+
+    public async ValueTask InitializeAsync()
+    {
+        harness = await WarehouseTestHarness.CreateAsync(TestContext.Current.CancellationToken);
+        services = BuildServices(harness.RawEventStore, _ => harness.CreateDbContext());
+    }
+
+    private ServiceProvider BuildServices(
+        IRawEventStore rawEvents,
+        Func<IServiceProvider, LeaderboardDbContext> context
+    )
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["Warehouse:Rebuild:PollingInterval"] = "01:00:00",
+                    ["Warehouse:Rebuild:AutomaticInterval"] = "01:00:00",
+                    ["Warehouse:Rebuild:BatchSize"] = "1",
+                }
+            )
+            .Build();
+
+        return new ServiceCollection()
+            .AddLogging()
+            .AddSingleton(Options.Create(new RawEventConsumerOptions { MaxAttempts = 1 }))
+            .AddSingleton(Mock.Of<IClock>(clock => clock.UtcNow == Boundary))
+            .AddSingleton(rawEvents)
+            .AddSingleton<RawEventBatchWriter>()
+            .AddSingleton<RawEventBatchProcessor>()
+            .AddScoped(context)
+            .AddScoped<WarehouseRebuildRunner>()
+            .AddWarehouse(configuration)
+            .AddScoped<IWarehouseStore>(provider =>
+            {
+                // The worker has already checked the empty inbox in this iteration.
+                workerIdle.TrySetResult();
+                return new PostgresWarehouseStore(
+                    provider.GetRequiredService<LeaderboardDbContext>()
+                );
+            })
+            .BuildServiceProvider();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await services.DisposeAsync();
+        await harness.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Idle_worker_wakes_and_includes_both_participants_at_the_exclusive_cutoff()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        var token = timeout.Token;
+        await using var database = harness.CreateDbContext();
+        var worker = services.GetRequiredService<IHostedService>();
+        await worker.StartAsync(token);
+        try
+        {
+            await workerIdle.Task.WaitAsync(token);
+            var delivery = MatchEnd(Boundary.AddTicks(1));
+            await Processor.ProcessAsync(
+                [delivery, delivery with { Tag = 2, Redelivered = true }],
+                acknowledger.Object,
+                token
+            );
+
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(30));
+            while (
+                !await database.WarehouseRebuilds.AnyAsync(
+                    rebuild => rebuild.Status == WarehouseRebuildStatus.Completed,
+                    token
+                )
+            )
+                await timer.WaitForNextTickAsync(token);
+        }
+        finally
+        {
+            await worker.StopAsync(TestContext.Current.CancellationToken);
+        }
+
+        var rebuild = await database.WarehouseRebuilds.SingleAsync(token);
+        Assert.Equal(Boundary.AddMilliseconds(1), rebuild.ConsolidatedUntil);
+        Assert.Equal(1, rebuild.EventsApplied);
+        Assert.Equal(1, rebuild.DuplicatesIgnored);
+        var heroes = await database.HeroDungeonStatistics.ToListAsync(token);
+        Assert.Equal(2, heroes.Count);
+        Assert.All(heroes, hero => Assert.Equal(1, hero.GamesCompleted));
+        var content = await harness.GetGenerationAsync(rebuild.GenerationId);
+        Assert.Equal(2, content.Players.Count);
+        Assert.All(content.Players, player => Assert.Equal(1, player.TotalActions));
+        acknowledger.Verify(broker => broker.AckAsync(It.IsAny<ulong>(), token), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task Late_write_during_rebuild_survives_restart_and_only_one_replica_queues_the_follow_up()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var database = harness.CreateDbContext();
+        await using var other = harness.CreateDbContext();
+        var store = new PostgresWarehouseStore(database);
+        database.WarehouseRebuilds.Add(WarehouseRebuild.Request(Boundary));
+        await database.SaveChangesAsync(token);
+        var running = await store.StartNextPendingAsync(Boundary, token);
+        Assert.NotNull(running);
+
+        // A delivery stamped before the cutoff is flushed after the reader passed it.
+        var late = MatchEnd(Boundary.AddMilliseconds(-1));
+        await Processor.ProcessAsync([late], acknowledger.Object, token);
+        var scheduler = new WarehouseRebuildScheduler(other, harness.RawEventStore);
+        await scheduler.ScheduleMatchEndsAsync(Boundary, token);
+        Assert.Single(await other.Set<WarehouseMatchEnd>().AsNoTracking().ToListAsync(token));
+        Assert.Equal(1, await other.WarehouseRebuilds.CountAsync(token));
+
+        await services.DisposeAsync();
+        services = BuildServices(harness.RawEventStore, _ => harness.CreateDbContext());
+        running.Complete(Boundary);
+        await store.ActivateAsync(running, token);
+        var replica = new WarehouseRebuildScheduler(database, harness.RawEventStore);
+        await using var periodicContext = harness.CreateDbContext();
+        var periodic = new WarehouseRebuildScheduler(periodicContext, harness.RawEventStore);
+        await Task.WhenAll(
+            periodic.ScheduleIfNeededAsync(Boundary.AddMinutes(2), TimeSpan.FromMinutes(1), token),
+            scheduler.ScheduleMatchEndsAsync(Boundary, token),
+            replica.ScheduleMatchEndsAsync(Boundary, token)
+        );
+        await harness.RunAsync(1, token);
+
+        var active = await database.WarehouseState.AsNoTracking().SingleAsync(token);
+        Assert.NotEqual(running.GenerationId, active.ActiveGenerationId);
+        var applied = await database.WarehouseProcessedMessages.SingleAsync(token);
+        Assert.Equal(active.HistoryGenerationId, applied.GenerationId);
+        Assert.Equal(Guid.Parse(late.BrokerMessageId!), applied.MessageId);
+
+        await Processor.ProcessAsync(
+            [late with { ReceivedAt = Boundary.AddMinutes(3), Redelivered = true }],
+            acknowledger.Object,
+            token
+        );
+        await scheduler.ScheduleMatchEndsAsync(Boundary.AddMinutes(4), token);
+        await scheduler.ScheduleIfNeededAsync(
+            Boundary.AddMinutes(5),
+            TimeSpan.FromMinutes(1),
+            token
+        );
+        Assert.False(await other.Set<WarehouseMatchEnd>().AnyAsync(token));
+        Assert.Equal(2, await other.WarehouseRebuilds.CountAsync(token));
+    }
+
+    [Fact]
+    public async Task Invalid_terminal_and_non_terminal_deliveries_are_archived_without_requesting_a_rebuild()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var other = EventFixtures.Load("hero-created.json");
+        await Processor.ProcessAsync(
+            [
+                MatchEnd(Boundary) with
+                {
+                    RoutingKey = "invalid",
+                },
+                new RawEventDelivery(2, other.ToByteArray(), Boundary),
+            ],
+            acknowledger.Object,
+            token
+        );
+
+        await using var database = harness.CreateDbContext();
+        Assert.False(await database.Set<WarehouseMatchEnd>().AnyAsync(token));
+        acknowledger.Verify(broker => broker.AckAsync(It.IsAny<ulong>(), token), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task Failure_to_store_the_notification_leaves_the_archived_delivery_unacknowledged()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var failed = BuildServices(harness.RawEventStore, _ =>
+            throw new InvalidOperationException("PostgreSQL unavailable")
+        );
+
+        var processor = failed.GetRequiredService<RawEventBatchProcessor>();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            processor.ProcessAsync([MatchEnd(Boundary)], acknowledger.Object, token)
+        );
+        Assert.True(
+            await harness.RawEventStore.HasValidEventsAsync(Boundary, Boundary.AddSeconds(1), token)
+        );
+        acknowledger.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Raw_storage_failure_rejects_the_delivery_without_requesting_a_rebuild()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var unavailable = new Mock<IRawEventStore>();
+        unavailable
+            .Setup(store => store.AppendAsync(It.IsAny<IReadOnlyCollection<RawEvent>>(), token))
+            .ThrowsAsync(new IOException("MongoDB unavailable"));
+        await using var failed = BuildServices(unavailable.Object, _ => harness.CreateDbContext());
+        var processor = failed.GetRequiredService<RawEventBatchProcessor>();
+        await processor.ProcessAsync([MatchEnd(Boundary)], acknowledger.Object, token);
+
+        await using var database = harness.CreateDbContext();
+        Assert.False(await database.Set<WarehouseMatchEnd>().AnyAsync(token));
+        acknowledger.Verify(broker => broker.RejectAsync(1, token), Times.Once);
+        acknowledger.VerifyNoOtherCalls();
+    }
+
+    private static RawEventDelivery MatchEnd(DateTimeOffset receivedAt)
+    {
+        var terminal = EventFixtures.Load("run-ended-won.json");
+        return new RawEventDelivery(
+            1,
+            terminal.ToByteArray(),
+            receivedAt,
+            "dungeon.events",
+            "dungeon.dungeon-run-ended.v1",
+            terminal.MessageId
+        );
+    }
+}

@@ -185,9 +185,7 @@ public sealed class WarehouseRebuildIntegrationTests : IAsyncLifetime
         await run.Should().ThrowAsync<OperationCanceledException>();
 
         // Assert
-        (await harness.GetRebuildAsync(second.Id))
-            .EventsProcessed.Should()
-            .BeGreaterThan(0);
+        (await harness.GetRebuildAsync(second.Id)).EventsProcessed.Should().BeGreaterThan(0);
         (await harness.GetLeagueTableAsync()).Should().BeEquivalentTo(consolidated);
         (await harness.GetPlayerStatisticsAsync(RawEventBuilder.Ari))
             .Should()
@@ -233,21 +231,18 @@ public sealed class WarehouseRebuildIntegrationTests : IAsyncLifetime
         resumedRebuild.AttemptCount.Should().Be(2);
         (await harness.GetGenerationAsync(resumedRebuild.GenerationId))
             .Should()
-            .BeEquivalentTo(
-                await harness.GetGenerationAsync(oneGoRebuild.GenerationId),
-                o => o.WithStrictOrdering()
+            .BeEquivalentTo(await harness.GetGenerationAsync(oneGoRebuild.GenerationId), o =>
+                o.WithStrictOrdering()
             );
         WarehouseRebuildReport
             .From(resumedRebuild)
             .Should()
-            .BeEquivalentTo(
-                WarehouseRebuildReport.From(oneGoRebuild),
-                o =>
-                    o.Excluding(r => r.Id)
-                        .Excluding(r => r.RequestedAt)
-                        .Excluding(r => r.CompletedAt)
-                        .Excluding(r => r.ConsolidatedUntil)
-                        .Excluding(r => r.AttemptCount)
+            .BeEquivalentTo(WarehouseRebuildReport.From(oneGoRebuild), o =>
+                o.Excluding(r => r.Id)
+                    .Excluding(r => r.RequestedAt)
+                    .Excluding(r => r.CompletedAt)
+                    .Excluding(r => r.ConsolidatedUntil)
+                    .Excluding(r => r.AttemptCount)
             );
     }
 

@@ -21,6 +21,12 @@ public sealed class WarehouseRebuildRepository(LeaderboardDbContext dbContext)
         return await dbContext.WarehouseRebuilds.FindAsync([rebuildId], cancellationToken);
     }
 
+    public Task<bool> IsPublishedAsync(Guid generationId, CancellationToken cancellationToken) =>
+        dbContext.WarehouseState.AnyAsync(
+            state => state.ActiveGenerationId == generationId,
+            cancellationToken
+        );
+
     public async Task<bool> HasActiveAsync(CancellationToken cancellationToken)
     {
         return await dbContext.WarehouseRebuilds.AnyAsync(

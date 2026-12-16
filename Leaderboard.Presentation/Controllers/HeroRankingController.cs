@@ -1,5 +1,6 @@
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Application.Ports;
+using Leaderboard.Domain.ValueObjects;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Leaderboard.Presentation.Controllers;
@@ -8,7 +9,8 @@ namespace Leaderboard.Presentation.Controllers;
 [Route("api/leaderboard/v1")]
 public sealed class HeroRankingController(
     IHeroRankingQueries queries,
-    IPlayerHeroOwnershipClient ownership
+    IPlayerHeroOwnershipClient ownership,
+    IPlayerIdentityClient identities
 ) : ControllerBase
 {
     [HttpGet("heroes")]
@@ -17,7 +19,7 @@ public sealed class HeroRankingController(
         [FromQuery(Name = "class")] string? heroClass = null,
         [FromQuery] string period = "all-time",
         [FromQuery] string? search = null,
-        [FromQuery] string sort = "total-xp",
+        [FromQuery] string sort = RankingCatalogue.Score,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50
     )
@@ -28,9 +30,13 @@ public sealed class HeroRankingController(
         if (ValidateRankingRequest(heroClass, period, sort, page, pageSize) is { } validationError)
             return BadRequest(validationError);
 
+        var identity = await identities.ResolveAsync(authenticatedPlayer, cancellationToken);
+        if (!identity.IsAvailable)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
         return Ok(
             await queries.GetPageAsync(
-                authenticatedPlayer,
+                identity.PlayerId?.ToString("D"),
                 heroClass,
                 period,
                 search,
@@ -48,7 +54,7 @@ public sealed class HeroRankingController(
         [FromQuery(Name = "class")] string? heroClass = null,
         [FromQuery] string period = "all-time",
         [FromQuery] string? search = null,
-        [FromQuery] string sort = "total-xp",
+        [FromQuery] string sort = RankingCatalogue.Score,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50
     )
@@ -77,8 +83,17 @@ public sealed class HeroRankingController(
         HeroRankingDetail? detail = await queries.GetDetailAsync(heroId, cancellationToken);
         if (detail is null)
             return NotFound();
+        var identity = await identities.ResolveAsync(authenticatedPlayer, cancellationToken);
+        if (!identity.IsAvailable)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
         return Ok(
-            detail.PlayerId == authenticatedPlayer ? detail with { PlayerId = "me" } : detail
+            identity.PlayerId is Guid owner && detail.PlayerId == owner.ToString("D")
+                ? detail with
+                {
+                    PlayerId = "me",
+                }
+                : detail
         );
     }
 
@@ -125,7 +140,7 @@ public sealed class HeroRankingController(
             return "Unknown hero class.";
         if (period is not ("all-time" or "season" or "week"))
             return "Unknown period.";
-        if (sort is not ("total-xp" or "level" or "win-rate" or "last-activity"))
+        if (!RankingCatalogue.IsSortable(sort))
             return "Unknown sort.";
         return null;
     }

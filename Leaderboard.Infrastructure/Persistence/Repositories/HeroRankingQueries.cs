@@ -1,5 +1,6 @@
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Domain.Entities;
+using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Microsoft.EntityFrameworkCore;
@@ -7,21 +8,26 @@ using Microsoft.EntityFrameworkCore;
 namespace Leaderboard.Infrastructure.Persistence.Repositories;
 
 /// <summary>Reads the active consolidated generation, or Development seed before the first rebuild.</summary>
-public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRankingQueries
+public sealed class HeroRankingQueries(
+    LeaderboardDbContext dbContext,
+    RankingCatalogue? catalogue = null
+) : IHeroRankingQueries
 {
     private static readonly RankingStatusDetail LiveDetail = new();
 
+    private sealed record RankedHero(HeroRanking Hero, long Xp, long Score, long DungeonsCompleted);
+
     private sealed record RankingData(
-        List<HeroRanking> Heroes,
+        List<RankedHero> Heroes,
         DateTimeOffset? ConsolidatedAt,
         bool IsEventProjection,
-        string ScorePeriod,
-        List<HeroRanking>? Comparison = null,
+        RankingCatalogue Catalogue,
+        List<RankedHero>? Comparison = null,
         RankingSeason? DemoSeason = null
     );
 
     public async Task<HeroRankingPage> GetPageAsync(
-        string playerId,
+        string? playerId,
         string? heroClass,
         string period,
         string? search,
@@ -35,7 +41,14 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
 
         // The authenticated player's identity is represented by the Player route alias.
         List<HeroRankingEntry> matching = Search(RankWithTrend(data, heroClass, sort), search)
-            .Select(entry => entry.PlayerId == playerId ? entry with { PlayerId = "me" } : entry)
+            .Select(entry =>
+                playerId is not null && entry.PlayerId == playerId
+                    ? entry with
+                    {
+                        PlayerId = "me",
+                    }
+                    : entry
+            )
             .ToList();
 
         return new HeroRankingPage(
@@ -48,7 +61,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             matching.Count,
             Paginate(matching, page, pageSize),
             matching.Where(entry => entry.PlayerId == "me").ToList()
-        );
+        )
+        {
+            Catalogue = data.Catalogue.Statistics,
+        };
     }
 
     public async Task<PublicHeroRanking> GetPublicAsync(
@@ -79,7 +95,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             page,
             pageSize,
             Paginate(entries, page, pageSize)
-        );
+        )
+        {
+            Catalogue = data.Catalogue.Statistics,
+        };
     }
 
     public async Task<HeroRankingDetail?> GetDetailAsync(
@@ -87,11 +106,14 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         CancellationToken cancellationToken
     )
     {
-        (HeroRanking? hero, bool isLive) = await FindAsync(heroId, cancellationToken);
+        (HeroRanking? hero, long? liveBosses) = await FindAsync(heroId, cancellationToken);
         if (hero is null)
             return null;
 
-        int bossesDefeated = (int)Math.Floor(hero.Runs * hero.WinRate);
+        bool isLive = liveBosses.HasValue;
+        int bossesDefeated = liveBosses is { } count
+            ? (int)Math.Min(int.MaxValue, count)
+            : (int)Math.Floor(hero.Runs * hero.WinRate);
         var runs = new List<HeroRun>();
         if (hero.LastActivityAt is { } activity)
         {
@@ -161,6 +183,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             select new
             {
                 state.ActivatedAt,
+                IsConsolidating = dbContext.WarehouseRebuilds.Any(rebuild =>
+                    rebuild.Status == WarehouseRebuildStatus.Pending
+                    || rebuild.Status == WarehouseRebuildStatus.Running
+                ),
                 Version = dbContext
                     .WarehouseRebuilds.Where(rebuild =>
                         rebuild.GenerationId == state.ActiveGenerationId
@@ -195,11 +221,18 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
                 ))
                 .ToList();
 
-            return new HeroStatistics(heroId, available.ActivatedAt, false, false, statistics);
+            return new HeroStatistics(
+                heroId,
+                available.ActivatedAt,
+                available.IsConsolidating,
+                false,
+                statistics
+            );
         }
 
         HeroRanking? hero = await dbContext
             .HeroRankings.AsNoTracking()
+            .Where(hero => hero.PlayerId != null)
             .SingleOrDefaultAsync(item => item.HeroId == heroId, cancellationToken);
         if (hero is null)
         {
@@ -220,29 +253,53 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         );
     }
 
-    private async Task<(HeroRanking? Hero, bool IsLive)> FindAsync(
+    private sealed record ActiveHero(
+        DateTimeOffset? ActivatedAt,
+        HeroRankingSnapshot? Snapshot,
+        HeroDungeonStatistic? Matches,
+        string? Rules
+    );
+
+    // Read the pointer and rows in one statement. Publication can now remove an
+    // old snapshot, and an empty active generation must still hide the seed.
+    private IQueryable<ActiveHero> ActiveHeroes(IQueryable<HeroRankingSnapshot> snapshots) =>
+        from state in dbContext.WarehouseState.AsNoTracking()
+        where state.Id == WarehouseState.SingletonId && state.ActiveGenerationId != null
+        join snapshot in snapshots.AsNoTracking()
+            on state.ActiveGenerationId equals (Guid?)snapshot.GenerationId
+            into heroes
+        from hero in heroes.DefaultIfEmpty()
+        join statistic in dbContext.HeroDungeonStatistics.AsNoTracking()
+            on new { hero.GenerationId, hero.HeroId } equals new
+            {
+                statistic.GenerationId,
+                statistic.HeroId,
+            }
+            into statistics
+        from matches in statistics.DefaultIfEmpty()
+        select new ActiveHero(state.ActivatedAt, hero, matches, state.RankingRules);
+
+    private async Task<(HeroRanking? Hero, long? BossesKilled)> FindAsync(
         string heroId,
         CancellationToken cancellationToken
     )
     {
-        WarehouseState? state = await dbContext
-            .WarehouseState.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == WarehouseState.SingletonId, cancellationToken);
-        if (state?.ActiveGenerationId is { } generationId)
-        {
-            HeroRankingSnapshot? snapshot = await dbContext
-                .HeroRankingSnapshots.AsNoTracking()
-                .SingleOrDefaultAsync(
-                    hero => hero.GenerationId == generationId && hero.HeroId == heroId,
-                    cancellationToken
-                );
-            return (snapshot is null ? null : FromSnapshot(snapshot, state.ActivatedAt), true);
-        }
+        var row = await ActiveHeroes(
+                dbContext.HeroRankingSnapshots.Where(hero => hero.HeroId == heroId)
+            )
+            .SingleOrDefaultAsync(cancellationToken);
+        if (row is not null)
+            return (
+                row.Snapshot is null ? null : FromSnapshot(row.Snapshot, row.ActivatedAt),
+                row.Matches?.BossesKilled ?? 0L
+            );
+
         return (
             await dbContext
                 .HeroRankings.AsNoTracking()
+                .Where(hero => hero.PlayerId != null)
                 .SingleOrDefaultAsync(hero => hero.HeroId == heroId, cancellationToken),
-            false
+            null
         );
     }
 
@@ -251,24 +308,33 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         CancellationToken cancellationToken
     )
     {
-        WarehouseState? state = await dbContext
-            .WarehouseState.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == WarehouseState.SingletonId, cancellationToken);
-        if (state?.ActiveGenerationId is { } generationId)
+        var live = await ActiveHeroes(
+                // Live snapshots contain cumulative values only. Keep the active state
+                // even for periods without rows so they cannot fall back to demo data.
+                dbContext.HeroRankingSnapshots.Where(hero =>
+                    period == RankingPeriod.AllTime && (hero.TotalXp > 0 || hero.Score > 0)
+                )
+            )
+            .ToListAsync(cancellationToken);
+        if (live.Count > 0)
         {
-            List<HeroRankingSnapshot> snapshots = await dbContext
-                .HeroRankingSnapshots.AsNoTracking()
-                .Where(hero => hero.GenerationId == generationId && hero.TotalXp > 0)
-                .ToListAsync(cancellationToken);
             return new RankingData(
-                snapshots.Select(hero => FromSnapshot(hero, state.ActivatedAt)).ToList(),
-                state.ActivatedAt,
+                live.Where(row => row.Snapshot is not null)
+                    .Select(row => new RankedHero(
+                        FromSnapshot(row.Snapshot!, row.ActivatedAt, row.Matches),
+                        row.Snapshot!.TotalXp,
+                        row.Snapshot.Score ?? row.Snapshot.TotalXp,
+                        row.Matches?.DungeonsCompleted ?? 0
+                    ))
+                    .ToList(),
+                live[0].ActivatedAt,
                 true,
-                period
+                RankingCatalogue.Published(live[0].Rules)
             );
         }
         List<HeroRanking> seeded = await dbContext
             .HeroRankings.AsNoTracking()
+            .Where(hero => hero.PlayerId != null)
             .ToListAsync(cancellationToken);
         return await ReadDemoRankingAsync(seeded, period, cancellationToken);
     }
@@ -284,9 +350,56 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             .RankingPeriods.AsNoTracking()
             .Where(item => item.Id.StartsWith("demo-"))
             .ToListAsync(cancellationToken);
+        var rules = catalogue ?? RankingCatalogue.Default;
+        var seed =
+            periods.Count == 0 || period == RankingPeriod.AllTime
+                ? await ReadSeedScoresAsync(heroes, period, rules, cancellationToken)
+                : [];
         if (periods.Count == 0)
-            return new RankingData(heroes, consolidatedAt, false, period);
+            return new RankingData(seed, consolidatedAt, false, rules);
 
+        var (current, previous, seasonLabel) = SelectDemoPeriods(periods, period);
+        string? currentId = current?.Id;
+        string? previousId = previous?.Id;
+        var scoreRows = await dbContext
+            .HeroPeriodScores.AsNoTracking()
+            .Where(score => score.PeriodId == currentId || score.PeriodId == previousId)
+            .ToListAsync(cancellationToken);
+        var scores = scoreRows.ToLookup(score => score.PeriodId);
+        var heroesById = heroes.ToDictionary(hero => hero.HeroId, StringComparer.Ordinal);
+
+        List<RankedHero> ReadScores(RankingPeriod? selected) =>
+            selected is null
+                ? []
+                : scores[selected.Id]
+                    .Where(score => heroesById.ContainsKey(score.HeroId))
+                    .Select(score =>
+                        SeedScore(
+                            FromPeriodScore(heroesById[score.HeroId], score),
+                            score.Xp,
+                            rules,
+                            null
+                        )
+                    )
+                    .ToList();
+
+        var comparison = ReadScores(previous);
+        return new RankingData(
+            period == RankingPeriod.AllTime ? seed : ReadScores(current),
+            consolidatedAt,
+            false,
+            rules,
+            previous is null ? null : comparison,
+            seasonLabel
+        );
+    }
+
+    private static (
+        RankingPeriod? Current,
+        RankingPeriod? Previous,
+        RankingSeason? SeasonLabel
+    ) SelectDemoPeriods(List<RankingPeriod> periods, string period)
+    {
         DateTimeOffset now = DateTimeOffset.UtcNow;
         var season = periods.SingleOrDefault(item =>
             item.Kind == RankingPeriod.Season && item.StartsAt <= now && now < item.EndsAt
@@ -317,32 +430,66 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             ),
             _ => null,
         };
-        string? currentId = current?.Id;
-        string? previousId = previous?.Id;
-        var scoreRows = await dbContext
-            .HeroPeriodScores.AsNoTracking()
-            .Where(score => score.PeriodId == currentId || score.PeriodId == previousId)
-            .ToListAsync(cancellationToken);
-        var scores = scoreRows.ToLookup(score => score.PeriodId);
-        var heroesById = heroes.ToDictionary(hero => hero.HeroId, StringComparer.Ordinal);
+        return (current, previous, seasonLabel);
+    }
 
-        List<HeroRanking> ReadScores(RankingPeriod? selected) =>
-            selected is null
-                ? []
-                : scores[selected.Id]
-                    .Where(score => heroesById.ContainsKey(score.HeroId))
-                    .Select(score => FromPeriodScore(heroesById[score.HeroId], score))
-                    .ToList();
+    // The pre-publication development seed has no warehouse rows. Never mix cumulative
+    // counters into the limited weekly or seasonal demo period.
+    private async Task<List<RankedHero>> ReadSeedScoresAsync(
+        List<HeroRanking> heroes,
+        string period,
+        RankingCatalogue rules,
+        CancellationToken token
+    )
+    {
+        var values =
+            period == RankingPeriod.AllTime
+                ? await dbContext.HeroStatisticValues.AsNoTracking().ToListAsync(token)
+                : [];
+        var counters = values.ToLookup(value => value.HeroId);
+        var rows = new List<RankedHero>();
+        foreach (var hero in heroes)
+        {
+            long? xp = period switch
+            {
+                RankingPeriod.Season => hero.SeasonXp,
+                RankingPeriod.Week => hero.WeekXp,
+                _ => hero.AllTimeXp,
+            };
+            if (xp.HasValue)
+                rows.Add(
+                    SeedScore(
+                        hero,
+                        xp.Value,
+                        rules,
+                        counters[hero.HeroId].ToDictionary(value => value.Key, value => value.Value)
+                    )
+                );
+        }
+        return rows;
+    }
 
-        var comparison = ReadScores(previous);
-        return new RankingData(
-            period == RankingPeriod.AllTime ? heroes : ReadScores(current),
-            consolidatedAt,
-            false,
-            RankingPeriod.AllTime,
-            previous is null ? null : comparison,
-            seasonLabel
+    private static RankedHero SeedScore(
+        HeroRanking hero,
+        long xp,
+        RankingCatalogue rules,
+        Dictionary<string, long>? values
+    )
+    {
+        values ??= [];
+        values[RankingCatalogue.TotalXp] = xp;
+        values[RankingCatalogue.Level] = hero.Level;
+        values.TryAdd(HeroCounterDefinition.GamesCompleted, hero.Runs);
+        values.TryAdd(
+            HeroCounterDefinition.DungeonsCompleted,
+            (long)Math.Floor(hero.Runs * hero.WinRate)
         );
+        long score = rules
+            .Statistics.Where(statistic => statistic.Counted)
+            .Sum(statistic =>
+                checked(values.GetValueOrDefault(statistic.Key) * statistic.Multiplier)
+            );
+        return new RankedHero(hero, xp, score, values[HeroCounterDefinition.DungeonsCompleted]);
     }
 
     private static HeroRanking FromPeriodScore(HeroRanking hero, HeroPeriodScore score) =>
@@ -362,7 +509,8 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
 
     private static HeroRanking FromSnapshot(
         HeroRankingSnapshot snapshot,
-        DateTimeOffset? activatedAt
+        DateTimeOffset? activatedAt,
+        HeroDungeonStatistic? matches = null
     ) =>
         new()
         {
@@ -373,6 +521,10 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
                 : "unknown",
             PlayerId = snapshot.PlayerId,
             AllTimeXp = snapshot.TotalXp,
+            Runs = (int)Math.Min(int.MaxValue, matches?.GamesCompleted ?? 0),
+            WinRate = matches is { GamesCompleted: > 0 }
+                ? (double)matches.DungeonsCompleted / matches.GamesCompleted
+                : 0,
             Level = snapshot.Level,
             CreatedAt = snapshot.FirstSeenAt,
             LastActivityAt = snapshot.LastActivityAt,
@@ -425,11 +577,11 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
         string sort
     )
     {
-        var current = Rank(data.Heroes, heroClass, data.ScorePeriod, sort);
+        var current = Rank(data.Heroes, heroClass, sort);
         if (data.Comparison is null)
             return current;
 
-        var previous = Rank(data.Comparison, heroClass, RankingPeriod.AllTime, sort)
+        var previous = Rank(data.Comparison, heroClass, sort)
             .ToDictionary(entry => entry.HeroId, entry => entry.Rank, StringComparer.Ordinal);
         return current.Select(entry =>
             previous.TryGetValue(entry.HeroId, out int rank)
@@ -445,38 +597,31 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
     }
 
     private static IEnumerable<HeroRankingEntry> Rank(
-        IEnumerable<HeroRanking> heroes,
+        IEnumerable<RankedHero> heroes,
         string? heroClass,
-        string period,
         string sort
     )
     {
-        var candidates = heroes
-            .Where(hero => heroClass is null || hero.HeroClass == heroClass)
-            .Select(hero =>
-                (
-                    Hero: hero,
-                    Xp: period switch
-                    {
-                        "season" => hero.SeasonXp,
-                        "week" => hero.WeekXp,
-                        _ => hero.AllTimeXp,
-                    }
-                )
-            )
-            .Where(item => item.Xp is not null);
-        var orderedByMetric = sort switch
+        var candidates = heroes.Where(item =>
+            heroClass is null || item.Hero.HeroClass == heroClass
+        );
+        var ordered = sort switch
         {
-            "level" => candidates.OrderByDescending(item => item.Hero.Level),
-            "win-rate" => candidates.OrderByDescending(item => item.Hero.WinRate),
-            "last-activity" => candidates.OrderByDescending(item => item.Hero.LastActivityAt),
+            RankingCatalogue.TotalXp => candidates.OrderByDescending(item => item.Xp),
+            RankingCatalogue.Level => candidates.OrderByDescending(item => item.Hero.Level),
+            RankingCatalogue.WinRate => candidates.OrderByDescending(item => item.Hero.WinRate),
+            RankingCatalogue.LastActivity => candidates.OrderByDescending(item =>
+                item.Hero.LastActivityAt
+            ),
+            HeroCounterDefinition.DungeonsCompleted => candidates.OrderByDescending(item =>
+                item.DungeonsCompleted
+            ),
             _ => null,
         };
-        var orderedByScore =
-            orderedByMetric?.ThenByDescending(item => item.Xp)
-            ?? candidates.OrderByDescending(item => item.Xp);
+        var byScore = ordered?.ThenByDescending(item => item.Score)
+            ?? candidates.OrderByDescending(item => item.Score);
 
-        return orderedByScore
+        return byScore
             .ThenBy(item => item.Hero.HeroId, StringComparer.Ordinal)
             .Select(
                 (item, index) =>
@@ -487,23 +632,27 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
                         item.Hero.HeroName,
                         item.Hero.HeroClass,
                         item.Hero.Level,
-                        item.Xp!.Value,
-                        period == "all-time" || item.Hero.Runs == 0 || item.Hero.AllTimeXp == 0
+                        item.Xp,
+                        item.Xp == item.Hero.AllTimeXp
+                        || item.Hero.Runs == 0
+                        || item.Hero.AllTimeXp == 0
                             ? item.Hero.Runs
                             : Math.Max(
                                 1,
                                 (int)
                                     Math.Round(
-                                        item.Hero.Runs
-                                            * (double)item.Xp!.Value
-                                            / item.Hero.AllTimeXp
+                                        item.Hero.Runs * (double)item.Xp / item.Hero.AllTimeXp
                                     )
                             ),
                         item.Hero.WinRate,
                         item.Hero.LastActivityAt,
                         item.Hero.PlayerId,
                         item.Hero.PlayerName,
-                        item.Hero.IsPending
+                        item.Hero.IsPending,
+                        Score: item.Score,
+                        SortValue: sort == HeroCounterDefinition.DungeonsCompleted
+                            ? item.DungeonsCompleted
+                            : null
                     )
             );
     }

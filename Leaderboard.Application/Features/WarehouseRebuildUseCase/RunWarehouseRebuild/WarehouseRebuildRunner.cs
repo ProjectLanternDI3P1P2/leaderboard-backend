@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Leaderboard.Application.Ports;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Repositories;
@@ -90,13 +91,7 @@ public sealed class WarehouseRebuildRunner(
         HashSet<Guid> alreadyRead = [.. rebuild.CursorEventIds];
 
         List<RawEvent> batch = new(batchSize);
-        await foreach (
-            RawEvent rawEvent in rawEventStore.GetByPeriodAsync(
-                from,
-                rebuild.ConsolidatedUntil,
-                cancellationToken
-            )
-        )
+        await foreach (RawEvent rawEvent in ReadReceiptsAsync(rebuild, from, cancellationToken))
         {
             if (rawEvent.ReceivedAt == from && alreadyRead.Contains(rawEvent.Id))
             {
@@ -135,6 +130,32 @@ public sealed class WarehouseRebuildRunner(
             // The new generation is already active; leftovers are removed by the next rebuild.
             logger.LogWarning(exception, "Could not discard unused warehouse generations");
         }
+    }
+
+    // Process disjoint ranges in receipt order so the same checkpoint works for both
+    // normal batches and notifications written after an older window was published.
+    private async IAsyncEnumerable<RawEvent> ReadReceiptsAsync(
+        WarehouseRebuild rebuild,
+        DateTimeOffset checkpoint,
+        [EnumeratorCancellation] CancellationToken token
+    )
+    {
+        foreach (long milliseconds in rebuild.LateReceiptMilliseconds)
+        {
+            var stamp = DateTimeOffset.FromUnixTimeMilliseconds(milliseconds);
+            if (stamp < checkpoint)
+                continue;
+            await foreach (
+                var item in rawEventStore.GetByPeriodAsync(stamp, stamp.AddMilliseconds(1), token)
+            )
+                yield return item;
+        }
+
+        var from = rebuild.IncrementalFrom is { } start && start > checkpoint ? start : checkpoint;
+        await foreach (
+            var item in rawEventStore.GetByPeriodAsync(from, rebuild.ConsolidatedUntil, token)
+        )
+            yield return item;
     }
 
     private async Task ApplyBatchAsync(

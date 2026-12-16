@@ -3,9 +3,8 @@ using Leaderboard.Domain.ValueObjects;
 namespace Leaderboard.Domain.Services;
 
 /// <summary>
-/// The warehouse calculation rules. Every statistic is a sum or a maximum, so adding
-/// the deltas of consecutive batches gives the same result as one calculation over
-/// all the actions, whatever the batch boundaries.
+/// Sum direct counters per batch. Retain roster and outcome facts for reconciliation
+/// across batch boundaries before the generation is published.
 /// </summary>
 public static class PlayerActionAggregator
 {
@@ -54,6 +53,34 @@ public static class PlayerActionAggregator
             select new HeroCounterDelta(hero.Key.Key, hero.Key.HeroId, hero.LongCount())
         ).ToList();
 
-        return new WarehouseDelta(players, perAction) { HeroCounters = heroCounters };
+        if (heroStatisticsVersion >= HeroCounterDefinition.BossVersion)
+        {
+            AddKills(heroCounters, all, HeroCounterDefinition.BossesKilled, a => a.BossesKilled);
+            AddKills(heroCounters, all, HeroCounterDefinition.SecondaryBossesKilled, a =>
+                a.SecondaryBossesKilled
+            );
+        }
+
+        return new WarehouseDelta(players, perAction)
+        {
+            HeroCounters = heroCounters,
+            Participations =
+                heroStatisticsVersion >= HeroCounterDefinition.MatchVersion
+                    ? [.. all.Select(action => action.Participation).OfType<RunParticipation>()]
+                    : [],
+        };
     }
+
+    private static void AddKills(
+        List<HeroCounterDelta> counters,
+        List<PlayerAction> actions,
+        string key,
+        Func<PlayerAction, long> count
+    ) =>
+        counters.AddRange(
+            from action in actions
+            where action.HeroId is not null && count(action) > 0
+            group action by action.HeroId into hero
+            select new HeroCounterDelta(key, hero.Key, hero.Sum(count))
+        );
 }

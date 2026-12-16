@@ -1,8 +1,10 @@
+using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.Repositories;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Leaderboard.Infrastructure.Warehouse;
+using Leaderboard.Test.Warehouse;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 
@@ -53,11 +55,19 @@ public sealed class WarehouseRebuildSchedulerTests
         await store.ActivateAsync(running, cancellationToken);
 
         DateTimeOffset next = now + interval;
+        events
+            .Setup(raw => raw.GetByPeriodAsync(now - interval, next, cancellationToken))
+            .Returns(AsyncEnumerable.Empty<RawEvent>());
         await scheduler.ScheduleIfNeededAsync(next, interval, cancellationToken);
         Assert.Equal(1, await first.WarehouseRebuilds.CountAsync(cancellationToken));
+        var action = RawEventBuilder.Action(
+            RawEventBuilder.Ari,
+            "combat.skill-used",
+            now.AddMilliseconds(-1)
+        );
         events
-            .Setup(raw => raw.HasValidEventsAsync(now, next, cancellationToken))
-            .ReturnsAsync(true);
+            .Setup(raw => raw.GetByPeriodAsync(now - interval, next, cancellationToken))
+            .Returns(new[] { action }.ToAsyncEnumerable());
         await scheduler.ScheduleIfNeededAsync(next, interval, cancellationToken);
         Assert.Equal(2, await first.WarehouseRebuilds.CountAsync(cancellationToken));
     }

@@ -20,6 +20,12 @@ public class WarehouseRebuildConfiguration : IEntityTypeConfiguration<WarehouseR
         builder.Property(r => r.Id).HasColumnName("id");
         builder.Property(r => r.GenerationId).HasColumnName("generation_id");
         builder.HasIndex(r => r.GenerationId);
+        builder.Property(r => r.BaseGenerationId).HasColumnName("base_generation_id");
+        builder.Property(r => r.IncrementalFrom).HasColumnName("incremental_from");
+        builder
+            .Property(r => r.LateReceiptMilliseconds)
+            .HasColumnName("late_receipt_milliseconds")
+            .HasDefaultValueSql("'{}'::bigint[]");
         builder
             .Property(r => r.IncludesHeroLobbyStatistics)
             .HasColumnName("includes_hero_lobby_statistics");

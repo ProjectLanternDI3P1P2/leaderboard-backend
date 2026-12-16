@@ -1,0 +1,537 @@
+{
+  "Result": "PASS",
+  "StartedAt": "2026-12-16T18:52:59.2521875+00:00",
+  "FinishedAt": "2026-12-16T19:03:00.6778656+00:00",
+  "Rate": 50,
+  "Seconds": 600,
+  "Environment": {
+    "Runtime": ".NET 10.0.15",
+    "Platform": "Debian GNU/Linux 12 (bookworm)",
+    "ProcessorCount": 8,
+    "RabbitMq": "4.4.1",
+    "MongoDb": "8.0.38",
+    "Queue": "merge_test_ca93010fceb1437a9bc2c48911cebdf7",
+    "Database": "leaderboard_test_258414ecae174ad6acc858339b79c32d",
+    "QueueType": "quorum",
+    "WriteConcern": "majority \u002B journal",
+    "BatchSize": 100,
+    "BatchTimeoutMs": 500,
+    "Routes": 16
+  },
+  "K6": {
+    "Requests": 30000,
+    "Confirmed": 30000,
+    "Dropped": 0,
+    "DurationMs": 600000.766495
+  },
+  "ExitCode": 0,
+  "Evidence": {
+    "Published": 30000,
+    "Confirmed": 30000,
+    "Stored": 30000,
+    "ConfirmedInserts": 30000,
+    "UniqueMessageIds": 30000,
+    "Missing": 0,
+    "Unexpected": 0,
+    "Duplicates": 0,
+    "Mismatches": 0,
+    "Delay": {
+      "Windows": [
+        {
+          "Minute": 1,
+          "Count": 3000,
+          "ReceiptP95Ms": 1.7368,
+          "InsertP95Ms": 488.6869,
+          "MaxLatenessMs": 91.5179
+        },
+        {
+          "Minute": 2,
+          "Count": 3000,
+          "ReceiptP95Ms": 1.6826,
+          "InsertP95Ms": 486.1346,
+          "MaxLatenessMs": 4.2514
+        },
+        {
+          "Minute": 3,
+          "Count": 3000,
+          "ReceiptP95Ms": 1.6559,
+          "InsertP95Ms": 487.1222,
+          "MaxLatenessMs": 3.1908
+        },
+        {
+          "Minute": 4,
+          "Count": 3000,
+          "ReceiptP95Ms": 1.6491,
+          "InsertP95Ms": 486.5198,
+          "MaxLatenessMs": 2.5139
+        },
+        {
+          "Minute": 5,
+          "Count": 3000,
+          "ReceiptP95Ms": 1.6558,
+          "InsertP95Ms": 487.7194,
+          "MaxLatenessMs": 2.4864
+        },
+        {
+          "Minute": 6,
+          "Count": 3000,
+          "ReceiptP95Ms": 1.7025,
+          "InsertP95Ms": 487.4522,
+          "MaxLatenessMs": 3.1001
+        },
+        {
+          "Minute": 7,
+          "Count": 3000,
+          "ReceiptP95Ms": 1.6529,
+          "InsertP95Ms": 486.9828,
+          "MaxLatenessMs": 3.0765
+        },
+        {
+          "Minute": 8,
+          "Count": 3000,
+          "ReceiptP95Ms": 1.6536,
+          "InsertP95Ms": 487.9159,
+          "MaxLatenessMs": 4.3884
+        },
+        {
+          "Minute": 9,
+          "Count": 3000,
+          "ReceiptP95Ms": 1.6204,
+          "InsertP95Ms": 486.7702,
+          "MaxLatenessMs": 3.1503
+        },
+        {
+          "Minute": 10,
+          "Count": 3000,
+          "ReceiptP95Ms": 1.6375,
+          "InsertP95Ms": 486.979,
+          "MaxLatenessMs": 2.8627
+        }
+      ],
+      "ReceiptSlopeMsPerMinute": -0.00777272727272727,
+      "ReceiptLastMinusFirstMs": -0.09929999999999994,
+      "InsertSlopeMsPerMinute": -0.03534303030302915,
+      "InsertLastMinusFirstMs": -1.707899999999995,
+      "StableInserts": true,
+      "MaxLatenessMs": 91.5179
+    }
+  },
+  "Backlog": [
+    {
+      "Seconds": 10.0606312,
+      "Ready": 0,
+      "Unacknowledged": 20,
+      "Confirms": 503,
+      "Inserts": 498
+    },
+    {
+      "Seconds": 20.0724657,
+      "Ready": 0,
+      "Unacknowledged": 9,
+      "Confirms": 1003,
+      "Inserts": 985
+    },
+    {
+      "Seconds": 30.0769186,
+      "Ready": 0,
+      "Unacknowledged": 20,
+      "Confirms": 1504,
+      "Inserts": 1500
+    },
+    {
+      "Seconds": 40.0808823,
+      "Ready": 0,
+      "Unacknowledged": 5,
+      "Confirms": 2004,
+      "Inserts": 1988
+    },
+    {
+      "Seconds": 50.0844449,
+      "Ready": 0,
+      "Unacknowledged": 18,
+      "Confirms": 2504,
+      "Inserts": 2499
+    },
+    {
+      "Seconds": 60.0874951,
+      "Ready": 0,
+      "Unacknowledged": 6,
+      "Confirms": 3004,
+      "Inserts": 2988
+    },
+    {
+      "Seconds": 70.0970544,
+      "Ready": 0,
+      "Unacknowledged": 18,
+      "Confirms": 3505,
+      "Inserts": 3503
+    },
+    {
+      "Seconds": 80.1004655,
+      "Ready": 0,
+      "Unacknowledged": 3,
+      "Confirms": 4005,
+      "Inserts": 3992
+    },
+    {
+      "Seconds": 90.106889,
+      "Ready": 0,
+      "Unacknowledged": 16,
+      "Confirms": 4505,
+      "Inserts": 4480
+    },
+    {
+      "Seconds": 100.1085122,
+      "Ready": 0,
+      "Unacknowledged": 2,
+      "Confirms": 5005,
+      "Inserts": 4994
+    },
+    {
+      "Seconds": 110.1123158,
+      "Ready": 0,
+      "Unacknowledged": 12,
+      "Confirms": 5505,
+      "Inserts": 5485
+    },
+    {
+      "Seconds": 120.1174657,
+      "Ready": 0,
+      "Unacknowledged": 22,
+      "Confirms": 6006,
+      "Inserts": 5998
+    },
+    {
+      "Seconds": 130.1186559,
+      "Ready": 0,
+      "Unacknowledged": 10,
+      "Confirms": 6506,
+      "Inserts": 6486
+    },
+    {
+      "Seconds": 140.1232251,
+      "Ready": 0,
+      "Unacknowledged": 23,
+      "Confirms": 7006,
+      "Inserts": 6997
+    },
+    {
+      "Seconds": 150.1287308,
+      "Ready": 0,
+      "Unacknowledged": 10,
+      "Confirms": 7506,
+      "Inserts": 7484
+    },
+    {
+      "Seconds": 160.1331666,
+      "Ready": 0,
+      "Unacknowledged": 23,
+      "Confirms": 8006,
+      "Inserts": 7998
+    },
+    {
+      "Seconds": 170.1367219,
+      "Ready": 0,
+      "Unacknowledged": 9,
+      "Confirms": 8507,
+      "Inserts": 8486
+    },
+    {
+      "Seconds": 180.138713,
+      "Ready": 0,
+      "Unacknowledged": 21,
+      "Confirms": 9007,
+      "Inserts": 9000
+    },
+    {
+      "Seconds": 190.1398505,
+      "Ready": 0,
+      "Unacknowledged": 8,
+      "Confirms": 9507,
+      "Inserts": 9488
+    },
+    {
+      "Seconds": 200.1449638,
+      "Ready": 0,
+      "Unacknowledged": 20,
+      "Confirms": 10007,
+      "Inserts": 10003
+    },
+    {
+      "Seconds": 210.1472255,
+      "Ready": 0,
+      "Unacknowledged": 5,
+      "Confirms": 10507,
+      "Inserts": 10490
+    },
+    {
+      "Seconds": 220.1490261,
+      "Ready": 0,
+      "Unacknowledged": 17,
+      "Confirms": 11007,
+      "Inserts": 11005
+    },
+    {
+      "Seconds": 230.1507012,
+      "Ready": 0,
+      "Unacknowledged": 2,
+      "Confirms": 11507,
+      "Inserts": 11494
+    },
+    {
+      "Seconds": 240.1511518,
+      "Ready": 0,
+      "Unacknowledged": 14,
+      "Confirms": 12007,
+      "Inserts": 11982
+    },
+    {
+      "Seconds": 250.1567057,
+      "Ready": 0,
+      "Unacknowledged": 1,
+      "Confirms": 12508,
+      "Inserts": 12496
+    },
+    {
+      "Seconds": 260.1687797,
+      "Ready": 0,
+      "Unacknowledged": 12,
+      "Confirms": 13008,
+      "Inserts": 12984
+    },
+    {
+      "Seconds": 270.1728791,
+      "Ready": 0,
+      "Unacknowledged": 24,
+      "Confirms": 13508,
+      "Inserts": 13497
+    },
+    {
+      "Seconds": 280.17677,
+      "Ready": 0,
+      "Unacknowledged": 13,
+      "Confirms": 14009,
+      "Inserts": 13984
+    },
+    {
+      "Seconds": 290.1799835,
+      "Ready": 0,
+      "Unacknowledged": 24,
+      "Confirms": 14509,
+      "Inserts": 14499
+    },
+    {
+      "Seconds": 300.1852304,
+      "Ready": 0,
+      "Unacknowledged": 11,
+      "Confirms": 15009,
+      "Inserts": 14987
+    },
+    {
+      "Seconds": 310.1890248,
+      "Ready": 0,
+      "Unacknowledged": 23,
+      "Confirms": 15509,
+      "Inserts": 15500
+    },
+    {
+      "Seconds": 320.1905633,
+      "Ready": 0,
+      "Unacknowledged": 10,
+      "Confirms": 16009,
+      "Inserts": 15988
+    },
+    {
+      "Seconds": 330.1906844,
+      "Ready": 0,
+      "Unacknowledged": 21,
+      "Confirms": 16509,
+      "Inserts": 16501
+    },
+    {
+      "Seconds": 340.1905923,
+      "Ready": 0,
+      "Unacknowledged": 8,
+      "Confirms": 17009,
+      "Inserts": 16989
+    },
+    {
+      "Seconds": 350.1923446,
+      "Ready": 0,
+      "Unacknowledged": 20,
+      "Confirms": 17509,
+      "Inserts": 17501
+    },
+    {
+      "Seconds": 360.1964937,
+      "Ready": 0,
+      "Unacknowledged": 6,
+      "Confirms": 18010,
+      "Inserts": 17991
+    },
+    {
+      "Seconds": 370.200225,
+      "Ready": 0,
+      "Unacknowledged": 20,
+      "Confirms": 18510,
+      "Inserts": 18503
+    },
+    {
+      "Seconds": 380.2020102,
+      "Ready": 0,
+      "Unacknowledged": 7,
+      "Confirms": 19010,
+      "Inserts": 18990
+    },
+    {
+      "Seconds": 390.203643,
+      "Ready": 0,
+      "Unacknowledged": 18,
+      "Confirms": 19510,
+      "Inserts": 19505
+    },
+    {
+      "Seconds": 400.2072491,
+      "Ready": 0,
+      "Unacknowledged": 5,
+      "Confirms": 20010,
+      "Inserts": 19994
+    },
+    {
+      "Seconds": 410.2083759,
+      "Ready": 0,
+      "Unacknowledged": 17,
+      "Confirms": 20510,
+      "Inserts": 20507
+    },
+    {
+      "Seconds": 420.2107187,
+      "Ready": 0,
+      "Unacknowledged": 4,
+      "Confirms": 21010,
+      "Inserts": 20994
+    },
+    {
+      "Seconds": 430.2102875,
+      "Ready": 0,
+      "Unacknowledged": 17,
+      "Confirms": 21510,
+      "Inserts": 21505
+    },
+    {
+      "Seconds": 440.2098579,
+      "Ready": 0,
+      "Unacknowledged": 5,
+      "Confirms": 22010,
+      "Inserts": 21992
+    },
+    {
+      "Seconds": 450.2094666,
+      "Ready": 0,
+      "Unacknowledged": 17,
+      "Confirms": 22510,
+      "Inserts": 22506
+    },
+    {
+      "Seconds": 460.2127027,
+      "Ready": 0,
+      "Unacknowledged": 4,
+      "Confirms": 23010,
+      "Inserts": 22993
+    },
+    {
+      "Seconds": 470.2160931,
+      "Ready": 0,
+      "Unacknowledged": 18,
+      "Confirms": 23511,
+      "Inserts": 23505
+    },
+    {
+      "Seconds": 480.2188298,
+      "Ready": 0,
+      "Unacknowledged": 7,
+      "Confirms": 24011,
+      "Inserts": 23993
+    },
+    {
+      "Seconds": 490.2174013,
+      "Ready": 0,
+      "Unacknowledged": 19,
+      "Confirms": 24511,
+      "Inserts": 24505
+    },
+    {
+      "Seconds": 500.220592,
+      "Ready": 0,
+      "Unacknowledged": 6,
+      "Confirms": 25011,
+      "Inserts": 24993
+    },
+    {
+      "Seconds": 510.224238,
+      "Ready": 0,
+      "Unacknowledged": 19,
+      "Confirms": 25511,
+      "Inserts": 25506
+    },
+    {
+      "Seconds": 520.2290082,
+      "Ready": 0,
+      "Unacknowledged": 4,
+      "Confirms": 26011,
+      "Inserts": 25994
+    },
+    {
+      "Seconds": 530.2325137,
+      "Ready": 0,
+      "Unacknowledged": 18,
+      "Confirms": 26511,
+      "Inserts": 26507
+    },
+    {
+      "Seconds": 540.2360066,
+      "Ready": 0,
+      "Unacknowledged": 4,
+      "Confirms": 27012,
+      "Inserts": 26995
+    },
+    {
+      "Seconds": 550.2412574,
+      "Ready": 0,
+      "Unacknowledged": 16,
+      "Confirms": 27512,
+      "Inserts": 27508
+    },
+    {
+      "Seconds": 560.2443234,
+      "Ready": 0,
+      "Unacknowledged": 3,
+      "Confirms": 28012,
+      "Inserts": 27996
+    },
+    {
+      "Seconds": 570.2453456,
+      "Ready": 0,
+      "Unacknowledged": 15,
+      "Confirms": 28512,
+      "Inserts": 28508
+    },
+    {
+      "Seconds": 580.247567,
+      "Ready": 0,
+      "Unacknowledged": 2,
+      "Confirms": 29012,
+      "Inserts": 28996
+    },
+    {
+      "Seconds": 590.2532126,
+      "Ready": 0,
+      "Unacknowledged": 15,
+      "Confirms": 29512,
+      "Inserts": 29510
+    }
+  ],
+  "FinalReady": 0,
+  "ActiveConsumersAfterStop": 0,
+  "DeadLetters": 0
+}

@@ -16,8 +16,10 @@ public sealed class ResumeWarehouseRebuildCommandHandler(
         CancellationToken cancellationToken
     )
     {
-        WarehouseRebuild rebuild =
-            await rebuildRepository.GetByIdAsync(request.RebuildId, cancellationToken)
+        WarehouseRebuild rebuild = await rebuildRepository.GetByIdAsync(
+            request.RebuildId,
+            cancellationToken
+        )
             ?? throw new KeyNotFoundException(
                 $"Warehouse rebuild not found with RebuildId '{request.RebuildId}'."
             );
@@ -26,6 +28,14 @@ public sealed class ResumeWarehouseRebuildCommandHandler(
         {
             throw new ConflictException("A warehouse rebuild is already pending or running.");
         }
+
+        if (
+            rebuild.BaseGenerationId is { } source
+            && !await rebuildRepository.IsPublishedAsync(source, cancellationToken)
+        )
+            throw new ConflictException(
+                "This incremental checkpoint belongs to a superseded generation."
+            );
 
         rebuild.Resume(clock.UtcNow);
 

@@ -1,3 +1,4 @@
+using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Repositories;
@@ -130,6 +131,46 @@ public sealed class HeroRankingQueriesTests
     }
 
     [Fact]
+    public async Task Demo_values_use_the_catalogue_and_preserve_raw_xp()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var db = CreateDatabase();
+        db.HeroRankings.Add(Hero("mira", "mage", "owner", 700, null, null));
+        db.HeroStatisticValues.AddRange(
+            new HeroStatisticValue
+            {
+                HeroId = "mira",
+                Key = "dungeons_completed",
+                Value = 1,
+            },
+            new HeroStatisticValue
+            {
+                HeroId = "mira",
+                Key = "bosses_killed",
+                Value = 2,
+            },
+            new HeroStatisticValue
+            {
+                HeroId = "mira",
+                Key = "secondary_bosses_killed",
+                Value = 3,
+            },
+            new HeroStatisticValue
+            {
+                HeroId = "mira",
+                Key = "lobbies_joined",
+                Value = 40,
+            }
+        );
+        await db.SaveChangesAsync(token);
+        var queries = new HeroRankingQueries(db);
+        var result = await queries.GetPublicAsync(null, "all-time", null, "score", 1, 50, token);
+        var row = Assert.Single(result.Entries);
+        Assert.Equal(766, row.Score);
+        Assert.Equal(700, row.TotalXp);
+    }
+
+    [Fact]
     public async Task Public_ranking_pages_fifty_heroes_with_stable_ties_and_no_gaps()
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
@@ -176,14 +217,11 @@ public sealed class HeroRankingQueriesTests
 
         Assert.All(pages, page => Assert.Equal(110, page.TotalCount));
         Assert.Equal([50, 50, 10], pages.Select(page => page.Entries.Count));
-        Assert.All(
-            pages.SelectMany(page => page.Entries),
-            entry =>
-            {
-                Assert.Null(entry.RankDelta);
-                Assert.False(entry.IsNew);
-            }
-        );
+        Assert.All(pages.SelectMany(page => page.Entries), entry =>
+        {
+            Assert.Null(entry.RankDelta);
+            Assert.False(entry.IsNew);
+        });
         Assert.Equal(
             Enumerable.Range(1, 110).Select(index => $"hero-{index:000}"),
             pages.SelectMany(page => page.Entries).Select(hero => hero.HeroId)
@@ -338,6 +376,60 @@ public sealed class HeroRankingQueriesTests
         );
         Assert.Equal(2, season.TotalCount);
         Assert.DoesNotContain(season.Entries, entry => entry.HeroId == "third");
+    }
+
+    [Fact]
+    public async Task Personal_ranks_use_the_weighted_class_ranking_before_pagination()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var database = CreateDatabase();
+        string playerId = Guid.NewGuid().ToString("D");
+        database.HeroRankings.AddRange(
+            Hero("ward", "warrior", "other", 400, null, null),
+            Hero("rival", "mage", "other", 320, null, null),
+            Hero("aster", "mage", playerId, 300, null, null),
+            Hero("mira", "mage", playerId, 100, null, null)
+        );
+        // Only Aster has completed a dungeon. Disable the fixture's legacy win estimate.
+        foreach (var hero in database.HeroRankings.Local)
+        {
+            hero.Runs = 0;
+        }
+        database.HeroStatisticValues.Add(
+            new HeroStatisticValue
+            {
+                HeroId = "aster",
+                Key = "dungeons_completed",
+                Value = 1,
+            }
+        );
+        await database.SaveChangesAsync(token);
+
+        var queries = new HeroRankingQueries(database);
+        Task<HeroRankingPage> Rank(string? owner, string? heroClass) =>
+            queries.GetPageAsync(owner, heroClass, "all-time", null, "score", 1, 1, token);
+
+        var overall = await Rank(playerId, null);
+        Assert.Equal(4, overall.TotalCount);
+        Assert.Equal([2, 4], overall.Me.Select(entry => entry.Rank));
+
+        var mages = await Rank(playerId, "mage");
+        Assert.Equal(3, mages.TotalCount);
+        Assert.Equal(
+            [("aster", 1, 350L), ("mira", 3, 100L)],
+            mages.Me.Select(entry => (entry.HeroId, entry.Rank, entry.Score))
+        );
+        Assert.All(mages.Me, entry => Assert.Equal("me", entry.PlayerId));
+        Assert.Equal(mages.Me[0], Assert.Single(mages.Entries));
+
+        var shamans = await Rank(playerId, "shaman");
+        Assert.Equal(0, shamans.TotalCount);
+        Assert.Empty(shamans.Entries);
+        Assert.Empty(shamans.Me);
+
+        var unregistered = await Rank(null, "mage");
+        Assert.Empty(unregistered.Me);
+        Assert.Equal("aster", Assert.Single(unregistered.Entries).HeroId);
     }
 
     [Fact]

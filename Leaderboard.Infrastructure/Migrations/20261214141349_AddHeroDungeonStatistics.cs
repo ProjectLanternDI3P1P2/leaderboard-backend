@@ -36,10 +36,11 @@ namespace Leaderboard.Infrastructure.Migrations
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey(
-                        "PK_warehouse_hero_dungeon_statistics",
-                        x => new { x.generation_id, x.hero_id }
-                    );
+                    table.PrimaryKey("PK_warehouse_hero_dungeon_statistics", x => new
+                    {
+                        x.generation_id,
+                        x.hero_id,
+                    });
                 }
             );
         }
