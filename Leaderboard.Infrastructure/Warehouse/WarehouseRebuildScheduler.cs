@@ -161,9 +161,9 @@ public sealed class WarehouseRebuildScheduler(
                 )
                 SELECT DISTINCT n.received_at AS "Value" FROM notifications AS n
                 WHERE NOT EXISTS (
-                    SELECT 1 FROM warehouse_state AS s
-                    JOIN warehouse_processed_messages AS m ON m.generation_id = s.history_generation_id
-                    WHERE m.message_id = n.message_id
+                    SELECT 1 FROM warehouse_processed_messages AS m
+                    WHERE m.generation_id = (SELECT history_generation_id FROM warehouse_state)
+                        AND m.message_id = n.message_id
                 )
                 """
             )
