@@ -22,8 +22,7 @@ public sealed class TestDatabase : IAsyncDisposable
 
     public static async Task<TestDatabase> CreateAsync(string databaseName)
     {
-        string admin =
-            Environment.GetEnvironmentVariable(EnvironmentVariable)
+        string admin = Environment.GetEnvironmentVariable(EnvironmentVariable)
             ?? "Host=localhost;Port=5433;Database=leaderboard;Username=leaderboard";
         await using var connection = new NpgsqlConnection(admin);
         await connection.OpenAsync();

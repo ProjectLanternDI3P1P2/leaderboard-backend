@@ -28,10 +28,9 @@ public sealed class RequireRoleAttribute(string configurationKey, string default
             return;
         }
 
-        string requiredRole =
-            context
-                .HttpContext.RequestServices.GetRequiredService<IConfiguration>()
-                .GetValue<string>(configurationKey)
+        string requiredRole = context
+            .HttpContext.RequestServices.GetRequiredService<IConfiguration>()
+            .GetValue<string>(configurationKey)
             ?? defaultRole;
 
         bool hasRole = context

@@ -457,8 +457,7 @@ public sealed class HeroRankingQueries(LeaderboardDbContext dbContext) : IHeroRa
             "last-activity" => candidates.OrderByDescending(item => item.Hero.LastActivityAt),
             _ => null,
         };
-        var orderedByScore =
-            orderedByMetric?.ThenByDescending(item => item.Xp)
+        var orderedByScore = orderedByMetric?.ThenByDescending(item => item.Xp)
             ?? candidates.OrderByDescending(item => item.Xp);
 
         return orderedByScore
