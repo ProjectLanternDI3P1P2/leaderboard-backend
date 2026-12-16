@@ -33,13 +33,8 @@ public sealed class CapacityTests
         };
         string directory = Environment.GetEnvironmentVariable("LEADERBOARD_CAPACITY_OUTPUT")
             ?? throw new ArgumentException("Set LEADERBOARD_CAPACITY_OUTPUT to a fresh directory.");
-        Directory.CreateDirectory(directory);
-        await using var marker = new FileStream(
-            Path.Combine(directory, "started"),
-            FileMode.CreateNew
-        );
-        var driver = new CapacityDriver(directory, seconds);
-        driver.Report(new { Result = "INCOMPLETE", Seconds = seconds });
+        var driver = new CapacityDriver(Path.GetFullPath(directory), seconds);
+        driver.Begin();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(
             TestContext.Current.CancellationToken
         );
@@ -62,16 +57,13 @@ public sealed class CapacityTests
                 cancellationToken: token
             );
             var started = DateTimeOffset.UtcNow;
-            var (exitCode, k6) = await driver.RunAsync(
+            var (exitCode, k6, drained) = await driver.RunAsync(
                 app.Urls.Single(),
                 stack.Options.QueueName,
                 probe,
                 token
             );
-            // Give the final partial batch a chance to flush, then close the
-            // consumer channel so any outstanding deliveries return to ready.
-            for (int i = 0; i < 30 && probe.Inserted < probe.Confirmed; i++)
-                await Task.Delay(TimeSpan.FromSeconds(1), token);
+            // A closed channel returns any remaining unacknowledged messages to the queue.
             await app.StopAsync(token);
             await CollectorStack.WaitAsync(async () =>
                 (
@@ -87,21 +79,19 @@ public sealed class CapacityTests
                 token
             );
             var evidence = await probe.ReconcileAsync(token);
-            bool clean =
-                exitCode == 0
-                && k6.Requests == seconds * 50
-                && k6.Confirmed == k6.Requests
-                && k6.Dropped == 0
-                && k6.DurationMs >= seconds * 1000
-                && evidence.Matches(seconds * 50)
-                && queue.MessageCount == 0
-                && dead.MessageCount == 0
-                && evidence.Delay.MaxLatenessMs <= 200;
-            string result = Verdict(seconds, exitCode, k6, clean, evidence.Delay.StableInserts);
+            var outcome = new CapacityOutcome(
+                seconds,
+                exitCode,
+                k6,
+                evidence,
+                drained,
+                queue.MessageCount,
+                dead.MessageCount
+            );
             driver.Report(
                 new
                 {
-                    Result = result,
+                    outcome.Result,
                     StartedAt = started,
                     FinishedAt = DateTimeOffset.UtcNow,
                     Rate = 50,
@@ -122,6 +112,7 @@ public sealed class CapacityTests
                         Routes = GameEventContract.Events.Count,
                     },
                     K6 = k6,
+                    Drained = drained,
                     ExitCode = exitCode,
                     Evidence = evidence,
                     driver.Backlog,
@@ -131,8 +122,8 @@ public sealed class CapacityTests
                 }
             );
             Assert.True(
-                clean && (mode == "smoke" || result == "PASS"),
-                $"Collector {mode} returned {result}. Inspect {directory}/report.json."
+                outcome.PassedChecks,
+                $"Collector {mode} returned {outcome.Result}. Inspect {directory}/report.json."
             );
         }
         finally
@@ -143,13 +134,6 @@ public sealed class CapacityTests
                     cancellationToken: CancellationToken.None
                 );
         }
-    }
-
-    internal static string Verdict(int seconds, int exitCode, K6Result k6, bool clean, bool stable)
-    {
-        if (seconds != 600 || k6.DurationMs < 600_000 || exitCode is not (0 or 99))
-            return "INCOMPLETE";
-        return clean && stable ? "PASS" : "FAIL";
     }
 
     private static WebApplication BuildPublisher(
