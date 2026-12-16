@@ -67,7 +67,20 @@ par message de la PR #14. Elle ne redemande pas les événements aux producteurs
 Le classement reste celui de la dernière génération reconstruite ; aucune projection
 incrémentale supplémentaire n'est introduite par cette fusion.
 
-## Statistiques privées du héros
+## Identité du joueur et statistiques privées du héros
+
+Sur les lectures connectées du classement et du détail d’un héros, Leaderboard
+résout le sujet Keycloak transmis par la Gateway avec le service gRPC
+`PlayerIdentityService.ResolvePlayerId` de `Player.Contracts` 8.0.0. Déployer
+Player avec cette méthode avant de mettre Leaderboard à jour.
+`Grpc__Player__Address` vaut `http://player:8081` par défaut. Sur k3s, utiliser
+`http://player-api.player.svc.cluster.local:8081`.
+
+Un compte sans fiche Player reçoit le classement avec une liste personnelle vide.
+Si la résolution échoue ou dépasse le délai configuré par
+`Grpc__Player__TimeoutSeconds` (5 secondes par défaut), ces routes renvoient HTTP 503.
+La lecture publique ne dépend pas de cet appel. La vérification des statistiques
+privées conserve le sujet Keycloak d’origine.
 
 `PlayerApi__BaseAddress` pointe vers l’API HTTP interne de Player. Compose utilise
 `http://player:8080` et k3s `http://player-api.player.svc.cluster.local:8080`.

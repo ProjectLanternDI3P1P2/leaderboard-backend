@@ -1,3 +1,4 @@
+using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Repositories;
@@ -375,6 +376,60 @@ public sealed class HeroRankingQueriesTests
         );
         Assert.Equal(2, season.TotalCount);
         Assert.DoesNotContain(season.Entries, entry => entry.HeroId == "third");
+    }
+
+    [Fact]
+    public async Task Personal_ranks_use_the_weighted_class_ranking_before_pagination()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var database = CreateDatabase();
+        string playerId = Guid.NewGuid().ToString("D");
+        database.HeroRankings.AddRange(
+            Hero("ward", "warrior", "other", 400, null, null),
+            Hero("rival", "mage", "other", 320, null, null),
+            Hero("aster", "mage", playerId, 300, null, null),
+            Hero("mira", "mage", playerId, 100, null, null)
+        );
+        // Only Aster has completed a dungeon. Disable the fixture's legacy win estimate.
+        foreach (var hero in database.HeroRankings.Local)
+        {
+            hero.Runs = 0;
+        }
+        database.HeroStatisticValues.Add(
+            new HeroStatisticValue
+            {
+                HeroId = "aster",
+                Key = "dungeons_completed",
+                Value = 1,
+            }
+        );
+        await database.SaveChangesAsync(token);
+
+        var queries = new HeroRankingQueries(database);
+        Task<HeroRankingPage> Rank(string? owner, string? heroClass) =>
+            queries.GetPageAsync(owner, heroClass, "all-time", null, "score", 1, 1, token);
+
+        var overall = await Rank(playerId, null);
+        Assert.Equal(4, overall.TotalCount);
+        Assert.Equal([2, 4], overall.Me.Select(entry => entry.Rank));
+
+        var mages = await Rank(playerId, "mage");
+        Assert.Equal(3, mages.TotalCount);
+        Assert.Equal(
+            [("aster", 1, 350L), ("mira", 3, 100L)],
+            mages.Me.Select(entry => (entry.HeroId, entry.Rank, entry.Score))
+        );
+        Assert.All(mages.Me, entry => Assert.Equal("me", entry.PlayerId));
+        Assert.Equal(mages.Me[0], Assert.Single(mages.Entries));
+
+        var shamans = await Rank(playerId, "shaman");
+        Assert.Equal(0, shamans.TotalCount);
+        Assert.Empty(shamans.Entries);
+        Assert.Empty(shamans.Me);
+
+        var unregistered = await Rank(null, "mage");
+        Assert.Empty(unregistered.Me);
+        Assert.Equal("aster", Assert.Single(unregistered.Entries).HeroId);
     }
 
     [Fact]

@@ -109,7 +109,7 @@ public sealed record HeroStatistics(
 public interface IHeroRankingQueries
 {
     Task<HeroRankingPage> GetPageAsync(
-        string playerId,
+        string? playerId,
         string? heroClass,
         string period,
         string? search,
