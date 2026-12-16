@@ -344,12 +344,14 @@ public sealed class CollectionIntegrationTests
                 ),
                 ItExpr.IsAny<CancellationToken>()
             )
-            .ReturnsAsync(() =>
-                new HttpResponseMessage
+            .Returns(
+                async (HttpRequestMessage request, CancellationToken token) =>
                 {
-                    Content = JsonContent.Create(
-                        new[] { new PlayerHeroProfile(heroId, "Aldric", "warrior") }
-                    ),
+                    Guid[]? requested = await request.Content!.ReadFromJsonAsync<Guid[]>(token);
+                    PlayerHeroProfile[] profiles = requested!.Contains(heroId)
+                        ? [new PlayerHeroProfile(heroId, "Aldric", "warrior")]
+                        : [];
+                    return new HttpResponseMessage { Content = JsonContent.Create(profiles) };
                 }
             );
         return handler.Object;

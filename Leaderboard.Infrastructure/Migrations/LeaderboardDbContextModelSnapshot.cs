@@ -526,6 +526,18 @@ namespace Leaderboard.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Leaderboard.Infrastructure.Persistence.Warehouse.ExcludedHero", b =>
+                {
+                    b.Property<string>("HeroId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("hero_id");
+
+                    b.HasKey("HeroId");
+
+                    b.ToTable("warehouse_excluded_heroes", (string)null);
+                });
+
             modelBuilder.Entity("Leaderboard.Infrastructure.Persistence.Warehouse.WarehouseProcessedMessage", b =>
                 {
                     b.Property<Guid>("GenerationId")
