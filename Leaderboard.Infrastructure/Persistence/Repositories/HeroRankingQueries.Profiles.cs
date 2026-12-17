@@ -25,15 +25,13 @@ public sealed partial class HeroRankingQueries
                 return new(demo);
         }
 
-        if (!Guid.TryParseExact(request.PlayerId, "D", out var playerId) || playerId == Guid.Empty)
-            return new(null);
         if (profiles is null)
             return new(null, true);
 
         PublicPlayer? player;
         try
         {
-            player = await profiles.ReadPublicPlayerAsync(playerId, cancellationToken);
+            player = await profiles.ReadPublicPlayerAsync(request.PlayerId, cancellationToken);
         }
         catch (Exception ex)
             when (ex is HttpRequestException or JsonException or InvalidDataException
@@ -93,7 +91,8 @@ public sealed partial class HeroRankingQueries
                 history.TotalCount,
                 request.Page,
                 ProfileRequest.PageSize,
-                false
+                false,
+                player.PublicHandle
             )
         );
     }
@@ -249,7 +248,8 @@ public sealed partial class HeroRankingQueries
             history.TotalCount,
             request.Page,
             ProfileRequest.PageSize,
-            true
+            true,
+            request.PlayerId
         );
     }
 

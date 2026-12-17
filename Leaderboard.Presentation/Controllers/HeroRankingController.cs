@@ -74,6 +74,21 @@ public sealed class HeroRankingController(
         );
     }
 
+    [HttpGet("public/players/{reference}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> GetPublicPlayerProfile(
+        string reference,
+        CancellationToken cancellationToken,
+        [FromQuery] string? heroId = null,
+        [FromQuery] string? outcome = null,
+        [FromQuery] int page = 1
+    )
+    {
+        if (string.Equals(reference, "me", StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult<IActionResult>(NotFound());
+        return ReadProfileAsync(reference, heroId, outcome, page, cancellationToken);
+    }
+
     [HttpGet("players/{playerId}/profile")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetPlayerProfile(
@@ -87,13 +102,6 @@ public sealed class HeroRankingController(
         string? user = Request.Headers["X-User-Id"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(user))
             return Unauthorized();
-        if (
-            page < 1
-            || outcome is not (null or "victory" or "defeat" or "abandoned")
-            || heroId?.Length > 128
-        )
-            return BadRequest("Invalid history filter.");
-
         if (playerId == "me")
         {
             var identity = await identities.ResolveAsync(user, cancellationToken);
@@ -103,6 +111,24 @@ public sealed class HeroRankingController(
                 return NotFound();
             playerId = owner.ToString("D");
         }
+
+        return await ReadProfileAsync(playerId, heroId, outcome, page, cancellationToken);
+    }
+
+    private async Task<IActionResult> ReadProfileAsync(
+        string playerId,
+        string? heroId,
+        string? outcome,
+        int page,
+        CancellationToken cancellationToken
+    )
+    {
+        if (
+            page < 1
+            || outcome is not (null or "victory" or "defeat" or "abandoned")
+            || heroId?.Length > 128
+        )
+            return BadRequest("Invalid history filter.");
 
         var result = await queries.GetProfileAsync(
             new ProfileRequest(playerId, heroId, outcome, page),

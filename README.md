@@ -159,8 +159,17 @@ until the new one is complete.
 
 ### Player profiles and run history
 
-Signed-in visitors can request `GET /api/leaderboard/v1/players/{playerId}/profile`.
-Use a Player UUID or `me`. Optional filters are `heroId`, `outcome` (victory,
+Anyone can request `GET /api/leaderboard/v1/public/players/{reference}` with a
+Player UUID or public handle. The public ranking supplies `profileRef` on linked
+rows while keeping `playerId` null. Only the authenticated compatibility route
+`GET /api/leaderboard/v1/players/{playerId}/profile` resolves `me`.
+
+Deploy Player's batch handle support first. Apply the `PublicProfileHandle`
+migration before rolling out Leaderboard. The periodic worker detects missing
+or changed handles even without new events. Existing links appear on publication.
+Development seed rows use the demo reference while demo mode is active.
+
+ Optional filters are `heroId`, `outcome` (victory,
 defeat or abandoned) and `page` (starting at 1). The response includes all
 active heroes, their all-time ranks and statistics, and 20 runs per page in
 descending order of completion. A missing player or a hero outside their active

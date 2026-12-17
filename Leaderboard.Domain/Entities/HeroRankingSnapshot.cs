@@ -6,6 +6,7 @@ public sealed class HeroRankingSnapshot
     public Guid GenerationId { get; set; }
     public string HeroId { get; set; } = string.Empty;
     public string PlayerId { get; set; } = string.Empty;
+    public string? PublicHandle { get; set; }
     public string? PlayerName { get; set; }
     public string? HeroName { get; set; }
     public string? HeroClassId { get; set; }

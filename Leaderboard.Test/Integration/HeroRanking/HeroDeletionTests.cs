@@ -143,6 +143,17 @@ public sealed class HeroDeletionTests
         await scheduler.ScheduleIfNeededAsync(tick, interval, token);
         Assert.Equal(1, await db.WarehouseRebuilds.CountAsync(token));
 
+        // Rows published before the public_handle migration are refreshed without a new event.
+        await db.HeroRankingSnapshots.ExecuteUpdateAsync(
+            update => update.SetProperty(h => h.PublicHandle, (string?)null),
+            token
+        );
+        await scheduler.ScheduleIfNeededAsync(tick + interval, interval, token);
+        await harness.RunAsync(1, token, heroProfiles: player);
+        Assert.True(
+            await db.HeroRankingSnapshots.AnyAsync(h => h.PublicHandle == "ari-11111111", token)
+        );
+        tick += interval;
         profiles.Delete(Unranked);
         await scheduler.ScheduleIfNeededAsync(tick + interval, interval, token);
         Assert.True(
@@ -154,7 +165,7 @@ public sealed class HeroDeletionTests
         await harness.RunAsync(1, token, heroProfiles: player);
         Assert.False(await db.HeroRankingSnapshots.AnyAsync(token));
         await scheduler.ScheduleIfNeededAsync(tick + interval + interval, interval, token);
-        Assert.Equal(2, await db.WarehouseRebuilds.CountAsync(token));
+        Assert.Equal(3, await db.WarehouseRebuilds.CountAsync(token));
     }
 
     [Fact]
@@ -247,6 +258,11 @@ public sealed class HeroDeletionTests
             50,
             token
         );
+        Assert.All(ranking.Entries, row =>
+        {
+            Assert.Null(row.PlayerId);
+            Assert.Equal("ari-11111111", row.ProfileRef);
+        });
         Assert.Equal(expected, ranking.Entries.Select(hero => hero.HeroId));
         Assert.Equal(expected, personal.Entries.Select(hero => hero.HeroId));
         Assert.Equal(expected, personal.Me.Select(hero => hero.HeroId));
@@ -289,7 +305,7 @@ internal sealed class SeededHeroProfiles(params string[] heroIds) : HttpMessageH
         var requested = await request.Content!.ReadFromJsonAsync<Guid[]>(cancellationToken);
         var profiles = requested!
             .Where(active.Contains)
-            .Select(id => new PlayerHeroProfile(id, "Fenn", "mage", "Ari"));
+            .Select(id => new PlayerHeroProfile(id, "Fenn", "mage", "Ari", "ari-11111111"));
         return new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(profiles),

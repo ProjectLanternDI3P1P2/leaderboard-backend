@@ -24,7 +24,13 @@ public sealed partial class HeroRankingQueries(
         environment?.IsDevelopment() == true
         && configuration?.GetValue<bool>("DevelopmentSeed:UseDemoRanking") == true;
 
-    private sealed record RankedHero(HeroRanking Hero, long Xp, long Score, long DungeonsCompleted);
+    private sealed record RankedHero(
+        HeroRanking Hero,
+        long Xp,
+        long Score,
+        long DungeonsCompleted,
+        string? ProfileRef
+    );
 
     private sealed record RankingData(
         List<RankedHero> Heroes,
@@ -317,7 +323,8 @@ public sealed partial class HeroRankingQueries(
                         FromSnapshot(row.Snapshot!, row.ActivatedAt, row.Matches),
                         row.Snapshot!.TotalXp,
                         row.Snapshot.Score ?? row.Snapshot.TotalXp,
-                        row.Matches?.DungeonsCompleted ?? 0
+                        row.Matches?.DungeonsCompleted ?? 0,
+                        row.Snapshot.PublicHandle
                     ))
                     .ToList(),
                 live[0].ActivatedAt,
@@ -462,7 +469,7 @@ public sealed partial class HeroRankingQueries(
         return rows;
     }
 
-    private static RankedHero SeedScore(
+    private RankedHero SeedScore(
         HeroRanking hero,
         long xp,
         RankingCatalogue rules,
@@ -482,7 +489,13 @@ public sealed partial class HeroRankingQueries(
             .Sum(statistic =>
                 checked(values.GetValueOrDefault(statistic.Key) * statistic.Multiplier)
             );
-        return new RankedHero(hero, xp, score, values[HeroCounterDefinition.DungeonsCompleted]);
+        return new RankedHero(
+            hero,
+            xp,
+            score,
+            values[HeroCounterDefinition.DungeonsCompleted],
+            environment?.IsDevelopment() == true ? hero.PlayerId : null
+        );
     }
 
     private static HeroRanking FromPeriodScore(HeroRanking hero, HeroPeriodScore score) =>
@@ -643,6 +656,7 @@ public sealed partial class HeroRankingQueries(
                         item.Hero.PlayerId,
                         item.Hero.PlayerName,
                         item.Hero.IsPending,
+                        ProfileRef: item.ProfileRef,
                         Score: item.Score,
                         SortValue: sort == HeroCounterDefinition.DungeonsCompleted
                             ? item.DungeonsCompleted

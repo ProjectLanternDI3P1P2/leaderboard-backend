@@ -233,6 +233,11 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("player_name");
 
+                    b.Property<string>("PublicHandle")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("public_handle");
+
                     b.Property<long?>("Score")
                         .HasColumnType("bigint")
                         .HasColumnName("score");
