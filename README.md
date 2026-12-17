@@ -15,9 +15,8 @@ Leaderboard stores event-derived player statistics and a hero ranking table.
 In Development only, an idempotent seed adds 220 demonstration heroes. Three
 belong to the local Keycloak `demo` account configured in
 `appsettings.Development.json` and use the same hero IDs as Player's Development
-roster; other accounts do not inherit them. These rows
-and their 15 persisted statistics per hero are demonstration data; hero event
-projection remains to be implemented.
+roster. Other accounts do not inherit them. Three heroes simulate deleted
+accounts, leaving 217 visible heroes with 15 demonstration statistics each.
 
 Vocabulary is defined in [CONTEXT.md](./CONTEXT.md). Shared technical choices are
 recorded in [BACKEND_TECHNICAL_DECISIONS.md](./docs/BACKEND_TECHNICAL_DECISIONS.md),
@@ -178,9 +177,14 @@ seed provides period-specific rows.
 
 The hero ranking projection reads validated `HeroCreated`, `XpAwarded` and `LevelUp`
 events. A rebuild publishes hero scores only when its generation completes; an
-interrupted rebuild leaves the previous generation visible. An empty completed
-generation yields an empty ranking. Before the first completed rebuild, Development
-shows seeded heroes with an owner.
+interrupted rebuild leaves the previous generation visible. After publication, even an empty
+generation takes precedence over the Development seed. Before the first
+publication, Development shows seeded heroes with an owner.
+
+For a presentation, set `DevelopmentSeed__UseDemoRanking=true` in Development
+to keep the public and personal rankings, hero details and statistics on the
+seed across rebuilds. Event processing and publication continue in the background.
+The setting defaults to false and is ignored outside Development.
 
 ### Scoring rules
 

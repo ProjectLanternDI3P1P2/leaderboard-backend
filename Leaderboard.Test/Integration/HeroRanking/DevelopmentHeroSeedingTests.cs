@@ -5,6 +5,8 @@ using Leaderboard.Infrastructure.Persistence.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Moq;
 using HeroRankingEntity = Leaderboard.Domain.Entities.HeroRanking;
 
 namespace Leaderboard.Test.Integration.HeroRankings;
@@ -14,6 +16,100 @@ public sealed class DevelopmentHeroSeedingTests
     private const string DemoPlayerId = "00000000-0000-0000-0000-000000000001";
     private const string DemoWarriorId = "00000000-0000-0000-0000-000000000101";
     private const string DemoMageId = "00000000-0000-0000-0000-000000000103";
+
+    [Theory]
+    [InlineData("Development", null, false)]
+    [InlineData("Development", "false", false)]
+    [InlineData("Development", "true", true)]
+    [InlineData("Production", "true", false)]
+    public async Task Only_explicit_development_demo_mode_overrides_a_published_generation(
+        string environmentName,
+        string? setting,
+        bool expectDemo
+    )
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        await using TestDatabase database = await TestDatabase.CreateAsync(DatabaseName());
+        await using ServiceProvider services = CreateServices(database.ConnectionString);
+        await services.MigrateDevelopmentDatabaseAsync(token);
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<LeaderboardDbContext>();
+        var configuration = new ConfigurationBuilder();
+        if (setting is not null)
+            configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["DevelopmentSeed:UseDemoRanking"] = setting }
+            );
+        var queries = new HeroRankingQueries(
+            context,
+            environment: Mock.Of<IHostEnvironment>(env => env.EnvironmentName == environmentName),
+            configuration: configuration.Build()
+        );
+
+        var now = DateTimeOffset.UtcNow;
+        var rebuild = WarehouseRebuild.Request(now);
+        rebuild.Start(now);
+        rebuild.Complete(now);
+        context.WarehouseRebuilds.Add(rebuild);
+        var state = await context.WarehouseState.SingleAsync(token);
+        state.ActiveGenerationId = rebuild.GenerationId;
+        state.ActivatedAt = now;
+        await context.SaveChangesAsync(token);
+
+        var empty = await queries.GetPublicAsync(null, "all-time", null, "score", 1, 50, token);
+        Assert.Equal(expectDemo ? 217 : 0, empty.TotalCount);
+        Assert.Equal(expectDemo, await queries.GetDetailAsync(DemoWarriorId, token) is not null);
+
+        // A hero can have real activity before earning any XP or points.
+        context.HeroLobbyStatistics.Add(
+            new HeroLobbyStatistic
+            {
+                GenerationId = rebuild.GenerationId,
+                HeroId = DemoWarriorId,
+                LobbiesJoined = 2,
+            }
+        );
+        var hero = new HeroRankingSnapshot
+        {
+            GenerationId = rebuild.GenerationId,
+            HeroId = DemoWarriorId,
+            PlayerId = DemoPlayerId,
+            HeroName = "Live warrior",
+            FirstSeenAt = now,
+            LastActivityAt = now,
+        };
+        context.HeroRankingSnapshots.Add(hero);
+        await context.SaveChangesAsync(token);
+        var stats = await queries.GetStatisticsAsync(DemoWarriorId, token);
+        Assert.Equal(expectDemo, stats.IsDemo);
+        if (expectDemo)
+            Assert.Equal(15, stats.Statistics.Count);
+        else
+            Assert.Equal(
+                2,
+                Assert.Single(stats.Statistics, stat => stat.Key == "lobbies_joined").Value
+            );
+
+        hero.Score = 50;
+        await context.SaveChangesAsync(token);
+        var ranking = await queries.GetPublicAsync(null, "all-time", null, "score", 1, 50, token);
+        var page = await queries.GetPageAsync(
+            DemoPlayerId,
+            null,
+            "all-time",
+            null,
+            "score",
+            1,
+            50,
+            token
+        );
+        Assert.Equal(expectDemo ? 217 : 1, ranking.TotalCount);
+        Assert.Equal(ranking.TotalCount, page.TotalCount);
+        Assert.Equal(expectDemo ? 3 : 1, page.Me.Count);
+        var detail = await queries.GetDetailAsync(DemoWarriorId, token);
+        Assert.NotNull(detail);
+        Assert.Equal(expectDemo ? "Aldric" : hero.HeroName, detail.HeroName);
+        Assert.Equal(expectDemo, (await queries.GetStatisticsAsync(DemoWarriorId, token)).IsDemo);
+    }
 
     [Fact]
     public async Task Development_startup_seeds_Player_hero_ids_and_statistics_once()
