@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.4.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.3.0...v2.4.0) (2026-12-17)
+
+
+### Added
+
+* **leaderboard:** allow an explicit demo ranking in development ([4b7cc36](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/4b7cc36fee7b9db689d6a76cc6cdd42e6ef87ae7))
+* **leaderboard:** allow an explicit demo ranking in development ([60eafcb](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/60eafcb3325881ee7b8d195a021166b9d06d8e41))
+* **leaderboard:** publish anonymous player profiles and run history ([63a290b](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/63a290b68d811d3fc5ebde236ea78f4d9340ddcd))
+* **leaderboard:** publish anonymous player profiles and run history ([f700e00](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/f700e008a5c83c8f6ab69140929d51ed5e661a8e))
+* **leaderboard:** serve player profiles and paginated dungeon run history ([5592e13](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/5592e1302a6aff1393f55d4c7bb6ff7c57e95fe5))
+* **leaderboard:** serve player profiles and paginated dungeon run history ([a876808](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/a87680845ba794935974917526bda6f622154182))
+
 ## [2.3.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.2.0...v2.3.0) (2026-12-16)
 
 
