@@ -22,7 +22,8 @@ public sealed record PlayerProfile(
     long TotalCount,
     int Page,
     int PageSize,
-    bool IsDemo
+    bool IsDemo,
+    string? ProfileRef = null
 );
 
 public sealed record ProfileRequest(string PlayerId, string? HeroId, string? Outcome, int Page)

@@ -75,6 +75,15 @@ public class PlayerProfileTests
         var queries = new HeroRankingQueries(db, profiles: new PlayerHeroProfilesClient(http));
         var request = new ProfileRequest(Ari, null, null, 1);
         var first = (await queries.GetProfileAsync(request, token)).Profile!;
+        var byHandle = await queries.GetProfileAsync(
+            request with
+            {
+                PlayerId = "ARI-11111111",
+            },
+            token
+        );
+        Assert.Equal("ari-11111111", byHandle.Profile!.ProfileRef);
+        Assert.Equal(first.Runs, byHandle.Profile.Runs);
         Assert.Equal(21, first.TotalCount);
         Assert.Equal(20, first.Runs.Count);
         Assert.Equal(2, first.Heroes[0].Rank);
@@ -185,9 +194,13 @@ public class PlayerProfileTests
             CancellationToken token
         )
         {
-            Assert.Equal(
-                $"/api/player/v1/players/{Ari}/public-profile",
-                request.RequestUri!.AbsolutePath
+            Assert.Contains(
+                request.RequestUri!.AbsolutePath,
+                new[]
+                {
+                    $"/api/player/v1/players/{Ari}/public-profile",
+                    "/api/player/v1/players/by-handle/ari-11111111/public-profile",
+                }
             );
             return Task.FromResult(
                 new HttpResponseMessage(Status)

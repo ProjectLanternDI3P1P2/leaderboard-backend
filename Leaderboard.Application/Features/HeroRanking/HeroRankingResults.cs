@@ -18,7 +18,8 @@ public sealed record HeroRankingEntry(
     bool IsPending,
     bool IsNew = false,
     long Score = 0,
-    long? SortValue = null
+    long? SortValue = null,
+    string? ProfileRef = null
 );
 
 public sealed record RankingStatusDetail(
