@@ -4,16 +4,23 @@ using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace Leaderboard.Infrastructure.Persistence.Repositories;
 
-/// <summary>Reads the active consolidated generation, or Development seed before the first rebuild.</summary>
+/// <summary>Reads the published ranking or the configured Development seed.</summary>
 public sealed class HeroRankingQueries(
     LeaderboardDbContext dbContext,
-    RankingCatalogue? catalogue = null
+    RankingCatalogue? catalogue = null,
+    IHostEnvironment? environment = null,
+    IConfiguration? configuration = null
 ) : IHeroRankingQueries
 {
     private static readonly RankingStatusDetail LiveDetail = new();
+    private readonly bool useDemoRanking =
+        environment?.IsDevelopment() == true
+        && configuration?.GetValue<bool>("DevelopmentSeed:UseDemoRanking") == true;
 
     private sealed record RankedHero(HeroRanking Hero, long Xp, long Score, long DungeonsCompleted);
 
@@ -174,8 +181,7 @@ public sealed class HeroRankingQueries(
     )
     {
         var live = await (
-            from state in dbContext.WarehouseState.AsNoTracking()
-            where state.Id == WarehouseState.SingletonId && state.ActiveGenerationId != null
+            from state in ActiveGeneration()
             join counter in HeroCounterStorage.ReadForHero(dbContext, heroId)
                 on state.ActiveGenerationId equals (Guid?)counter.GenerationId
                 into counters
@@ -260,11 +266,20 @@ public sealed class HeroRankingQueries(
         string? Rules
     );
 
-    // Read the pointer and rows in one statement. Publication can now remove an
-    // old snapshot, and an empty active generation must still hide the seed.
+    // A published generation remains authoritative even if it has no ranked heroes.
+    // Only the explicit Development override hides it from all hero reads.
+    private IQueryable<WarehouseState> ActiveGeneration() =>
+        dbContext
+            .WarehouseState.AsNoTracking()
+            .Where(state =>
+                !useDemoRanking
+                && state.Id == WarehouseState.SingletonId
+                && state.ActiveGenerationId != null
+            );
+
+    // Read the pointer and rows in one statement, even during publication.
     private IQueryable<ActiveHero> ActiveHeroes(IQueryable<HeroRankingSnapshot> snapshots) =>
-        from state in dbContext.WarehouseState.AsNoTracking()
-        where state.Id == WarehouseState.SingletonId && state.ActiveGenerationId != null
+        from state in ActiveGeneration()
         join snapshot in snapshots.AsNoTracking()
             on state.ActiveGenerationId equals (Guid?)snapshot.GenerationId
             into heroes
