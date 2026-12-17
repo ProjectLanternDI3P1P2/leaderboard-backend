@@ -16,35 +16,41 @@ namespace Leaderboard.Infrastructure.Migrations
                 table: "warehouse_run_participants",
                 type: "boolean",
                 nullable: false,
-                defaultValue: false);
+                defaultValue: false
+            );
 
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "ended_at",
                 table: "warehouse_run_participants",
                 type: "timestamp with time zone",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<long>(
                 name: "final_floor",
                 table: "warehouse_run_participants",
                 type: "bigint",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.AddColumn<string>(
                 name: "player_name",
                 table: "warehouse_hero_rankings",
                 type: "text",
-                nullable: true);
+                nullable: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "ix_run_history_hero",
                 table: "warehouse_run_participants",
-                columns: new[] { "generation_id", "hero_id", "dungeon_id", "game_session_id" });
+                columns: new[] { "generation_id", "hero_id", "dungeon_id", "game_session_id" }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "IX_hero_xp_awards_run_id_session_id_hero_id",
                 table: "hero_xp_awards",
-                columns: new[] { "run_id", "session_id", "hero_id" });
+                columns: new[] { "run_id", "session_id", "hero_id" }
+            );
         }
 
         /// <inheritdoc />
@@ -52,27 +58,21 @@ namespace Leaderboard.Infrastructure.Migrations
         {
             migrationBuilder.DropIndex(
                 name: "ix_run_history_hero",
-                table: "warehouse_run_participants");
+                table: "warehouse_run_participants"
+            );
 
             migrationBuilder.DropIndex(
                 name: "IX_hero_xp_awards_run_id_session_id_hero_id",
-                table: "hero_xp_awards");
+                table: "hero_xp_awards"
+            );
 
-            migrationBuilder.DropColumn(
-                name: "abandoned",
-                table: "warehouse_run_participants");
+            migrationBuilder.DropColumn(name: "abandoned", table: "warehouse_run_participants");
 
-            migrationBuilder.DropColumn(
-                name: "ended_at",
-                table: "warehouse_run_participants");
+            migrationBuilder.DropColumn(name: "ended_at", table: "warehouse_run_participants");
 
-            migrationBuilder.DropColumn(
-                name: "final_floor",
-                table: "warehouse_run_participants");
+            migrationBuilder.DropColumn(name: "final_floor", table: "warehouse_run_participants");
 
-            migrationBuilder.DropColumn(
-                name: "player_name",
-                table: "warehouse_hero_rankings");
+            migrationBuilder.DropColumn(name: "player_name", table: "warehouse_hero_rankings");
         }
     }
 }
