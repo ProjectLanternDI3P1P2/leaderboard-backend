@@ -250,6 +250,7 @@ public sealed class HeroDeletionTests
         Assert.Equal(expected, ranking.Entries.Select(hero => hero.HeroId));
         Assert.Equal(expected, personal.Entries.Select(hero => hero.HeroId));
         Assert.Equal(expected, personal.Me.Select(hero => hero.HeroId));
+        Assert.All(personal.Me, hero => Assert.Equal("Ari", hero.PlayerName));
     }
 
     private static async Task AssertMatchCountAsync(
@@ -288,7 +289,7 @@ internal sealed class SeededHeroProfiles(params string[] heroIds) : HttpMessageH
         var requested = await request.Content!.ReadFromJsonAsync<Guid[]>(cancellationToken);
         var profiles = requested!
             .Where(active.Contains)
-            .Select(id => new PlayerHeroProfile(id, "Fenn", "mage"));
+            .Select(id => new PlayerHeroProfile(id, "Fenn", "mage", "Ari"));
         return new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(profiles),

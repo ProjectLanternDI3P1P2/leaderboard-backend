@@ -29,6 +29,18 @@ public sealed class WarehouseRunParticipantConfiguration
         builder.Property(fact => fact.DungeonId).HasColumnName("dungeon_id");
         builder.Property(fact => fact.GameSessionId).HasColumnName("game_session_id");
         builder.Property(fact => fact.HeroId).HasColumnName("hero_id").HasMaxLength(128);
+        builder
+            .HasIndex(fact => new
+            {
+                fact.GenerationId,
+                fact.HeroId,
+                fact.DungeonId,
+                fact.GameSessionId,
+            })
+            .HasDatabaseName("ix_run_history_hero");
+        builder.Property(fact => fact.EndedAt).HasColumnName("ended_at");
+        builder.Property(fact => fact.FinalFloor).HasColumnName("final_floor");
+        builder.Property(fact => fact.Abandoned).HasColumnName("abandoned").HasDefaultValue(false);
         builder.Property(fact => fact.Won).HasColumnName("won");
     }
 }

@@ -183,6 +183,8 @@ public sealed class HeroMatchTests
             Assert.False(after.IsConsolidating);
             Assert.Equal(published.ConsolidatedAt, after.ConsolidatedAt);
             Assert.Equal(1, published.Entries[i].Runs);
+            var detail = await queries.GetDetailAsync(roster[i].HeroId, token);
+            Assert.Equal(i == 0 ? "victory" : "defeat", Assert.Single(detail!.LastRuns).Outcome);
             Assert.Equal(i == 0 ? 1d : 0d, published.Entries[i].WinRate);
             Assert.NotEqual(before.ConsolidatedAt, after.ConsolidatedAt);
             Assert.Equal(1, after.Statistics.Single(s => s.Key == "games_completed").Value);

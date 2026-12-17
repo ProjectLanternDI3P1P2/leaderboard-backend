@@ -6,6 +6,28 @@ public sealed class PlayerHeroProfilesClient(HttpClient client)
 {
     public bool IsConfigured => client.BaseAddress is not null;
 
+    public async Task<PublicPlayer?> ReadPublicPlayerAsync(Guid playerId, CancellationToken token)
+    {
+        if (!IsConfigured)
+            throw new HttpRequestException("Player API is unavailable.");
+        using var response = await client.GetAsync(
+            $"/api/player/v1/players/{playerId:D}/public-profile",
+            token
+        );
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return null;
+        response.EnsureSuccessStatusCode();
+        var profile = await response.Content.ReadFromJsonAsync<PublicPlayer>(token);
+        if (
+            profile?.PlayerId != playerId
+            || profile.Heroes is null
+            || profile.Counters is null
+            || profile.Heroes.Any(hero => hero.HeroId == Guid.Empty)
+        )
+            throw new InvalidDataException("Invalid Player profile.");
+        return profile;
+    }
+
     public async Task<Dictionary<Guid, DateTimeOffset>> ReadDeparturesAsync(
         Guid sessionId,
         Guid runId,
@@ -51,4 +73,22 @@ public sealed class PlayerHeroProfilesClient(HttpClient client)
     }
 }
 
-public sealed record PlayerHeroProfile(Guid HeroId, string Name, string ClassCode);
+public sealed record PlayerHeroProfile(
+    Guid HeroId,
+    string Name,
+    string ClassCode,
+    string? PlayerName = null
+);
+
+public sealed record PublicPlayer(
+    Guid PlayerId,
+    string DisplayName,
+    string PublicHandle,
+    int NewGamePlusLevel,
+    PublicHero[] Heroes,
+    PublicCounters Counters
+);
+
+public sealed record PublicHero(Guid HeroId, string Name, string ClassName, int Level);
+
+public sealed record PublicCounters(int CompletedSessionCount);

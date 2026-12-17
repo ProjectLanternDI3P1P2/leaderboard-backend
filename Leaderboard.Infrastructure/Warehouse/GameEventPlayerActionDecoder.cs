@@ -107,7 +107,10 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                         Guid.Parse(end.DungeonId),
                         Guid.Parse(end.GameSessionId),
                         actor.HeroId,
-                        end.Outcome == RunOutcome.Won
+                        end.Outcome == RunOutcome.Won,
+                        message.OccurredAt.ToDateTimeOffset(),
+                        end.FinalFloorNumber,
+                        end.Outcome == RunOutcome.Abandoned
                     ),
                     _ => null,
                 },

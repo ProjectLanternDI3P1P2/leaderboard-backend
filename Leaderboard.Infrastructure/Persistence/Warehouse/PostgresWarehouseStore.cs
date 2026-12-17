@@ -195,8 +195,8 @@ public sealed class PostgresWarehouseStore(
             FROM warehouse_player_action_statistics WHERE generation_id = {source};
 
             INSERT INTO warehouse_hero_rankings
-                (generation_id, hero_id, player_id, hero_name, hero_class_id, total_xp, level, first_seen_at, last_activity_at)
-            SELECT {target}, hero_id, player_id, hero_name, hero_class_id, total_xp, level, first_seen_at, last_activity_at
+                (generation_id, hero_id, player_id, player_name, hero_name, hero_class_id, total_xp, level, first_seen_at, last_activity_at)
+            SELECT {target}, hero_id, player_id, player_name, hero_name, hero_class_id, total_xp, level, first_seen_at, last_activity_at
             FROM warehouse_hero_rankings WHERE generation_id = {source};
 
             INSERT INTO warehouse_hero_lobby_statistics (generation_id, hero_id, lobbies_joined)
@@ -320,6 +320,7 @@ public sealed class PostgresWarehouseStore(
         foreach (HeroRankingSnapshot hero in ranking)
         {
             PlayerHeroProfile profile = profiles.Active[Guid.Parse(hero.HeroId)];
+            hero.PlayerName = profile.PlayerName;
             hero.HeroName = profile.Name;
             hero.HeroClassId = profile.ClassCode;
         }

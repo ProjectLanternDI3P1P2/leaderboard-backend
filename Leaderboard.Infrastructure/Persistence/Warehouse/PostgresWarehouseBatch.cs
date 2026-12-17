@@ -208,7 +208,7 @@ public sealed class PostgresWarehouseBatch(
     ) =>
         dbContext.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO warehouse_run_participants (generation_id, message_id, dungeon_id, game_session_id, hero_id, won)
+            INSERT INTO warehouse_run_participants (generation_id, message_id, dungeon_id, game_session_id, hero_id, won, ended_at, final_floor, abandoned)
             SELECT {generationId}, f.* FROM unnest(
                 {facts.Select(f => f.MessageId).ToArray()}, {facts.Select(f =>
                 f.DungeonId
@@ -216,7 +216,10 @@ public sealed class PostgresWarehouseBatch(
                 {facts.Select(f => f.GameSessionId).ToArray()}, {facts.Select(f =>
                 f.HeroId
             ).ToArray()},
-                {facts.Select(f => f.Won).ToArray()}
+                {facts.Select(f => f.Won).ToArray()},
+                {facts.Select(f => f.EndedAt).ToArray()},
+                {facts.Select(f => f.FinalFloor).ToArray()},
+                {facts.Select(f => f.Abandoned).ToArray()}
             ) AS f
             """,
             token
