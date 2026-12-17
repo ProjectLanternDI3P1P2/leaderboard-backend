@@ -74,6 +74,71 @@ public sealed class HeroRankingController(
         );
     }
 
+    [HttpGet("public/players/{reference}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> GetPublicPlayerProfile(
+        string reference,
+        CancellationToken cancellationToken,
+        [FromQuery] string? heroId = null,
+        [FromQuery] string? outcome = null,
+        [FromQuery] int page = 1
+    )
+    {
+        if (string.Equals(reference, "me", StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult<IActionResult>(NotFound());
+        return ReadProfileAsync(reference, heroId, outcome, page, cancellationToken);
+    }
+
+    [HttpGet("players/{playerId}/profile")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetPlayerProfile(
+        string playerId,
+        CancellationToken cancellationToken,
+        [FromQuery] string? heroId = null,
+        [FromQuery] string? outcome = null,
+        [FromQuery] int page = 1
+    )
+    {
+        string? user = Request.Headers["X-User-Id"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(user))
+            return Unauthorized();
+        if (playerId == "me")
+        {
+            var identity = await identities.ResolveAsync(user, cancellationToken);
+            if (!identity.IsAvailable)
+                return StatusCode(StatusCodes.Status503ServiceUnavailable);
+            if (identity.PlayerId is not Guid owner)
+                return NotFound();
+            playerId = owner.ToString("D");
+        }
+
+        return await ReadProfileAsync(playerId, heroId, outcome, page, cancellationToken);
+    }
+
+    private async Task<IActionResult> ReadProfileAsync(
+        string playerId,
+        string? heroId,
+        string? outcome,
+        int page,
+        CancellationToken cancellationToken
+    )
+    {
+        if (
+            page < 1
+            || outcome is not (null or "victory" or "defeat" or "abandoned")
+            || heroId?.Length > 128
+        )
+            return BadRequest("Invalid history filter.");
+
+        var result = await queries.GetProfileAsync(
+            new ProfileRequest(playerId, heroId, outcome, page),
+            cancellationToken
+        );
+        if (result.Unavailable)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        return result.Profile is null ? NotFound() : Ok(result.Profile);
+    }
+
     [HttpGet("heroes/{heroId}")]
     public async Task<IActionResult> GetHero(string heroId, CancellationToken cancellationToken)
     {

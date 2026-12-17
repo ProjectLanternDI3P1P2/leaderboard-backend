@@ -229,6 +229,15 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("player_id");
 
+                    b.Property<string>("PlayerName")
+                        .HasColumnType("text")
+                        .HasColumnName("player_name");
+
+                    b.Property<string>("PublicHandle")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("public_handle");
+
                     b.Property<long?>("Score")
                         .HasColumnType("bigint")
                         .HasColumnName("score");
@@ -336,6 +345,8 @@ namespace Leaderboard.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("HeroId", "TotalXpAfter");
+
+                    b.HasIndex("RunId", "SessionId", "HeroId");
 
                     b.ToTable("hero_xp_awards", (string)null);
                 });
@@ -634,9 +645,23 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasColumnType("character varying(128)")
                         .HasColumnName("hero_id");
 
+                    b.Property<bool>("Abandoned")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("abandoned");
+
                     b.Property<Guid>("DungeonId")
                         .HasColumnType("uuid")
                         .HasColumnName("dungeon_id");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<long?>("FinalFloor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("final_floor");
 
                     b.Property<Guid>("GameSessionId")
                         .HasColumnType("uuid")
@@ -650,6 +675,9 @@ namespace Leaderboard.Infrastructure.Migrations
 
                     b.HasIndex("GenerationId", "DungeonId", "GameSessionId")
                         .HasDatabaseName("ix_warehouse_run_participants_run");
+
+                    b.HasIndex("GenerationId", "HeroId", "DungeonId", "GameSessionId")
+                        .HasDatabaseName("ix_run_history_hero");
 
                     b.ToTable("warehouse_run_participants", (string)null);
                 });

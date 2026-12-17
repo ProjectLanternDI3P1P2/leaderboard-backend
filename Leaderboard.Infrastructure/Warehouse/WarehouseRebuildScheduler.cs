@@ -42,7 +42,7 @@ public sealed class WarehouseRebuildScheduler(
                 || progress.RankingRules == (catalogue ?? RankingCatalogue.Default).Rules
             )
             && !await HasNewEventsAsync(progress, now, cancellationToken)
-            && !await HasMissingHeroesAsync(cancellationToken)
+            && !await HasProfileChangesAsync(cancellationToken)
         )
             return;
 
@@ -174,14 +174,34 @@ public sealed class WarehouseRebuildScheduler(
             )
             .ToArrayAsync(token);
 
-    private async Task<bool> HasMissingHeroesAsync(CancellationToken token)
+    private async Task<bool> HasProfileChangesAsync(CancellationToken token)
     {
         // Player deletion need not produce a new raw game event.
         if (heroProfiles?.IsConfigured != true)
             return false;
 
         var profiles = await WarehouseHeroProfiles.ReadAsync(dbContext, heroProfiles, token);
-        return profiles.Missing.Length > 0;
+        if (profiles.Missing.Length > 0)
+            return true;
+
+        // Backfill handles on existing publications and remove links when an account
+        // becomes private, even if the player has not played another game.
+        var published = await (
+            from hero in dbContext.HeroRankingSnapshots
+            join state in dbContext.WarehouseState
+                on hero.GenerationId equals state.ActiveGenerationId
+            select new
+            {
+                hero.HeroId,
+                hero.PublicHandle,
+                hero.PlayerName,
+            }
+        ).ToListAsync(token);
+        return published.Any(row =>
+            Guid.TryParse(row.HeroId, out var id)
+            && profiles.Active.TryGetValue(id, out var profile)
+            && (profile.PublicHandle != row.PublicHandle || profile.PlayerName != row.PlayerName)
+        );
     }
 
     private Task<RebuildProgress> ReadProgressAsync(CancellationToken cancellationToken) =>

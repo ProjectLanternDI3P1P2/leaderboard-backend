@@ -367,6 +367,61 @@ public sealed class HeroRankingControllerTests
         );
     }
 
+    [Fact]
+    public async Task Player_profiles_require_authentication_and_validate_history_filters()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
+        var anonymous = CreateController(queries.Object);
+        Assert.IsType<UnauthorizedResult>(await anonymous.GetPlayerProfile(OwnerId, token));
+        var controller = CreateController(
+            queries.Object,
+            "keycloak-subject",
+            identities: Lookup(OwnerId)
+        );
+        Assert.IsType<BadRequestObjectResult>(
+            await controller.GetPlayerProfile("me", token, page: 0)
+        );
+        Assert.IsType<BadRequestObjectResult>(
+            await controller.GetPlayerProfile("me", token, outcome: "unknown")
+        );
+        queries
+            .Setup(q => q.GetProfileAsync(new ProfileRequest(OwnerId, null, null, 1), token))
+            .ReturnsAsync(new ProfileResult(null));
+        Assert.IsType<NotFoundResult>(await controller.GetPlayerProfile("me", token));
+    }
+
+    [Fact]
+    public async Task Public_profile_uses_no_identity_and_never_resolves_me()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
+        var controller = CreateController(queries.Object);
+        const string handle = "ari-11111111";
+        Assert.IsType<NotFoundResult>(await controller.GetPublicPlayerProfile("me", token));
+        Assert.IsType<BadRequestObjectResult>(
+            await controller.GetPublicPlayerProfile(handle, token, page: 0)
+        );
+        Assert.IsType<BadRequestObjectResult>(
+            await controller.GetPublicPlayerProfile(handle, token, outcome: "other")
+        );
+        var profile = new PlayerProfile("Ari", handle, 1, 0, [], [], 0, 2, 20, false, handle);
+        queries
+            .Setup(q => q.GetProfileAsync(new ProfileRequest(handle, "h", "victory", 2), token))
+            .ReturnsAsync(new ProfileResult(profile));
+        var result = await controller.GetPublicPlayerProfile(handle, token, "h", "victory", 2);
+        Assert.Same(profile, Assert.IsType<OkObjectResult>(result).Value);
+        queries
+            .Setup(q => q.GetProfileAsync(new ProfileRequest(OwnerId, null, null, 1), token))
+            .ReturnsAsync(new ProfileResult(null, true));
+        Assert.Equal(
+            503,
+            Assert
+                .IsType<StatusCodeResult>(await controller.GetPublicPlayerProfile(OwnerId, token))
+                .StatusCode
+        );
+    }
+
     private static Mock<IHeroRankingQueries> QueriesWithHero()
     {
         var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);

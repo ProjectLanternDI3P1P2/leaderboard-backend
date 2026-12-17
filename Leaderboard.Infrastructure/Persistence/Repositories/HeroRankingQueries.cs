@@ -2,20 +2,35 @@ using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.ValueObjects;
+using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace Leaderboard.Infrastructure.Persistence.Repositories;
 
-/// <summary>Reads the active consolidated generation, or Development seed before the first rebuild.</summary>
-public sealed class HeroRankingQueries(
+/// <summary>Reads the published ranking or the configured Development seed.</summary>
+public sealed partial class HeroRankingQueries(
     LeaderboardDbContext dbContext,
-    RankingCatalogue? catalogue = null
+    RankingCatalogue? catalogue = null,
+    IHostEnvironment? environment = null,
+    IConfiguration? configuration = null,
+    PlayerHeroProfilesClient? profiles = null
 ) : IHeroRankingQueries
 {
     private static readonly RankingStatusDetail LiveDetail = new();
+    private readonly bool useDemoRanking =
+        environment?.IsDevelopment() == true
+        && configuration?.GetValue<bool>("DevelopmentSeed:UseDemoRanking") == true;
 
-    private sealed record RankedHero(HeroRanking Hero, long Xp, long Score, long DungeonsCompleted);
+    private sealed record RankedHero(
+        HeroRanking Hero,
+        long Xp,
+        long Score,
+        long DungeonsCompleted,
+        string? ProfileRef
+    );
 
     private sealed record RankingData(
         List<RankedHero> Heroes,
@@ -114,34 +129,11 @@ public sealed class HeroRankingQueries(
         int bossesDefeated = liveBosses is { } count
             ? (int)Math.Min(int.MaxValue, count)
             : (int)Math.Floor(hero.Runs * hero.WinRate);
-        var runs = new List<HeroRun>();
-        if (hero.LastActivityAt is { } activity)
-        {
-            for (int index = 0; index < Math.Min(4, hero.Runs); index++)
-            {
-                int cycle = (hero.Runs + index) % 5;
-                string outcome =
-                    cycle < 3 ? "victory"
-                    : cycle == 3 ? "defeat"
-                    : "abandoned";
-                int room =
-                    outcome == "victory" ? 12
-                    : outcome == "defeat" ? 7
-                    : 3;
-                runs.Add(
-                    new HeroRun(
-                        outcome,
-                        room,
-                        12,
-                        outcome == "victory" ? "The Hollow King" : null,
-                        outcome == "victory" ? 1200
-                            : outcome == "defeat" ? 400
-                            : 0,
-                        activity.AddHours(-index * 4)
-                    )
-                );
-            }
-        }
+        RunPage history = new([], 0, 0);
+        if (isLive)
+            history = await ReadRunsAsync([heroId], null, 1, 4, cancellationToken);
+        else if (environment?.IsDevelopment() == true)
+            history = PageDemoRuns([hero], null, 1, 4);
 
         HeroProgress progress = isLive
             ? HeroProgress.FromTotal(hero.AllTimeXp)
@@ -159,12 +151,11 @@ public sealed class HeroRankingQueries(
             hero.CreatedAt,
             progress.IntoLevel,
             progress.ForNextLevel,
-            runs,
+            history.Runs,
             bossesDefeated,
-            hero.Runs == 0 ? 0
-                : bossesDefeated > 0 ? 12
-                : 3,
-            hero.PlayerId
+            history.DeepestFloor,
+            hero.PlayerId,
+            !isLive
         );
     }
 
@@ -174,8 +165,7 @@ public sealed class HeroRankingQueries(
     )
     {
         var live = await (
-            from state in dbContext.WarehouseState.AsNoTracking()
-            where state.Id == WarehouseState.SingletonId && state.ActiveGenerationId != null
+            from state in ActiveGeneration()
             join counter in HeroCounterStorage.ReadForHero(dbContext, heroId)
                 on state.ActiveGenerationId equals (Guid?)counter.GenerationId
                 into counters
@@ -260,11 +250,20 @@ public sealed class HeroRankingQueries(
         string? Rules
     );
 
-    // Read the pointer and rows in one statement. Publication can now remove an
-    // old snapshot, and an empty active generation must still hide the seed.
+    // A published generation remains authoritative even if it has no ranked heroes.
+    // Only the explicit Development override hides it from all hero reads.
+    private IQueryable<WarehouseState> ActiveGeneration() =>
+        dbContext
+            .WarehouseState.AsNoTracking()
+            .Where(state =>
+                !useDemoRanking
+                && state.Id == WarehouseState.SingletonId
+                && state.ActiveGenerationId != null
+            );
+
+    // Read the pointer and rows in one statement, even during publication.
     private IQueryable<ActiveHero> ActiveHeroes(IQueryable<HeroRankingSnapshot> snapshots) =>
-        from state in dbContext.WarehouseState.AsNoTracking()
-        where state.Id == WarehouseState.SingletonId && state.ActiveGenerationId != null
+        from state in ActiveGeneration()
         join snapshot in snapshots.AsNoTracking()
             on state.ActiveGenerationId equals (Guid?)snapshot.GenerationId
             into heroes
@@ -324,7 +323,8 @@ public sealed class HeroRankingQueries(
                         FromSnapshot(row.Snapshot!, row.ActivatedAt, row.Matches),
                         row.Snapshot!.TotalXp,
                         row.Snapshot.Score ?? row.Snapshot.TotalXp,
-                        row.Matches?.DungeonsCompleted ?? 0
+                        row.Matches?.DungeonsCompleted ?? 0,
+                        row.Snapshot.PublicHandle
                     ))
                     .ToList(),
                 live[0].ActivatedAt,
@@ -469,7 +469,7 @@ public sealed class HeroRankingQueries(
         return rows;
     }
 
-    private static RankedHero SeedScore(
+    private RankedHero SeedScore(
         HeroRanking hero,
         long xp,
         RankingCatalogue rules,
@@ -489,7 +489,13 @@ public sealed class HeroRankingQueries(
             .Sum(statistic =>
                 checked(values.GetValueOrDefault(statistic.Key) * statistic.Multiplier)
             );
-        return new RankedHero(hero, xp, score, values[HeroCounterDefinition.DungeonsCompleted]);
+        return new RankedHero(
+            hero,
+            xp,
+            score,
+            values[HeroCounterDefinition.DungeonsCompleted],
+            environment?.IsDevelopment() == true ? hero.PlayerId : null
+        );
     }
 
     private static HeroRanking FromPeriodScore(HeroRanking hero, HeroPeriodScore score) =>
@@ -520,6 +526,7 @@ public sealed class HeroRankingQueries(
                 ? snapshot.HeroClassId
                 : "unknown",
             PlayerId = snapshot.PlayerId,
+            PlayerName = snapshot.PlayerName,
             AllTimeXp = snapshot.TotalXp,
             Runs = (int)Math.Min(int.MaxValue, matches?.GamesCompleted ?? 0),
             WinRate = matches is { GamesCompleted: > 0 }
@@ -649,6 +656,7 @@ public sealed class HeroRankingQueries(
                         item.Hero.PlayerId,
                         item.Hero.PlayerName,
                         item.Hero.IsPending,
+                        ProfileRef: item.ProfileRef,
                         Score: item.Score,
                         SortValue: sort == HeroCounterDefinition.DungeonsCompleted
                             ? item.DungeonsCompleted

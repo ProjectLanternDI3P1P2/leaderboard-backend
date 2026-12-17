@@ -15,9 +15,8 @@ Leaderboard stores event-derived player statistics and a hero ranking table.
 In Development only, an idempotent seed adds 220 demonstration heroes. Three
 belong to the local Keycloak `demo` account configured in
 `appsettings.Development.json` and use the same hero IDs as Player's Development
-roster; other accounts do not inherit them. These rows
-and their 15 persisted statistics per hero are demonstration data; hero event
-projection remains to be implemented.
+roster. Other accounts do not inherit them. Three heroes simulate deleted
+accounts, leaving 217 visible heroes with 15 demonstration statistics each.
 
 Vocabulary is defined in [CONTEXT.md](./CONTEXT.md). Shared technical choices are
 recorded in [BACKEND_TECHNICAL_DECISIONS.md](./docs/BACKEND_TECHNICAL_DECISIONS.md),
@@ -158,6 +157,36 @@ until the new one is complete.
 | `GET /api/leaderboard/v1/leaderboard?page=1&pageSize=20` | League table, from the last consolidated generation |
 | `GET /api/leaderboard/v1/public?page=1&pageSize=50` | Public hero ranking, 50 heroes per page by descending score, with stable hero-ID ties |
 
+### Player profiles and run history
+
+Anyone can request `GET /api/leaderboard/v1/public/players/{reference}` with a
+Player UUID or public handle. The public ranking supplies `profileRef` on linked
+rows while keeping `playerId` null. Only the authenticated compatibility route
+`GET /api/leaderboard/v1/players/{playerId}/profile` resolves `me`.
+
+Deploy Player's batch handle support first. Apply the `PublicProfileHandle`
+migration before rolling out Leaderboard. The periodic worker detects missing
+or changed handles even without new events. Existing links appear on publication.
+Development seed rows use the demo reference while demo mode is active.
+
+ Optional filters are `heroId`, `outcome` (victory,
+defeat or abandoned) and `page` (starting at 1). The response includes all
+active heroes, their all-time ranks and statistics, and 20 runs per page in
+descending order of completion. A missing player or a hero outside their active
+roster returns 404. An unavailable Player service returns 503.
+
+Deploy Player with hero IDs in public profiles before applying the
+`PlayerRunHistory` migration and updating Leaderboard. The warehouse scheduler
+replays retained events once for version 6. Until publication, old facts without
+completion times are omitted. Each hero gets one entry per distinct terminal
+message. A starting hero absent from a winning roster receives a defeat.
+The XP shown is the sum of recorded combat credits for that hero, session and run.
+The preview uses the same query for its four rows. Both views use `finalFloor`
+from Dungeon. This replaces the simulated room and boss fields in the preview.
+Development seed history is labelled with `isDemo`.
+
+### Ranking queries
+
 The public ranking accepts the same query controls as the authenticated hero
 ranking. `class` accepts `warrior`, `shaman` or `mage`. `period` accepts
 `all-time` (default), `season` or `week`. `search` matches hero and player
@@ -178,9 +207,14 @@ seed provides period-specific rows.
 
 The hero ranking projection reads validated `HeroCreated`, `XpAwarded` and `LevelUp`
 events. A rebuild publishes hero scores only when its generation completes; an
-interrupted rebuild leaves the previous generation visible. An empty completed
-generation yields an empty ranking. Before the first completed rebuild, Development
-shows seeded heroes with an owner.
+interrupted rebuild leaves the previous generation visible. After publication, even an empty
+generation takes precedence over the Development seed. Before the first
+publication, Development shows seeded heroes with an owner.
+
+For a presentation, set `DevelopmentSeed__UseDemoRanking=true` in Development
+to keep the public and personal rankings, hero details and statistics on the
+seed across rebuilds. Event processing and publication continue in the background.
+The setting defaults to false and is ignored outside Development.
 
 ### Scoring rules
 
