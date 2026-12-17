@@ -68,6 +68,11 @@ public static class GameEventContract
                 GameEventEnvelope.PayloadOneofCase.HeroCreated
             ),
             new(
+                "player.account-deleted",
+                ProducerSquad.Player,
+                GameEventEnvelope.PayloadOneofCase.PlayerAccountDeleted
+            ),
+            new(
                 "player.game-session-participant-joined",
                 ProducerSquad.Player,
                 GameEventEnvelope.PayloadOneofCase.ParticipantJoined
