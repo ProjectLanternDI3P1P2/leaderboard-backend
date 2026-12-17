@@ -74,10 +74,9 @@ public sealed record PublicHeroRanking(
 
 public sealed record HeroRun(
     string Outcome,
-    int Room,
-    int MaxRoom,
-    string? Boss,
-    int Xp,
+    string HeroId,
+    long FinalFloor,
+    long Xp,
     DateTimeOffset EndedAt
 );
 
@@ -92,8 +91,9 @@ public sealed record HeroRankingDetail(
     long XpForNextLevel,
     IReadOnlyList<HeroRun> LastRuns,
     int BossesDefeated,
-    int DeepestRoom,
-    string? PlayerId
+    long DeepestFloor,
+    string? PlayerId,
+    bool IsDemo = false
 );
 
 public sealed record HeroStatistic(string Key, long Value);
@@ -126,6 +126,10 @@ public interface IHeroRankingQueries
         string sort,
         int page,
         int pageSize,
+        CancellationToken cancellationToken
+    );
+    Task<ProfileResult> GetProfileAsync(
+        ProfileRequest request,
         CancellationToken cancellationToken
     );
     Task<HeroRankingDetail?> GetDetailAsync(string heroId, CancellationToken cancellationToken);

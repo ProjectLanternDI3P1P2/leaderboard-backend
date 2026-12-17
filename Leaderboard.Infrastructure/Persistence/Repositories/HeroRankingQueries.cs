@@ -2,6 +2,7 @@ using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.ValueObjects;
+using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -10,11 +11,12 @@ using Microsoft.Extensions.Hosting;
 namespace Leaderboard.Infrastructure.Persistence.Repositories;
 
 /// <summary>Reads the published ranking or the configured Development seed.</summary>
-public sealed class HeroRankingQueries(
+public sealed partial class HeroRankingQueries(
     LeaderboardDbContext dbContext,
     RankingCatalogue? catalogue = null,
     IHostEnvironment? environment = null,
-    IConfiguration? configuration = null
+    IConfiguration? configuration = null,
+    PlayerHeroProfilesClient? profiles = null
 ) : IHeroRankingQueries
 {
     private static readonly RankingStatusDetail LiveDetail = new();
@@ -121,34 +123,11 @@ public sealed class HeroRankingQueries(
         int bossesDefeated = liveBosses is { } count
             ? (int)Math.Min(int.MaxValue, count)
             : (int)Math.Floor(hero.Runs * hero.WinRate);
-        var runs = new List<HeroRun>();
-        if (hero.LastActivityAt is { } activity)
-        {
-            for (int index = 0; index < Math.Min(4, hero.Runs); index++)
-            {
-                int cycle = (hero.Runs + index) % 5;
-                string outcome =
-                    cycle < 3 ? "victory"
-                    : cycle == 3 ? "defeat"
-                    : "abandoned";
-                int room =
-                    outcome == "victory" ? 12
-                    : outcome == "defeat" ? 7
-                    : 3;
-                runs.Add(
-                    new HeroRun(
-                        outcome,
-                        room,
-                        12,
-                        outcome == "victory" ? "The Hollow King" : null,
-                        outcome == "victory" ? 1200
-                            : outcome == "defeat" ? 400
-                            : 0,
-                        activity.AddHours(-index * 4)
-                    )
-                );
-            }
-        }
+        RunPage history = new([], 0, 0);
+        if (isLive)
+            history = await ReadRunsAsync([heroId], null, 1, 4, cancellationToken);
+        else if (environment?.IsDevelopment() == true)
+            history = PageDemoRuns([hero], null, 1, 4);
 
         HeroProgress progress = isLive
             ? HeroProgress.FromTotal(hero.AllTimeXp)
@@ -166,12 +145,11 @@ public sealed class HeroRankingQueries(
             hero.CreatedAt,
             progress.IntoLevel,
             progress.ForNextLevel,
-            runs,
+            history.Runs,
             bossesDefeated,
-            hero.Runs == 0 ? 0
-                : bossesDefeated > 0 ? 12
-                : 3,
-            hero.PlayerId
+            history.DeepestFloor,
+            hero.PlayerId,
+            !isLive
         );
     }
 
@@ -535,6 +513,7 @@ public sealed class HeroRankingQueries(
                 ? snapshot.HeroClassId
                 : "unknown",
             PlayerId = snapshot.PlayerId,
+            PlayerName = snapshot.PlayerName,
             AllTimeXp = snapshot.TotalXp,
             Runs = (int)Math.Min(int.MaxValue, matches?.GamesCompleted ?? 0),
             WinRate = matches is { GamesCompleted: > 0 }

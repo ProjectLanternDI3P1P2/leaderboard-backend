@@ -367,6 +367,30 @@ public sealed class HeroRankingControllerTests
         );
     }
 
+    [Fact]
+    public async Task Player_profiles_require_authentication_and_validate_history_filters()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
+        var anonymous = CreateController(queries.Object);
+        Assert.IsType<UnauthorizedResult>(await anonymous.GetPlayerProfile(OwnerId, token));
+        var controller = CreateController(
+            queries.Object,
+            "keycloak-subject",
+            identities: Lookup(OwnerId)
+        );
+        Assert.IsType<BadRequestObjectResult>(
+            await controller.GetPlayerProfile("me", token, page: 0)
+        );
+        Assert.IsType<BadRequestObjectResult>(
+            await controller.GetPlayerProfile("me", token, outcome: "unknown")
+        );
+        queries
+            .Setup(q => q.GetProfileAsync(new ProfileRequest(OwnerId, null, null, 1), token))
+            .ReturnsAsync(new ProfileResult(null));
+        Assert.IsType<NotFoundResult>(await controller.GetPlayerProfile("me", token));
+    }
+
     private static Mock<IHeroRankingQueries> QueriesWithHero()
     {
         var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);

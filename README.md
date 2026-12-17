@@ -157,6 +157,27 @@ until the new one is complete.
 | `GET /api/leaderboard/v1/leaderboard?page=1&pageSize=20` | League table, from the last consolidated generation |
 | `GET /api/leaderboard/v1/public?page=1&pageSize=50` | Public hero ranking, 50 heroes per page by descending score, with stable hero-ID ties |
 
+### Player profiles and run history
+
+Signed-in visitors can request `GET /api/leaderboard/v1/players/{playerId}/profile`.
+Use a Player UUID or `me`. Optional filters are `heroId`, `outcome` (victory,
+defeat or abandoned) and `page` (starting at 1). The response includes all
+active heroes, their all-time ranks and statistics, and 20 runs per page in
+descending order of completion. A missing player or a hero outside their active
+roster returns 404. An unavailable Player service returns 503.
+
+Deploy Player with hero IDs in public profiles before applying the
+`PlayerRunHistory` migration and updating Leaderboard. The warehouse scheduler
+replays retained events once for version 6. Until publication, old facts without
+completion times are omitted. Each hero gets one entry per distinct terminal
+message. A starting hero absent from a winning roster receives a defeat.
+The XP shown is the sum of recorded combat credits for that hero, session and run.
+The preview uses the same query for its four rows. Both views use `finalFloor`
+from Dungeon. This replaces the simulated room and boss fields in the preview.
+Development seed history is labelled with `isDemo`.
+
+### Ranking queries
+
 The public ranking accepts the same query controls as the authenticated hero
 ranking. `class` accepts `warrior`, `shaman` or `mage`. `period` accepts
 `all-time` (default), `season` or `week`. `search` matches hero and player

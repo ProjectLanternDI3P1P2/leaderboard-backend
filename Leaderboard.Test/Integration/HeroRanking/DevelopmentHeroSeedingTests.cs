@@ -108,6 +108,21 @@ public sealed class DevelopmentHeroSeedingTests
         var detail = await queries.GetDetailAsync(DemoWarriorId, token);
         Assert.NotNull(detail);
         Assert.Equal(expectDemo ? "Aldric" : hero.HeroName, detail.HeroName);
+        if (expectDemo)
+        {
+            var profile = (
+                await queries.GetProfileAsync(new(DemoPlayerId, DemoWarriorId, null, 1), token)
+            ).Profile!;
+            Assert.True(profile.IsDemo);
+            Assert.Equal(3, profile.Heroes.Count);
+            Assert.Equal(20, profile.Runs.Count);
+            Assert.Equal(detail.LastRuns, profile.Runs.Take(4));
+            var other = (
+                await queries.GetProfileAsync(new("demo-player-001", null, null, 1), token)
+            ).Profile!;
+            Assert.True(other.IsDemo);
+            Assert.True(other.TotalCount > 20);
+        }
         Assert.Equal(expectDemo, (await queries.GetStatisticsAsync(DemoWarriorId, token)).IsDemo);
     }
 

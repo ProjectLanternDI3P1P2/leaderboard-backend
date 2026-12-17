@@ -25,5 +25,8 @@ public sealed record RunParticipation(
     Guid DungeonId,
     Guid GameSessionId,
     string HeroId,
-    bool? Won
+    bool? Won,
+    DateTimeOffset? EndedAt = null,
+    long? FinalFloor = null,
+    bool Abandoned = false
 );

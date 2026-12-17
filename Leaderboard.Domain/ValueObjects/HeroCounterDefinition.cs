@@ -15,7 +15,9 @@ public sealed record HeroCounterDefinition(string Key, string? EventType, int In
 
     // Older generations lack defeated monster counts. Backfill once before copying them.
     public const int BossVersion = 5;
-    public const int CurrentVersion = BossVersion;
+
+    // Replay pre-v6 participations once to recover dates, final floors and abandonments.
+    public const int CurrentVersion = 6;
 
     /// <summary>Counters exposed by the hero profile. Boss kills are used in rankings.</summary>
     public static IReadOnlyList<HeroCounterDefinition> All { get; } =

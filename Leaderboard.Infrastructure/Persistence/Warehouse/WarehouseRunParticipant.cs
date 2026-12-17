@@ -8,5 +8,8 @@ public sealed class WarehouseRunParticipant
     public Guid DungeonId { get; init; }
     public Guid GameSessionId { get; init; }
     public required string HeroId { get; init; }
+    public DateTimeOffset? EndedAt { get; init; }
+    public long? FinalFloor { get; init; }
+    public bool Abandoned { get; init; }
     public bool? Won { get; init; }
 }
