@@ -139,6 +139,29 @@ public sealed class HeroRankingController(
         return result.Profile is null ? NotFound() : Ok(result.Profile);
     }
 
+    [HttpGet("heroes/progress")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetHeroProgress(
+        [FromQuery(Name = "heroId")] string[] heroIds,
+        CancellationToken cancellationToken
+    )
+    {
+        if (string.IsNullOrWhiteSpace(Request.Headers["X-User-Id"].FirstOrDefault()))
+            return Unauthorized();
+        if (heroIds.Length is < 1 or > 10)
+            return BadRequest("Between 1 and 10 hero IDs are required.");
+
+        var ids = new List<Guid>();
+        foreach (string heroId in heroIds)
+        {
+            if (!Guid.TryParse(heroId, out Guid id) || id == Guid.Empty)
+                return BadRequest("Invalid hero ID.");
+            ids.Add(id);
+        }
+
+        return Ok(await queries.GetProgressAsync(ids, cancellationToken));
+    }
+
     [HttpGet("heroes/{heroId}")]
     public async Task<IActionResult> GetHero(string heroId, CancellationToken cancellationToken)
     {
