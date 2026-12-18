@@ -62,6 +62,7 @@ services:
       RawEventConsumer__Enabled: "true"
     ports:
       - "8080:8080"
+      - "127.0.0.1:8081:8081"
 
   rabbitmq:
     image: rabbitmq:4-management-alpine

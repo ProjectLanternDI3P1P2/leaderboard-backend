@@ -36,6 +36,8 @@ public static class BuilderExtension
             .AddJsonOptions(options =>
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter())
             );
+        // Internal gRPC for the other services (ADR-GLOB-001), on its own HTTP/2 port.
+        builder.Services.AddGrpc();
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddOpenApi();
         builder.Services.AddHealthChecks();
