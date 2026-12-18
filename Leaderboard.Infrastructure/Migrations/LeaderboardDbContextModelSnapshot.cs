@@ -58,6 +58,18 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasDefaultValue(0L)
                         .HasColumnName("games_completed");
 
+                    b.Property<long>("RunsInParty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("runs_in_party");
+
+                    b.Property<long>("RunsSolo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("runs_solo");
+
                     b.Property<long>("SecondaryBossesKilled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")

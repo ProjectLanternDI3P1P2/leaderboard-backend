@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package leaderboard.v1;
+
+option csharp_namespace = "Leaderboard.Contracts.V1";
+
+// Contract owned by the Leaderboard microservice. Field numbers are permanent:
+// do not reuse a deleted number; reserve it instead.
+
+// Internal surface used by Player to match heroes of a similar level of play. Reads the active
+// generation of the warehouse; never writes.
+service LeaderboardRankService {
+  // Where a hero stands in the ranking: its position, and how many heroes are ranked.
+  // A hero with no score yet, or unknown, is simply not ranked: that is an answer, not an error.
+  // Errors: INVALID_ARGUMENT for a malformed hero_id.
+  rpc GetHeroRank (GetHeroRankRequest) returns (GetHeroRankReply);
+}
+
+message GetHeroRankRequest {
+  // RFC 4122 textual UUID of the hero, owned by Player.
+  string hero_id = 1;
+}
+
+message GetHeroRankReply {
+  // False when the hero has no score and no experience yet, or when no generation is published.
+  bool ranked = 1;
+  // 1 is the best hero. 0 when not ranked.
+  int64 rank = 2;
+  // Heroes with a score or experience in the active generation: the size of the ranking.
+  int64 ranked_heroes = 3;
+}
