@@ -156,6 +156,7 @@ until the new one is complete.
 | `GET /api/leaderboard/v1/players/{playerId}/statistics` | Statistics of a player, from the last consolidated generation |
 | `GET /api/leaderboard/v1/leaderboard?page=1&pageSize=20` | League table, from the last consolidated generation |
 | `GET /api/leaderboard/v1/public?page=1&pageSize=50` | Public hero ranking, 50 heroes per page by descending score, with stable hero-ID ties |
+| `GET /api/leaderboard/v1/heroes/progress?heroId={id}&heroId={id}` | Live level and XP of 1 to 10 heroes, with their last credited combat |
 
 ### Player profiles and run history
 
@@ -184,6 +185,29 @@ The XP shown is the sum of recorded combat credits for that hero, session and ru
 The preview uses the same query for its four rows. Both views use `finalFloor`
 from Dungeon. This replaces the simulated room and boss fields in the preview.
 Development seed history is labelled with `isDemo`.
+
+### Live hero progress
+
+`GET /api/leaderboard/v1/heroes/progress` reads the XP ledger instead of the
+published ranking, so it is exact as soon as a combat is credited. It requires
+`X-User-Id` (401) and 1 to 10 valid `heroId` values (400). The response has one
+entry per distinct hero, in the order asked, and is never cached:
+
+```json
+[
+  {
+    "heroId": "1f1e7721-e9bc-4ac4-a53c-86952e8a889f",
+    "level": 2,
+    "xpIntoLevel": 340,
+    "xpForNextLevel": 2200,
+    "lastCombatId": "0b0f4f0e-3c1d-4a53-9d0a-6f1f8f1f2a11",
+    "lastCombatXp": 118
+  }
+]
+```
+
+A hero without credited XP, or an unknown one, is level 1 with 0 of 1000 XP and
+both `last…` fields null.
 
 ### Ranking queries
 
