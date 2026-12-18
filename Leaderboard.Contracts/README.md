@@ -4,10 +4,10 @@ Contrat d'entrée commun de Leaderboard pour les services Dungeon, Combat, Playe
 Rewards et Progression. Les cinq services ciblent .NET 10 et installent le même
 package pour construire leurs événements.
 
-Le package fournit `GameEventEnvelope`, les 16 événements typés, leurs structures
+Le package fournit `GameEventEnvelope`, les 17 événements typés, leurs structures
 partagées et `GameEventContract.Validate`. Les classes C# sont déjà générées ;
-les fichiers `.proto` sont aussi fournis dans `proto/`. `Google.Protobuf` est la
-seule dépendance d'exécution. Le package ne contient aucun accès aux bases ni client RabbitMQ.
+les fichiers `.proto` sont aussi fournis dans `proto/`. Le service de classement `LeaderboardRankService` est disponible dans
+`Leaderboard.Contracts.V1`. Les dépendances d'exécution sont `Google.Protobuf` et `Grpc.Core.Api`. Le package ne contient aucun accès aux bases ni client RabbitMQ.
 
 Utiliser `Leaderboard.Contracts.Collection.V1`. Le namespace historique
 `Leaderboard.Contracts.Events.V1` est encore présent pour compatibilité du package ;

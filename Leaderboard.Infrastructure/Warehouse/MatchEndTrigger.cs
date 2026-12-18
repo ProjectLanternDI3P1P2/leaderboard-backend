@@ -1,3 +1,4 @@
+using Leaderboard.Contracts.Collection.V1;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,7 @@ public sealed class MatchEndTrigger(IServiceScopeFactory scopeFactory) : IDispos
                 item
                     is {
                         ParseStatus: "Valid",
-                        Type: "dungeon.dungeon-run-ended",
+                        Type: "dungeon.dungeon-run-ended" or "player.account-deleted",
                         Version: 1,
                         MessageId: not null
                     }
@@ -34,6 +35,39 @@ public sealed class MatchEndTrigger(IServiceScopeFactory scopeFactory) : IDispos
         DateTimeOffset[] receipts = ends.Select(item => item.ReceivedAt).ToArray();
         await using var scope = scopeFactory.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<LeaderboardDbContext>();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
+        string[] deletedPlayers = ends.Where(item => item.Type == "player.account-deleted")
+            .Select(item =>
+                GameEventEnvelope.Parser.ParseFrom(item.Payload).PlayerAccountDeleted.PlayerId
+            )
+            .Distinct()
+            .ToArray();
+        if (deletedPlayers.Length > 0)
+        {
+            await dbContext
+                .HeroRankingSnapshots.Where(hero =>
+                    hero.PlayerId != null && deletedPlayers.Contains(hero.PlayerId)
+                )
+                .ExecuteUpdateAsync(
+                    update =>
+                        update
+                            .SetProperty(hero => hero.HeroName, "Anonymous hero")
+                            .SetProperty(hero => hero.PlayerName, (string?)null)
+                            .SetProperty(hero => hero.PublicHandle, (string?)null),
+                    token
+                );
+            await dbContext
+                .HeroRankings.Where(hero =>
+                    hero.PlayerId != null && deletedPlayers.Contains(hero.PlayerId)
+                )
+                .ExecuteUpdateAsync(
+                    update =>
+                        update
+                            .SetProperty(hero => hero.HeroName, "Anonymous hero")
+                            .SetProperty(hero => hero.PlayerName, (string?)null),
+                    token
+                );
+        }
         await dbContext.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO warehouse_match_ends (message_id, received_at)
@@ -42,6 +76,7 @@ public sealed class MatchEndTrigger(IServiceScopeFactory scopeFactory) : IDispos
             """,
             token
         );
+        await transaction.CommitAsync(token);
 
         lock (gate)
         {

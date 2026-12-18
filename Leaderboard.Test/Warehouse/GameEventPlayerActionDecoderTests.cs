@@ -42,15 +42,20 @@ public class GameEventPlayerActionDecoderTests
     }
 
     [Fact]
-    public void Decode_AllSixteenContractEvents_ContributesOncePerPlayer()
+    public void Decode_Catalogue_OnlyGameplayEventsContributeOncePerPlayer()
     {
         var messages = EventFixtures.Catalogue().ToArray();
-        messages.Should().HaveCount(16);
+        messages.Should().ContainSingle(message => message.PlayerAccountDeleted != null);
         foreach (var message in messages)
         {
             var actions = decoder.Decode(
                 RawEventBuilder.FromEnvelope(message, RawEventBuilder.Origin)
             );
+            if (message.PlayerAccountDeleted is not null)
+            {
+                actions.Should().BeEmpty("account deletion must not count as gameplay");
+                continue;
+            }
             actions.Should().NotBeEmpty();
             actions.Select(a => a.PlayerId).Should().OnlyHaveUniqueItems();
             actions

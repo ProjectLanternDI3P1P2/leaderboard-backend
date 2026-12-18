@@ -3,6 +3,9 @@ using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Leaderboard.Contracts.Collection.V1;
 
+// Both the rank stub and the events must be usable by a standalone consumer.
+_ = typeof(Leaderboard.Contracts.V1.LeaderboardRankService.LeaderboardRankServiceClient);
+
 // Same producer example as the package README; no reference to the service projects.
 var message = new GameEventEnvelope
 {
@@ -77,10 +80,12 @@ foreach (var fixture in manifest.RootElement.GetProperty("fixtures").EnumerateAr
     }
 }
 if (
-    coveredRoutes.Count != 16
+    coveredRoutes.Count != GameEventContract.Events.Count
     || !coveredRoutes.SetEquals(GameEventContract.Events.Select(x => x.RoutingKey))
 )
-    throw new InvalidOperationException("The package must expose all 16 ingestion routes.");
+    throw new InvalidOperationException(
+        "Fixtures must cover every ingestion route in the package."
+    );
 Console.WriteLine(
     $"PASS: standalone package, producer example, {count} fixtures and {coveredRoutes.Count} routes."
 );

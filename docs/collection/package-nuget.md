@@ -21,7 +21,7 @@ Depuis la racine du dépôt, avec PowerShell et le SDK .NET 10 :
 Le script construit le `.nupkg` dans un nouveau répertoire temporaire, vérifie son
 README, ses schémas, sa DLL et sa dépendance unique à Google.Protobuf. Il installe
 ensuite le package dans un projet indépendant avec un cache NuGet isolé, exécute
-l'exemple producteur et vérifie les 42 fixtures couvrant les 16 routes.
+l'exemple producteur et vérifie les 43 fixtures couvrant les 17 routes.
 Il ne démarre ni broker ni base de données et ne publie rien.
 
 Ce contrôle est inclus dans le job Build des PR et dans la publication.

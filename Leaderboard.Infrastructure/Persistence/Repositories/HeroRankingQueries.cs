@@ -159,6 +159,46 @@ public sealed partial class HeroRankingQueries(
         );
     }
 
+    public async Task<IReadOnlyList<HeroLiveProgress>> GetProgressAsync(
+        IReadOnlyCollection<Guid> heroIds,
+        CancellationToken cancellationToken
+    )
+    {
+        Guid[] ids = heroIds.Distinct().ToArray();
+        // LATERAL stops at the first index entry of each hero. A LINQ GroupBy would
+        // number every award the hero ever received.
+        var latest = await dbContext
+            .HeroXpAwards.FromSql(
+                $"""
+                SELECT award.*
+                FROM unnest({ids}) AS hero(id)
+                CROSS JOIN LATERAL (
+                    SELECT * FROM hero_xp_awards
+                    WHERE hero_id = hero.id AND combat_id IS NOT NULL
+                    ORDER BY total_xp_after DESC
+                    LIMIT 1
+                ) AS award
+                """
+            )
+            .AsNoTracking()
+            .ToDictionaryAsync(award => award.HeroId, cancellationToken);
+
+        return ids.Select(id =>
+            {
+                HeroXpAward? award = latest.GetValueOrDefault(id);
+                HeroProgress progress = HeroProgress.FromTotal(award?.TotalXpAfter ?? 0);
+                return new HeroLiveProgress(
+                    id,
+                    progress.Level,
+                    progress.IntoLevel,
+                    progress.ForNextLevel,
+                    award?.CombatId,
+                    award?.Amount
+                );
+            })
+            .ToList();
+    }
+
     public async Task<HeroStatistics> GetStatisticsAsync(
         string heroId,
         CancellationToken cancellationToken

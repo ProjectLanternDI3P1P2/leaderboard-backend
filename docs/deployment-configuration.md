@@ -71,7 +71,7 @@ incrémentale supplémentaire n'est introduite par cette fusion.
 
 Sur les lectures connectées du classement et du détail d’un héros, Leaderboard
 résout le sujet Keycloak transmis par la Gateway avec le service gRPC
-`PlayerIdentityService.ResolvePlayerId` de `Player.Contracts` 8.0.0. Déployer
+`PlayerIdentityService.ResolvePlayerId` de `Player.Contracts` 9.0.0. Déployer
 Player avec cette méthode avant de mettre Leaderboard à jour.
 Configurer `Grpc__Player__Address` dans l’environnement. Compose fournit
 `http://player:8081` et k3s fournit `http://player-api.player.svc.cluster.local:8081`

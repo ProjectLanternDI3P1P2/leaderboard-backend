@@ -50,9 +50,12 @@ public sealed class CollectionIntegrationTests
         var unknown = EventFixtures.Load("hero-created.json");
         unknown.EnvelopeVersion = 99;
         await stack.PublishAsync(unknown, unknown.ToByteArray());
-        var receipts = await stack.WaitForReceiptsAsync(20);
-        receipts.Should().HaveCount(20);
-        receipts.Count(r => r.ParseStatus == "Valid").Should().Be(17);
+        const int duplicateCount = 1;
+        const int invalidCount = 3;
+        var expectedReceipts = messages.Length + duplicateCount + invalidCount;
+        var receipts = await stack.WaitForReceiptsAsync(expectedReceipts);
+        receipts.Should().HaveCount(expectedReceipts);
+        receipts.Count(r => r.ParseStatus == "Valid").Should().Be(messages.Length + duplicateCount);
         receipts.Count(r => r.ParseStatus == "Unreadable").Should().Be(1);
         receipts.Count(r => r.ParseStatus == "InvalidOrUnknown").Should().Be(2);
         foreach (var body in bodies)
@@ -72,10 +75,12 @@ public sealed class CollectionIntegrationTests
         await warehouse.RunAsync(3, TestContext.Current.CancellationToken);
         var report = await warehouse.GetRebuildAsync(started.Id);
         report.Status.Should().Be(WarehouseRebuildStatus.Completed);
-        report.EventsProcessed.Should().Be(20);
+        report.EventsProcessed.Should().Be(expectedReceipts);
         report.EventsApplied.Should().Be(16);
-        report.DuplicatesIgnored.Should().Be(1);
-        report.EventsIgnored.Should().Be(3);
+        report.DuplicatesIgnored.Should().Be(duplicateCount);
+        report
+            .EventsIgnored.Should()
+            .Be(invalidCount + 1, "account deletion is archived without a gameplay action");
         var rows = await warehouse.GetGenerationAsync(report.GenerationId);
         rows.Players.Should().HaveCount(2);
         rows.Players.Single(p => p.PlayerId == "00000000-0000-4000-8000-000000000001")
