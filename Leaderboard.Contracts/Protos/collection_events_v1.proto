@@ -46,7 +46,12 @@ message GameEventEnvelope {
     GoldEarned gold_earned = 33;
     XpAwarded xp_awarded = 34;
     LevelUp level_up = 35;
+    PlayerAccountDeleted player_account_deleted = 36;
   }
+}
+
+message PlayerAccountDeleted {
+  string player_id = 1; // Historical game ID, never a username or email.
 }
 
 enum ProducerSquad {

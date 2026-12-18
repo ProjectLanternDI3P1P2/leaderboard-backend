@@ -1,0 +1,10 @@
+{
+  "envelopeVersion": 1,
+  "messageId": "c1051b31-94ad-46c8-a0d8-cad1b531d924",
+  "transactionId": "c1051b31-94ad-46c8-a0d8-cad1b531d924",
+  "producerSquad": "PRODUCER_SQUAD_PLAYER",
+  "eventType": "player.account-deleted",
+  "eventVersion": 1,
+  "occurredAt": "2026-12-17T15:00:00Z",
+  "playerAccountDeleted": { "playerId": "f42597c8-67cc-404f-87fd-56fd390ecac5" }
+}

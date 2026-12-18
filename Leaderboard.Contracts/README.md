@@ -4,7 +4,7 @@ Contrat d'entrée commun de Leaderboard pour les services Dungeon, Combat, Playe
 Rewards et Progression. Les cinq services ciblent .NET 10 et installent le même
 package pour construire leurs événements.
 
-Le package fournit `GameEventEnvelope`, les 16 événements typés, leurs structures
+Le package fournit `GameEventEnvelope`, les 17 événements typés, leurs structures
 partagées et `GameEventContract.Validate`. Les classes C# sont déjà générées ;
 les fichiers `.proto` sont aussi fournis dans `proto/`. `Google.Protobuf` est la
 seule dépendance d'exécution. Le package ne contient aucun accès aux bases ni client RabbitMQ.
