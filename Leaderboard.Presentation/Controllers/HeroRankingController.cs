@@ -81,12 +81,13 @@ public sealed class HeroRankingController(
         CancellationToken cancellationToken,
         [FromQuery] string? heroId = null,
         [FromQuery] string? outcome = null,
+        [FromQuery] string? party = null,
         [FromQuery] int page = 1
     )
     {
         if (string.Equals(reference, "me", StringComparison.OrdinalIgnoreCase))
             return Task.FromResult<IActionResult>(NotFound());
-        return ReadProfileAsync(reference, heroId, outcome, page, cancellationToken);
+        return ReadProfileAsync(reference, heroId, outcome, party, page, cancellationToken);
     }
 
     [HttpGet("players/{playerId}/profile")]
@@ -96,6 +97,7 @@ public sealed class HeroRankingController(
         CancellationToken cancellationToken,
         [FromQuery] string? heroId = null,
         [FromQuery] string? outcome = null,
+        [FromQuery] string? party = null,
         [FromQuery] int page = 1
     )
     {
@@ -112,13 +114,14 @@ public sealed class HeroRankingController(
             playerId = owner.ToString("D");
         }
 
-        return await ReadProfileAsync(playerId, heroId, outcome, page, cancellationToken);
+        return await ReadProfileAsync(playerId, heroId, outcome, party, page, cancellationToken);
     }
 
     private async Task<IActionResult> ReadProfileAsync(
         string playerId,
         string? heroId,
         string? outcome,
+        string? party,
         int page,
         CancellationToken cancellationToken
     )
@@ -126,12 +129,13 @@ public sealed class HeroRankingController(
         if (
             page < 1
             || outcome is not (null or "victory" or "defeat" or "abandoned")
+            || party is not (null or "solo" or "group")
             || heroId?.Length > 128
         )
             return BadRequest("Invalid history filter.");
 
         var result = await queries.GetProfileAsync(
-            new ProfileRequest(playerId, heroId, outcome, page),
+            new ProfileRequest(playerId, heroId, outcome, page, party),
             cancellationToken
         );
         if (result.Unavailable)
