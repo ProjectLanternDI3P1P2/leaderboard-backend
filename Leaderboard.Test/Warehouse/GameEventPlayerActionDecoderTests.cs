@@ -91,16 +91,33 @@ public class GameEventPlayerActionDecoderTests
             .Should()
             .BeEquivalentTo(participants.Select(actor => actor.HeroId));
         var delta = Leaderboard.Domain.Services.PlayerActionAggregator.Aggregate(actions);
+        // Two heroes started the run: each also counts one run in a group.
         delta
             .HeroCounters.Should()
             .BeEquivalentTo(
-                participants.Select(actor => new HeroCounterDelta(
-                    HeroCounterDefinition.DungeonsStarted,
-                    actor.HeroId,
-                    1
-                ))
+                participants.SelectMany(actor =>
+                    new[]
+                    {
+                        new HeroCounterDelta(
+                            HeroCounterDefinition.DungeonsStarted,
+                            actor.HeroId,
+                            1
+                        ),
+                        new HeroCounterDelta(HeroCounterDefinition.RunsInParty, actor.HeroId, 1),
+                    }
+                )
             );
         delta.Players.Should().HaveCount(2).And.OnlyContain(player => player.TotalActions == 1);
+
+        // Before the run sizes were told apart, a replay does not invent them.
+        Leaderboard
+            .Domain.Services.PlayerActionAggregator.Aggregate(
+                actions,
+                HeroCounterDefinition.ParticipationVersion
+            )
+            .HeroCounters.Select(counter => counter.Key)
+            .Should()
+            .OnlyContain(key => key == HeroCounterDefinition.DungeonsStarted);
 
         var legacy = Leaderboard.Domain.Services.PlayerActionAggregator.Aggregate(
             actions,
@@ -131,5 +148,45 @@ public class GameEventPlayerActionDecoderTests
             )
             .Should()
             .BeEmpty();
+    }
+
+    [Fact]
+    public void Decode_ARunStartedByOneHero_CountsAsSolo()
+    {
+        var message = EventFixtures.Load("run-started.json");
+        while (message.DungeonRunStarted.Participants.Count > 1)
+        {
+            message.DungeonRunStarted.Participants.RemoveAt(1);
+        }
+
+        GameEventContract.Validate(message).Should().BeEmpty();
+        var actions = decoder.Decode(RawEventBuilder.FromEnvelope(message, RawEventBuilder.Origin));
+
+        var delta = Leaderboard.Domain.Services.PlayerActionAggregator.Aggregate(actions);
+
+        delta
+            .HeroCounters.Should()
+            .ContainSingle(counter => counter.Key == HeroCounterDefinition.RunsSolo)
+            .Which.Count.Should()
+            .Be(1);
+        delta
+            .HeroCounters.Should()
+            .NotContain(counter => counter.Key == HeroCounterDefinition.RunsInParty);
+    }
+
+    [Fact]
+    public void Decode_OnlyARunStartCarriesAPartySize()
+    {
+        var ended = EventFixtures.Load("run-ended-won.json");
+        var actions = decoder.Decode(RawEventBuilder.FromEnvelope(ended, RawEventBuilder.Origin));
+
+        actions.Should().OnlyContain(action => action.PartySize == 0);
+        var delta = Leaderboard.Domain.Services.PlayerActionAggregator.Aggregate(actions);
+        delta
+            .HeroCounters.Should()
+            .NotContain(counter =>
+                counter.Key == HeroCounterDefinition.RunsInParty
+                || counter.Key == HeroCounterDefinition.RunsSolo
+            );
     }
 }
