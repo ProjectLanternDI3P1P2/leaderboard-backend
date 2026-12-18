@@ -74,6 +74,7 @@ public sealed partial class HeroRankingQueries
         var history = await ReadRunsAsync(
             request.HeroId is null ? ids : [request.HeroId],
             request.Outcome,
+            request.Party,
             request.Page,
             ProfileRequest.PageSize,
             cancellationToken
@@ -95,6 +96,32 @@ public sealed partial class HeroRankingQueries
                 player.PublicHandle
             )
         );
+    }
+
+    private sealed record RankRow(long? Rank, long RankedHeroes);
+
+    public async Task<HeroRankPosition> GetRankPositionAsync(
+        string heroId,
+        CancellationToken cancellationToken
+    )
+    {
+        // The same order as the profile and the public table: score, else experience, then hero id.
+        RankRow row = await dbContext
+            .Database.SqlQuery<RankRow>(
+                $"""
+                WITH ranked AS (
+                    SELECT h.hero_id, row_number() OVER (
+                        ORDER BY coalesce(h.score, h.total_xp) DESC, h.hero_id COLLATE "C"
+                    ) AS rank
+                    FROM warehouse_hero_rankings h JOIN warehouse_state s ON h.generation_id = s.active_generation_id
+                    WHERE h.total_xp > 0 OR h.score > 0
+                )
+                SELECT (SELECT rank FROM ranked WHERE hero_id = {heroId}) AS "Rank",
+                       (SELECT count(*) FROM ranked) AS "RankedHeroes"
+                """
+            )
+            .SingleAsync(cancellationToken);
+        return new HeroRankPosition(row.Rank, row.RankedHeroes);
     }
 
     private sealed record ProfileStats(
@@ -141,14 +168,19 @@ public sealed partial class HeroRankingQueries
         DateTimeOffset? EndedAt,
         long Xp,
         long TotalCount,
-        long DeepestFloor
+        long DeepestFloor,
+        long PartySize,
+        string? Teammates
     );
+
+    private sealed record TeammateRow(string HeroId, string HeroName, string PublicHandle);
 
     // Match the warehouse counter semantics. A starting hero absent from a winning
     // roster played the run but did not win. Only fetch XP for the requested page.
     private async Task<RunPage> ReadRunsAsync(
         string[] ids,
         string? outcome,
+        string? party,
         int page,
         int size,
         CancellationToken token
@@ -169,14 +201,37 @@ public sealed partial class HeroRankingQueries
                         AND (p.won IS NULL OR p.message_id = e.message_id)
                     WHERE p.hero_id = ANY({ids}) AND e.ended_at IS NOT NULL
                     GROUP BY p.hero_id, e.message_id, e.dungeon_id, e.game_session_id, e.ended_at, e.final_floor, e.abandoned
+                ), sized AS (
+                    -- How many heroes the run started with: the starting roster, not who finished.
+                    SELECT m.*, (
+                        SELECT count(DISTINCT st.hero_id) FROM warehouse_state hs
+                        JOIN warehouse_run_participants st ON st.generation_id = hs.history_generation_id
+                        WHERE st.dungeon_id = m.dungeon_id AND st.game_session_id = m.game_session_id
+                          AND st.won IS NULL
+                    ) AS party_size
+                    FROM matches m
                 ), filtered AS (
-                    SELECT * FROM matches WHERE outcome = coalesce({outcome}::text, outcome)
+                    SELECT * FROM sized WHERE outcome = coalesce({outcome}::text, outcome)
+                      AND ({party}::text IS NULL
+                           OR ({party}::text = 'solo' AND party_size <= 1)
+                           OR ({party}::text = 'group' AND party_size >= 2))
                 ), page AS (
                     SELECT * FROM filtered ORDER BY ended_at DESC, message_id, hero_id
                     LIMIT {size} OFFSET {((long)page - 1) * size}
                 )
                 SELECT p.hero_id AS "HeroId", p.outcome AS "Outcome", p.final_floor AS "FinalFloor",
                        p.ended_at AS "EndedAt", totals.count AS "TotalCount", totals.deepest AS "DeepestFloor",
+                       greatest(p.party_size, 1)::bigint AS "PartySize",
+                       -- The other heroes of the run: only those whose player has a public handle.
+                       (SELECT json_agg(json_build_object(
+                                   'heroId', t.hero_id, 'heroName', r.hero_name, 'publicHandle', r.public_handle
+                               ) ORDER BY t.hero_id)::text
+                        FROM warehouse_state hs
+                        JOIN warehouse_run_participants t ON t.generation_id = hs.history_generation_id
+                        JOIN warehouse_hero_rankings r ON r.generation_id = hs.active_generation_id AND r.hero_id = t.hero_id
+                        WHERE t.dungeon_id = p.dungeon_id AND t.game_session_id = p.game_session_id
+                          AND t.won IS NULL AND t.hero_id <> p.hero_id
+                          AND r.public_handle IS NOT NULL) AS "Teammates",
                        coalesce((SELECT sum(a.amount)::bigint FROM hero_xp_awards a
                            WHERE a.run_id = p.dungeon_id AND a.session_id = p.game_session_id
                              AND a.hero_id::text = p.hero_id AND a.combat_id IS NOT NULL), 0) AS "Xp"
@@ -191,11 +246,26 @@ public sealed partial class HeroRankingQueries
                 row.HeroId!,
                 row.FinalFloor!.Value,
                 row.Xp,
-                row.EndedAt!.Value
+                row.EndedAt!.Value,
+                (int)row.PartySize,
+                ReadTeammates(row.Teammates)
             ))
             .ToArray();
         return new(runs, rows[0].TotalCount, rows[0].DeepestFloor);
     }
+
+    private static IReadOnlyList<RunTeammate> ReadTeammates(string? json) =>
+        json is null
+            ? []
+            :
+            [
+                .. (
+                    JsonSerializer.Deserialize<TeammateRow[]>(
+                        json,
+                        new JsonSerializerOptions(JsonSerializerDefaults.Web)
+                    ) ?? []
+                ).Select(row => new RunTeammate(row.HeroId, row.HeroName, row.PublicHandle)),
+            ];
 
     private async Task<PlayerProfile?> ReadDemoProfileAsync(
         ProfileRequest request,

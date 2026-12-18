@@ -26,7 +26,16 @@ public sealed record PlayerProfile(
     string? ProfileRef = null
 );
 
-public sealed record ProfileRequest(string PlayerId, string? HeroId, string? Outcome, int Page)
+/// <param name="Party">
+/// Only the runs started alone (<c>solo</c>) or with two heroes or more (<c>group</c>); null: both.
+/// </param>
+public sealed record ProfileRequest(
+    string PlayerId,
+    string? HeroId,
+    string? Outcome,
+    int Page,
+    string? Party = null
+)
 {
     public const int PageSize = 20;
 }

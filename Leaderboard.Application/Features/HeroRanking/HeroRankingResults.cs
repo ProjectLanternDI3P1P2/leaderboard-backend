@@ -73,13 +73,24 @@ public sealed record PublicHeroRanking(
         RankingCatalogue.Default.Statistics;
 }
 
+/// <param name="PartySize">Heroes the run started with: 1 for a solo run.</param>
+/// <param name="Teammates">
+/// The other heroes of the run, only those whose player has a public handle: nothing private leaves.
+/// </param>
 public sealed record HeroRun(
     string Outcome,
     string HeroId,
     long FinalFloor,
     long Xp,
-    DateTimeOffset EndedAt
-);
+    DateTimeOffset EndedAt,
+    int PartySize = 1,
+    IReadOnlyList<RunTeammate>? Teammates = null
+)
+{
+    public IReadOnlyList<RunTeammate> Teammates { get; init; } = Teammates ?? [];
+}
+
+public sealed record RunTeammate(string HeroId, string HeroName, string PublicHandle);
 
 public sealed record HeroRankingDetail(
     string HeroId,
@@ -135,4 +146,14 @@ public interface IHeroRankingQueries
     );
     Task<HeroRankingDetail?> GetDetailAsync(string heroId, CancellationToken cancellationToken);
     Task<HeroStatistics> GetStatisticsAsync(string heroId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Where the hero stands in the active generation, ranked like the public table (score, then
+    /// experience). A hero with neither is not ranked.
+    /// </summary>
+    Task<HeroRankPosition> GetRankPositionAsync(string heroId, CancellationToken cancellationToken);
 }
+
+/// <param name="Rank">1 is the best; null when the hero is not ranked.</param>
+/// <param name="RankedHeroes">The size of the ranking.</param>
+public sealed record HeroRankPosition(long? Rank, long RankedHeroes);
