@@ -97,6 +97,16 @@ public sealed record HeroRankingDetail(
     bool IsDemo = false
 );
 
+/// <summary>Progression read from the XP ledger, exact as soon as a combat is credited.</summary>
+public sealed record HeroLiveProgress(
+    Guid HeroId,
+    int Level,
+    long XpIntoLevel,
+    long XpForNextLevel,
+    Guid? LastCombatId,
+    long? LastCombatXp
+);
+
 public sealed record HeroStatistic(string Key, long Value);
 
 public sealed record HeroStatistics(
@@ -134,5 +144,11 @@ public interface IHeroRankingQueries
         CancellationToken cancellationToken
     );
     Task<HeroRankingDetail?> GetDetailAsync(string heroId, CancellationToken cancellationToken);
+
+    /// <summary>One entry per distinct hero, in the order asked.</summary>
+    Task<IReadOnlyList<HeroLiveProgress>> GetProgressAsync(
+        IReadOnlyCollection<Guid> heroIds,
+        CancellationToken cancellationToken
+    );
     Task<HeroStatistics> GetStatisticsAsync(string heroId, CancellationToken cancellationToken);
 }
