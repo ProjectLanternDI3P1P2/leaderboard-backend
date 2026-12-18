@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.6.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.5.0...v2.6.0) (2026-12-18)
+
+
+### Added
+
+* **player:** delete account ([1e4ac05](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/1e4ac05a78efb231d3a69ba7462ee16f6ce0bc2d))
+
 ## [2.5.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.4.0...v2.5.0) (2026-12-18)
 
 
