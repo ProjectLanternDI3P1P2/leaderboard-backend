@@ -49,6 +49,14 @@ internal sealed record HeroCounterStorage(
             HeroCounterDefinition.SecondaryBossesKilled,
             nameof(HeroDungeonStatistic.SecondaryBossesKilled)
         ),
+        [HeroCounterDefinition.RunsInParty] = DungeonCounter(
+            HeroCounterDefinition.RunsInParty,
+            nameof(HeroDungeonStatistic.RunsInParty)
+        ),
+        [HeroCounterDefinition.RunsSolo] = DungeonCounter(
+            HeroCounterDefinition.RunsSolo,
+            nameof(HeroDungeonStatistic.RunsSolo)
+        ),
     };
 
     private static HeroCounterStorage DungeonCounter(string key, string property) =>
