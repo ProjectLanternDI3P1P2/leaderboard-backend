@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/leaderboard-contracts-v2.0.0...leaderboard-contracts-v3.0.0) (2026-12-18)
+
+
+### Added
+
+* **player:** delete account ([1e4ac05](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/1e4ac05a78efb231d3a69ba7462ee16f6ce0bc2d))
+
 ## [2.0.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/leaderboard-contracts-v1.0.0...leaderboard-contracts-v2.0.0) (2026-12-10)
 
 
