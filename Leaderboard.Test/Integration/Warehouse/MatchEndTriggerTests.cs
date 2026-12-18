@@ -1,5 +1,7 @@
 using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
 using Leaderboard.Application.Features.WarehouseRebuildUseCase.RunWarehouseRebuild;
+using Leaderboard.Contracts.Collection.V1;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.Repositories;
@@ -79,6 +81,65 @@ public sealed class MatchEndTriggerTests : IAsyncLifetime
     {
         await services.DisposeAsync();
         await harness.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task AccountDeletionAnonymizesExistingRankingWithoutChangingScore()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var db = harness.CreateDbContext();
+        string playerId = Guid.NewGuid().ToString("D");
+        string heroId = Guid.NewGuid().ToString("D");
+        db.HeroRankingSnapshots.Add(
+            new HeroRankingSnapshot
+            {
+                GenerationId = Guid.NewGuid(),
+                HeroId = heroId,
+                PlayerId = playerId,
+                PlayerName = "Personal display name",
+                PublicHandle = "personal-handle",
+                HeroName = "Personal hero name",
+                TotalXp = 4321,
+                FirstSeenAt = Boundary,
+                LastActivityAt = Boundary,
+            }
+        );
+        await db.SaveChangesAsync(token);
+        db.ChangeTracker.Clear();
+        var messageId = Guid.NewGuid();
+        var envelope = new GameEventEnvelope
+        {
+            EnvelopeVersion = 1,
+            MessageId = messageId.ToString("D"),
+            TransactionId = messageId.ToString("D"),
+            ProducerSquad = ProducerSquad.Player,
+            EventType = "player.account-deleted",
+            EventVersion = 1,
+            OccurredAt = Timestamp.FromDateTimeOffset(Boundary),
+            PlayerAccountDeleted = new PlayerAccountDeleted { PlayerId = playerId },
+        };
+        var delivery = new RawEventDelivery(
+            1,
+            envelope.ToByteArray(),
+            Boundary,
+            "player.events",
+            "player.account-deleted.v1",
+            messageId.ToString("D"),
+            false
+        );
+        await Processor.ProcessAsync(
+            [delivery, delivery with { Tag = 2, Redelivered = true }],
+            acknowledger.Object,
+            token
+        );
+
+        var ranking = await db.HeroRankingSnapshots.SingleAsync(token);
+        Assert.Equal(heroId, ranking.HeroId);
+        Assert.Equal(playerId, ranking.PlayerId);
+        Assert.Equal(4321, ranking.TotalXp);
+        Assert.Equal("Anonymous hero", ranking.HeroName);
+        Assert.Null(ranking.PlayerName);
+        Assert.Null(ranking.PublicHandle);
     }
 
     [Fact]
