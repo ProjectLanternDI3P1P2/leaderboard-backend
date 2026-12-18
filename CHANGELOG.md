@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.5.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.4.0...v2.5.0) (2026-12-18)
+
+
+### Added
+
+* **leaderboard:** serve the live XP of heroes ([2cf0def](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/2cf0def106d81ef7958be961cdfc54ab8105e883))
+* **leaderboard:** serve the live XP of heroes ([c4317ed](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/c4317edc8833cba31b3e3144f1a3b97b46dd47f9))
+
 ## [2.4.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.3.0...v2.4.0) (2026-12-17)
 
 
