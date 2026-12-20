@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.7.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.6.0...v2.7.0) (2026-12-20)
+
+
+### Added
+
+* **leaderboard:** count group runs and solo runs ([abd1c81](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/abd1c81385aec1c4dcf00da846f2207db85c3cbf))
+* **leaderboard:** filter the run history by party ([c4559f2](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/c4559f2ce6e501f59172df278c7be9e2f4243c22))
+* **leaderboard:** group runs and hero rank gRPC ([84ff121](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/84ff1212c50d92b9f342fddee2ab50b94a50a33b))
+* **leaderboard:** publish the rank contract ([2a8884b](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/2a8884b99c9fb00674d171dc10231887a7aca0a8))
+* **leaderboard:** read hero ranks and the party of each run ([234f16e](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/234f16e52ff9747ef0fb7f24c7d89de8f7c63f3f))
+* **leaderboard:** read the size of a run from its start event ([85ef12a](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/85ef12adf7bbb8d91c045344b525ffc9f9301728))
+* **leaderboard:** serve the rank of a hero over internal gRPC ([b948594](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/b94859460a309e38ce1031ad925c2403f22236cc))
+* **leaderboard:** store the group and solo counters ([805b8c2](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/805b8c26fc8727910d0469676b8a947b5b58f622))
+
+
+### Fixed
+
+* **leaderboard:** reconcile multiplayer with current dev contracts and tests ([9790c5e](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/9790c5e84eb232502d8f0ee3ed60707ee4158722))
+
 ## [2.6.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.5.0...v2.6.0) (2026-12-18)
 
 
