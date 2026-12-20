@@ -1,5 +1,18 @@
 # Changelog
 
+## [4.0.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/leaderboard-contracts-v3.0.0...leaderboard-contracts-v4.0.0) (2026-12-20)
+
+
+### Added
+
+* **leaderboard:** group runs and hero rank gRPC ([84ff121](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/84ff1212c50d92b9f342fddee2ab50b94a50a33b))
+* **leaderboard:** publish the rank contract ([2a8884b](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/2a8884b99c9fb00674d171dc10231887a7aca0a8))
+
+
+### Fixed
+
+* **leaderboard:** reconcile multiplayer with current dev contracts and tests ([9790c5e](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/9790c5e84eb232502d8f0ee3ed60707ee4158722))
+
 ## [3.0.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/leaderboard-contracts-v2.0.0...leaderboard-contracts-v3.0.0) (2026-12-18)
 
 
