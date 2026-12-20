@@ -24,7 +24,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $package = Join-Path $output "Leaderboard.Contracts.$version.nupkg"
 $archive = [IO.Compression.ZipFile]::OpenRead($package)
 try {
-    foreach ($entry in @('README.md', 'lib/net10.0/Leaderboard.Contracts.dll', 'proto/collection_events_v1.proto', 'proto/leaderboard_events_v1.proto')) {
+    foreach ($entry in @('README.md', 'lib/net10.0/Leaderboard.Contracts.dll', 'proto/collection_events_v1.proto', 'proto/leaderboard_events_v1.proto', 'proto/leaderboard_rank_v1.proto')) {
         if ($null -eq $archive.GetEntry($entry)) { throw "Missing package entry: $entry" }
     }
     $reader = [IO.StreamReader]::new($archive.GetEntry('Leaderboard.Contracts.nuspec').Open())
@@ -37,8 +37,8 @@ try {
         throw 'The package must be linked to its owning repository.'
     }
     $dependencies = @($metadata.dependencies.group.dependency)
-    if ($dependencies.Count -ne 1 -or $dependencies[0].id -cne 'Google.Protobuf') {
-        throw 'Contracts must depend only on Google.Protobuf, without service or build-tool dependencies.'
+    if ($dependencies.Count -ne 2 -or $dependencies.id -cnotcontains 'Google.Protobuf' -or $dependencies.id -cnotcontains 'Grpc.Core.Api') {
+        throw 'Contracts must depend only on Google.Protobuf and Grpc.Core.Api.'
     }
 } finally {
     $archive.Dispose()

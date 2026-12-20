@@ -9,4 +9,6 @@ public sealed class HeroDungeonStatistic
     public long DungeonsCompleted { get; set; }
     public long BossesKilled { get; set; }
     public long SecondaryBossesKilled { get; set; }
+    public long RunsInParty { get; set; }
+    public long RunsSolo { get; set; }
 }

@@ -61,6 +61,11 @@ public static class PlayerActionAggregator
             );
         }
 
+        if (heroStatisticsVersion >= HeroCounterDefinition.PartyVersion)
+        {
+            AddRunSizes(heroCounters, all);
+        }
+
         return new WarehouseDelta(players, perAction)
         {
             HeroCounters = heroCounters,
@@ -70,6 +75,21 @@ public static class PlayerActionAggregator
                     : [],
         };
     }
+
+    // A hero that starts a run counts it as a group run when it started with two heroes or more,
+    // whoever finished it. A solo run is one that started with one.
+    private static void AddRunSizes(List<HeroCounterDelta> counters, List<PlayerAction> actions) =>
+        counters.AddRange(
+            from action in actions
+            where action.HeroId is not null && action.PartySize > 0
+            group action by (
+                Key: action.PartySize >= 2
+                    ? HeroCounterDefinition.RunsInParty
+                    : HeroCounterDefinition.RunsSolo,
+                action.HeroId
+            ) into hero
+            select new HeroCounterDelta(hero.Key.Key, hero.Key.HeroId, hero.LongCount())
+        );
 
     private static void AddKills(
         List<HeroCounterDelta> counters,

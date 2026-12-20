@@ -10,6 +10,11 @@ public sealed record HeroCounterDefinition(string Key, string? EventType, int In
     public const string BossesKilled = "bosses_killed";
     public const string SecondaryBossesKilled = "secondary_bosses_killed";
 
+    // How many heroes the run started with, not who was still standing (ADR-GLOB-015). Shown on the
+    // profile; neither counts in the score.
+    public const string RunsInParty = "runs_in_party";
+    public const string RunsSolo = "runs_solo";
+
     public const int LobbyVersion = 1;
     public const int MatchVersion = 3;
 
@@ -17,7 +22,12 @@ public sealed record HeroCounterDefinition(string Key, string? EventType, int In
     public const int BossVersion = 5;
 
     // Replay pre-v6 participations once to recover dates, final floors and abandonments.
-    public const int CurrentVersion = 6;
+    public const int ParticipationVersion = 6;
+
+    // Tell group runs from solo ones: needs the size of every run, so a full replay.
+    public const int PartyVersion = 7;
+
+    public const int CurrentVersion = PartyVersion;
 
     /// <summary>Counters exposed by the hero profile. Boss kills are used in rankings.</summary>
     public static IReadOnlyList<HeroCounterDefinition> All { get; } =
@@ -27,5 +37,7 @@ public sealed record HeroCounterDefinition(string Key, string? EventType, int In
             // These counters require both the roster and the result, possibly in separate batches.
             new(GamesCompleted, null, MatchVersion),
             new(DungeonsCompleted, null, MatchVersion),
+            new(RunsInParty, null, PartyVersion),
+            new(RunsSolo, null, PartyVersion),
         ]);
 }

@@ -409,8 +409,30 @@ public sealed class HeroRankingControllerTests
         queries
             .Setup(q => q.GetProfileAsync(new ProfileRequest(handle, "h", "victory", 2), token))
             .ReturnsAsync(new ProfileResult(profile));
-        var result = await controller.GetPublicPlayerProfile(handle, token, "h", "victory", 2);
+        var result = await controller.GetPublicPlayerProfile(
+            handle,
+            token,
+            "h",
+            "victory",
+            page: 2
+        );
         Assert.Same(profile, Assert.IsType<OkObjectResult>(result).Value);
+        Assert.IsType<BadRequestObjectResult>(
+            await controller.GetPublicPlayerProfile(handle, token, party: "duo")
+        );
+        queries
+            .Setup(q =>
+                q.GetProfileAsync(new ProfileRequest(handle, null, null, 1, "group"), token)
+            )
+            .ReturnsAsync(new ProfileResult(profile));
+        Assert.Same(
+            profile,
+            Assert
+                .IsType<OkObjectResult>(
+                    await controller.GetPublicPlayerProfile(handle, token, party: "group")
+                )
+                .Value
+        );
         queries
             .Setup(q => q.GetProfileAsync(new ProfileRequest(OwnerId, null, null, 1), token))
             .ReturnsAsync(new ProfileResult(null, true));

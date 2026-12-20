@@ -205,9 +205,9 @@ public sealed class PostgresWarehouseStore(
 
             INSERT INTO warehouse_hero_dungeon_statistics
                 (generation_id, hero_id, dungeons_started, games_completed, dungeons_completed,
-                 bosses_killed, secondary_bosses_killed)
+                 bosses_killed, secondary_bosses_killed, runs_in_party, runs_solo)
             SELECT {target}, hero_id, dungeons_started, games_completed, dungeons_completed,
-                   bosses_killed, secondary_bosses_killed
+                   bosses_killed, secondary_bosses_killed, runs_in_party, runs_solo
             FROM warehouse_hero_dungeon_statistics WHERE generation_id = {source};
             """,
             token

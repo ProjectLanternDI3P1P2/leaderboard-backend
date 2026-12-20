@@ -1,3 +1,4 @@
+using Leaderboard.Presentation.Grpc.Services;
 using Leaderboard.Presentation.Middleware;
 using Scalar.AspNetCore;
 
@@ -15,6 +16,7 @@ public static class ApplicationExtension
         }
 
         app.MapControllers();
+        app.MapGrpcService<LeaderboardRankGrpcService>();
         app.MapHealthChecks("/health/live");
         app.MapHealthChecks("/health/ready");
 

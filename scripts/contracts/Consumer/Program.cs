@@ -3,6 +3,9 @@ using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Leaderboard.Contracts.Collection.V1;
 
+// Both the rank stub and the events must be usable by a standalone consumer.
+_ = typeof(Leaderboard.Contracts.V1.LeaderboardRankService.LeaderboardRankServiceClient);
+
 // Same producer example as the package README; no reference to the service projects.
 var message = new GameEventEnvelope
 {

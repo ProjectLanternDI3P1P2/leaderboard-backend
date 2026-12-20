@@ -18,6 +18,7 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
     <PackageReference Include="Google.Protobuf" Version="3.37.0" />
+    <PackageReference Include="Grpc.Core.Api" Version="2.85.0" />
     <PackageReference Include="Grpc.Tools" Version="2.86.0">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
@@ -26,6 +27,8 @@
   <ItemGroup>
     <Protobuf Include="Protos/leaderboard_events_v1.proto" GrpcServices="None" />
     <None Include="Protos/leaderboard_events_v1.proto" Pack="true" PackagePath="proto" />
+    <Protobuf Include="Protos/leaderboard_rank_v1.proto" GrpcServices="Both" />
+    <None Include="Protos/leaderboard_rank_v1.proto" Pack="true" PackagePath="proto" />
     <Protobuf Include="Protos/collection_events_v1.proto" GrpcServices="None" />
     <None Include="Protos/collection_events_v1.proto" Pack="true" PackagePath="proto" />
   </ItemGroup>
