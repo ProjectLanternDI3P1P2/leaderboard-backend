@@ -131,7 +131,7 @@ public sealed partial class HeroRankingQueries(
             : (int)Math.Floor(hero.Runs * hero.WinRate);
         RunPage history = new([], 0, 0);
         if (isLive)
-            history = await ReadRunsAsync([heroId], null, 1, 4, cancellationToken);
+            history = await ReadRunsAsync([heroId], null, null, 1, 4, cancellationToken);
         else if (environment?.IsDevelopment() == true)
             history = PageDemoRuns([hero], null, 1, 4);
 

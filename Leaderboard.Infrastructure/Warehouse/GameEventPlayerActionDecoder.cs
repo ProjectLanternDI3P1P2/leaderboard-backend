@@ -78,6 +78,7 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
 
         // Only a completion confirms Dungeon accepted the result. CombatEnded
         // carries the same monsters under a separate message ID.
+        int partySize = message.DungeonRunStarted?.Participants.Count ?? 0;
         int bosses = CountDefeated(message.CombatCompleted, MonsterRank.Boss);
         int secondaryBosses = CountDefeated(message.CombatCompleted, MonsterRank.MiniBoss);
         Guid messageId = Guid.Parse(message.MessageId);
@@ -93,6 +94,7 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                 HeroId = actor.HeroId,
                 BossesKilled = bosses,
                 SecondaryBossesKilled = secondaryBosses,
+                PartySize = partySize,
                 Participation = message switch
                 {
                     { DungeonRunStarted: { } start } => new RunParticipation(

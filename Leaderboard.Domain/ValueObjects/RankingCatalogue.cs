@@ -39,6 +39,8 @@ public sealed class RankingCatalogue
         new(HeroCounterDefinition.GamesCompleted, "Games completed"),
         new(HeroCounterDefinition.LobbiesJoined, "Lobbies joined"),
         new(HeroCounterDefinition.DungeonsStarted, "Dungeons started"),
+        new(HeroCounterDefinition.RunsInParty, "Runs in a group"),
+        new(HeroCounterDefinition.RunsSolo, "Runs alone"),
         new("games_played", "Games played"),
         new("rooms_explored", "Rooms explored"),
         new("chests_opened", "Chests opened"),
