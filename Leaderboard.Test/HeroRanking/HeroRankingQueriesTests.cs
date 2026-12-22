@@ -335,10 +335,10 @@ public sealed class HeroRankingQueriesTests
 
         Assert.Equal(2, result.TotalCount);
         Assert.Equal([1, 2], result.Entries.Select(entry => entry.Rank));
-        Assert.Single(result.Me);
-        Assert.Equal(1, result.Me[0].Rank);
-        Assert.Equal("me", result.Me[0].PlayerId);
-        Assert.Equal("second", result.Me[0].HeroId);
+        HeroRankingEntry mine = Assert.Single(result.Me);
+        Assert.Equal(1, mine.Rank);
+        Assert.Equal("me", mine.PlayerId);
+        Assert.Equal("second", mine.HeroId);
 
         var anotherAccount = await queries.GetPageAsync(
             new HeroRankingRequest("another-sub", "mage", "all-time", null, "level", 1, 10),
