@@ -331,7 +331,10 @@ public sealed class HeroRankingControllerTests
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(statusCode, Assert.IsAssignableFrom<StatusCodeResult>(result).StatusCode);
+        Assert.Equal(
+            statusCode,
+            Assert.IsType<StatusCodeResult>(result, exactMatch: false).StatusCode
+        );
     }
 
     [Fact]
