@@ -388,7 +388,7 @@ public sealed partial class HeroRankingQueries(
         CancellationToken cancellationToken
     )
     {
-        DateTimeOffset? consolidatedAt = ConsolidatedAt(heroes);
+        DateTimeOffset? consolidatedAt = LatestConsolidation(heroes);
         List<RankingPeriod> periods = await dbContext
             .RankingPeriods.AsNoTracking()
             .Where(item => item.Id.StartsWith("demo-"))
@@ -581,7 +581,7 @@ public sealed partial class HeroRankingQueries(
             SeededAt = activatedAt ?? DateTimeOffset.UnixEpoch,
         };
 
-    private static DateTimeOffset? ConsolidatedAt(List<HeroRanking> heroes) =>
+    private static DateTimeOffset? LatestConsolidation(List<HeroRanking> heroes) =>
         heroes.Count == 0 ? null : heroes.Max(hero => hero.SeededAt);
 
     private static RankingSeason Season(RankingData data) =>
