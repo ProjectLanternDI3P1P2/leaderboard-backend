@@ -260,10 +260,7 @@ public sealed partial class HeroRankingQueries
             :
             [
                 .. (
-                    JsonSerializer.Deserialize<TeammateRow[]>(
-                        json,
-                        new JsonSerializerOptions(JsonSerializerDefaults.Web)
-                    ) ?? []
+                    JsonSerializer.Deserialize<TeammateRow[]>(json, JsonSerializerOptions.Web) ?? []
                 ).Select(row => new RunTeammate(row.HeroId, row.HeroName, row.PublicHandle)),
             ];
 
