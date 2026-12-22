@@ -179,13 +179,7 @@ public sealed class HeroRankingControllerTests
         queries
             .Setup(query =>
                 query.GetPageAsync(
-                    owner,
-                    null,
-                    "all-time",
-                    null,
-                    "score",
-                    1,
-                    50,
+                    new HeroRankingRequest(owner, null, "all-time", null, "score", 1, 50),
                     It.IsAny<CancellationToken>()
                 )
             )

@@ -100,13 +100,7 @@ public sealed class ScorePublicationTests
         var final = await Page(queries, token);
         Assert.Equal([275L, 250L], Scores(final));
         var personal = await queries.GetPageAsync(
-            winner.PlayerId,
-            null,
-            "all-time",
-            null,
-            "score",
-            1,
-            1,
+            new HeroRankingRequest(winner.PlayerId, null, "all-time", null, "score", 1, 1),
             token
         );
         Assert.Equal(final.Catalogue, personal.Catalogue);

@@ -36,13 +36,15 @@ public sealed class HeroRankingController(
 
         return Ok(
             await queries.GetPageAsync(
-                identity.PlayerId?.ToString("D"),
-                heroClass,
-                period,
-                search,
-                sort,
-                page,
-                pageSize,
+                new HeroRankingRequest(
+                    identity.PlayerId?.ToString("D"),
+                    heroClass,
+                    period,
+                    search,
+                    sort,
+                    page,
+                    pageSize
+                ),
                 cancellationToken
             )
         );

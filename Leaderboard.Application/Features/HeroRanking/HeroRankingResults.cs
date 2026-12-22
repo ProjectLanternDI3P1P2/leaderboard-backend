@@ -128,16 +128,21 @@ public sealed record HeroStatistics(
     IReadOnlyList<HeroStatistic> Statistics
 );
 
+/// <summary>The filters and the page asked of the authenticated ranking.</summary>
+public sealed record HeroRankingRequest(
+    string? PlayerId,
+    string? HeroClass,
+    string Period,
+    string? Search,
+    string Sort,
+    int Page,
+    int PageSize
+);
+
 public interface IHeroRankingQueries
 {
     Task<HeroRankingPage> GetPageAsync(
-        string? playerId,
-        string? heroClass,
-        string period,
-        string? search,
-        string sort,
-        int page,
-        int pageSize,
+        HeroRankingRequest request,
         CancellationToken cancellationToken
     );
 

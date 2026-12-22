@@ -42,16 +42,19 @@ public sealed partial class HeroRankingQueries(
     );
 
     public async Task<HeroRankingPage> GetPageAsync(
-        string? playerId,
-        string? heroClass,
-        string period,
-        string? search,
-        string sort,
-        int page,
-        int pageSize,
+        HeroRankingRequest request,
         CancellationToken cancellationToken
     )
     {
+        (
+            string? playerId,
+            string? heroClass,
+            string period,
+            string? search,
+            string sort,
+            int page,
+            int pageSize
+        ) = request;
         RankingData data = await ReadRankingAsync(period, cancellationToken);
 
         // The authenticated player's identity is represented by the Player route alias.
