@@ -284,7 +284,7 @@ public sealed partial class HeroRankingQueries
             .ToArray();
         if (selected.Length == 0)
             return null;
-        var ranks = Rank(data.Heroes, null, "score").ToDictionary(row => row.HeroId);
+        var ranks = RankHeroes(data.Heroes, null, "score").ToDictionary(row => row.HeroId);
         var heroes = roster
             .Select(hero =>
             {

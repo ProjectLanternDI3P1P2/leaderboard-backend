@@ -627,11 +627,11 @@ public sealed partial class HeroRankingQueries(
         string sort
     )
     {
-        var current = Rank(data.Heroes, heroClass, sort);
+        var current = RankHeroes(data.Heroes, heroClass, sort);
         if (data.Comparison is null)
             return current;
 
-        var previous = Rank(data.Comparison, heroClass, sort)
+        var previous = RankHeroes(data.Comparison, heroClass, sort)
             .ToDictionary(entry => entry.HeroId, entry => entry.Rank, StringComparer.Ordinal);
         return current.Select(entry =>
             previous.TryGetValue(entry.HeroId, out int rank)
@@ -646,7 +646,7 @@ public sealed partial class HeroRankingQueries(
         );
     }
 
-    private static IEnumerable<HeroRankingEntry> Rank(
+    private static IEnumerable<HeroRankingEntry> RankHeroes(
         IEnumerable<RankedHero> heroes,
         string? heroClass,
         string sort
