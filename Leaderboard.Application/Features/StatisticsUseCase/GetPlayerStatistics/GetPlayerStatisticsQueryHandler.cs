@@ -13,20 +13,22 @@ public sealed class GetPlayerStatisticsQueryHandler(IWarehouseReadRepository war
     )
     {
         WarehouseState? state = await warehouse.GetStateAsync(cancellationToken);
-        PlayerStatistics? statistics = state?.ActiveGenerationId is { } generationId
-            ? await warehouse.GetPlayerStatisticsAsync(
-                generationId,
-                request.PlayerId,
-                cancellationToken
-            )
-            : null;
-
-        if (statistics is null || state?.ConsolidatedUntil is not { } consolidatedUntil)
+        if (
+            state
+            is not {
+                ActiveGenerationId: { } generationId,
+                ConsolidatedUntil: { } consolidatedUntil
+            }
+        )
         {
-            throw new KeyNotFoundException(
-                $"No statistics found for PlayerId '{request.PlayerId}'."
-            );
+            throw NotFound(request.PlayerId);
         }
+
+        PlayerStatistics statistics = await warehouse.GetPlayerStatisticsAsync(
+            generationId,
+            request.PlayerId,
+            cancellationToken
+        ) ?? throw NotFound(request.PlayerId);
 
         IReadOnlyList<PlayerActionStatistics> actions =
             await warehouse.GetPlayerActionStatisticsAsync(
@@ -49,4 +51,7 @@ public sealed class GetPlayerStatisticsQueryHandler(IWarehouseReadRepository war
             ]
         );
     }
+
+    private static KeyNotFoundException NotFound(string playerId) =>
+        new($"No statistics found for PlayerId '{playerId}'.");
 }
