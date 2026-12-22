@@ -41,12 +41,15 @@ public sealed class WarehouseRebuildRunner(
         using IDisposable? scope = logger.BeginScope(
             new Dictionary<string, object> { ["RebuildId"] = rebuild.Id }
         );
-        logger.LogInformation(
-            "Warehouse rebuild {RebuildId} started (attempt {AttemptCount}), events received before {ConsolidatedUntil}",
-            rebuild.Id,
-            rebuild.AttemptCount,
-            rebuild.ConsolidatedUntil
-        );
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Warehouse rebuild {RebuildId} started (attempt {AttemptCount}), events received before {ConsolidatedUntil}",
+                rebuild.Id,
+                rebuild.AttemptCount,
+                rebuild.ConsolidatedUntil
+            );
+        }
 
         try
         {
@@ -113,13 +116,16 @@ public sealed class WarehouseRebuildRunner(
 
         rebuild.Complete(clock.UtcNow);
         await store.ActivateAsync(rebuild, cancellationToken);
-        logger.LogInformation(
-            "Warehouse rebuild {RebuildId} completed: {EventsProcessed} events processed, {EventsApplied} applied, latest received at {LatestEventReceivedAt}",
-            rebuild.Id,
-            rebuild.EventsProcessed,
-            rebuild.EventsApplied,
-            rebuild.LatestEventReceivedAt
-        );
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Warehouse rebuild {RebuildId} completed: {EventsProcessed} events processed, {EventsApplied} applied, latest received at {LatestEventReceivedAt}",
+                rebuild.Id,
+                rebuild.EventsProcessed,
+                rebuild.EventsApplied,
+                rebuild.LatestEventReceivedAt
+            );
+        }
 
         try
         {
