@@ -21,16 +21,16 @@ timeout 120s dotnet "${output}/Leaderboard.Presentation.dll" --migrate
 
 expected=$(find Leaderboard.Infrastructure/Migrations -name '*.cs' ! -name '*.Designer.cs' ! -name '*Snapshot.cs' | wc -l)
 applied=$(psql -At -c 'SELECT count(*) FROM leaderboard."__EFMigrationsHistory"')
-test "${expected}" -gt 0
-test "${applied}" -eq "${expected}"
+[[ "${expected}" -gt 0 ]]
+[[ "${applied}" -eq "${expected}" ]]
 
 # A repeat migration must exit successfully and preserve the same history.
 timeout 120s dotnet "${output}/Leaderboard.Presentation.dll" --migrate
-test "$(psql -At -c 'SELECT count(*) FROM leaderboard."__EFMigrationsHistory"')" -eq "${applied}"
+[[ "$(psql -At -c 'SELECT count(*) FROM leaderboard."__EFMigrationsHistory"')" -eq "${applied}" ]]
 
 # The migration creates the warehouse state singleton before any events exist.
-test "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_state')" -eq 1
-test "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_state WHERE id = 1 AND active_generation_id IS NULL AND previous_generation_id IS NULL AND activated_at IS NULL AND consolidated_until IS NULL')" -eq 1
+[[ "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_state')" -eq 1 ]]
+[[ "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_state WHERE id = 1 AND active_generation_id IS NULL AND previous_generation_id IS NULL AND activated_at IS NULL AND consolidated_until IS NULL')" -eq 1 ]]
 
 # Migrate-only must not execute Development seeders or insert other application data.
 counts=$(psql -At -v ON_ERROR_STOP=1 <<'SQL'
