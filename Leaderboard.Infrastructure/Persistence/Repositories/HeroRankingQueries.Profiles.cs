@@ -327,26 +327,7 @@ public sealed partial class HeroRankingQueries
     {
         var runs = heroes
             .SelectMany(hero =>
-                Enumerable
-                    .Range(0, hero.Runs)
-                    .Select(index =>
-                    {
-                        bool won = index < (int)Math.Floor(hero.Runs * hero.WinRate);
-                        bool abandoned = !won && index % 3 == 0;
-                        return new HeroRun(
-                            won ? "victory"
-                                : abandoned ? "abandoned"
-                                : "defeat",
-                            hero.HeroId,
-                            won ? 4
-                                : abandoned ? 1
-                                : 2,
-                            won ? 1200
-                                : abandoned ? 0
-                                : 400,
-                            (hero.LastActivityAt ?? hero.SeededAt).AddHours(-4 * index)
-                        );
-                    })
+                Enumerable.Range(0, hero.Runs).Select(index => DemoRun(hero, index))
             )
             .Where(run => outcome is null || run.Outcome == outcome)
             .OrderByDescending(run => run.EndedAt)
@@ -356,6 +337,25 @@ public sealed partial class HeroRankingQueries
             runs.Skip((int)Math.Min(int.MaxValue, (long)(page - 1) * size)).Take(size).ToArray(),
             runs.Length,
             runs.Length == 0 ? 0 : runs.Max(run => run.FinalFloor)
+        );
+    }
+
+    private static HeroRun DemoRun(HeroRanking hero, int index)
+    {
+        bool won = index < (int)Math.Floor(hero.Runs * hero.WinRate);
+        bool abandoned = !won && index % 3 == 0;
+        (string outcome, int finalFloor, int xp) = (won, abandoned) switch
+        {
+            (true, _) => ("victory", 4, 1200),
+            (_, true) => ("abandoned", 1, 0),
+            _ => ("defeat", 2, 400),
+        };
+        return new HeroRun(
+            outcome,
+            hero.HeroId,
+            finalFloor,
+            xp,
+            (hero.LastActivityAt ?? hero.SeededAt).AddHours(-4 * index)
         );
     }
 }
