@@ -11,6 +11,7 @@ public class ContractFixtureTests
         AppContext.BaseDirectory,
         "CollectionFixtures"
     );
+    private static readonly string[] ReceiptFields = ["received_at", "receipt_id"];
     private static readonly JsonElement Manifest = ReadManifest();
 
     public static IEnumerable<object[]> FixtureCases() =>
@@ -301,7 +302,7 @@ public class ContractFixtureTests
             .Descriptor.Fields.InFieldNumberOrder()
             .Select(x => x.Name)
             .Should()
-            .NotContain(new[] { "received_at", "receipt_id" });
+            .NotContain(ReceiptFields);
     }
 
     [Fact]
