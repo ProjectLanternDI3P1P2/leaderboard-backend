@@ -156,68 +156,92 @@ public static class GameEventContract
             return;
         }
 
-        foreach (var field in message.Descriptor.Fields.InFieldNumberOrder())
+        // Real oneofs select one field; synthetic oneofs represent scalar presence.
+        var fields = message
+            .Descriptor.Fields.InFieldNumberOrder()
+            .Where(field =>
+                field.ContainingOneof is not { IsSynthetic: false }
+                || field.Accessor.HasValue(message)
+            );
+        foreach (var field in fields)
+            ValidateField(message, field, $"{path}.{field.Name}", errors);
+
+        ValidateRules(message, path, errors);
+    }
+
+    private static void ValidateField(
+        IMessage message,
+        FieldDescriptor field,
+        string path,
+        List<string> errors
+    )
+    {
+        var value = field.Accessor.GetValue(message);
+        if (field.IsRepeated)
         {
-            var fieldPath = $"{path}.{field.Name}";
-            // Real oneofs select one field; synthetic oneofs represent scalar presence.
-            if (
-                field.ContainingOneof is { IsSynthetic: false }
-                && !field.Accessor.HasValue(message)
-            )
-                continue;
-
-            var value = field.Accessor.GetValue(message);
-            if (field.IsRepeated)
-            {
-                var children = ((System.Collections.IEnumerable)value).Cast<IMessage>().ToArray();
-                if (children.Length == 0)
-                    errors.Add($"{fieldPath} must not be empty.");
-                for (var index = 0; index < children.Length; index++)
-                    ValidateMessage(children[index], $"{fieldPath}[{index}]", errors);
-                ValidateUnique(children, fieldPath, errors);
-                continue;
-            }
-
-            if (field.FieldType == FieldType.Message)
-            {
-                if (value is IMessage child)
-                    ValidateMessage(child, fieldPath, errors);
-                else
-                    errors.Add($"{fieldPath} is required.");
-            }
-            else if (field.FieldType == FieldType.String)
-            {
-                if (field.HasPresence && !field.Accessor.HasValue(message))
-                    continue;
-                if (field.Name == "event_type")
-                {
-                    if (string.IsNullOrEmpty((string)value))
-                        errors.Add($"{fieldPath} is required.");
-                }
-                else if (!IsGuid((string)value))
-                    errors.Add($"{fieldPath} must be a nonempty canonical lowercase GUID.");
-            }
-            else if (field.FieldType == FieldType.Enum)
-            {
-                var number = Convert.ToInt32(value);
-                if (number == 0 || field.EnumType.FindValueByNumber(number) is null)
-                    errors.Add($"{fieldPath} must be a known non-UNSPECIFIED value.");
-            }
-            else if (field.FieldType is FieldType.UInt32 or FieldType.UInt64 or FieldType.Bool)
-            {
-                if (field.HasPresence && !field.Accessor.HasValue(message))
-                    errors.Add(
-                        $"{fieldPath} is required (explicit zero/false is distinguishable from absence)."
-                    );
-                else if (
-                    field.FieldType != FieldType.Bool
-                    && Convert.ToUInt64(value) == 0
-                    && field.Name is not ("mana_spent" or "turn_count" or "total_xp_after")
-                )
-                    errors.Add($"{fieldPath} must be positive.");
-            }
+            ValidateRepeated((System.Collections.IEnumerable)value, path, errors);
+            return;
         }
 
+        bool isAbsent = field.HasPresence && !field.Accessor.HasValue(message);
+        switch (field.FieldType)
+        {
+            case FieldType.Message when value is IMessage child:
+                ValidateMessage(child, path, errors);
+                break;
+            case FieldType.Message:
+                errors.Add($"{path} is required.");
+                break;
+            case FieldType.String when !isAbsent:
+                ValidateString(field.Name, (string)value, path, errors);
+                break;
+            case FieldType.Enum:
+                var number = Convert.ToInt32(value);
+                if (number == 0 || field.EnumType.FindValueByNumber(number) is null)
+                    errors.Add($"{path} must be a known non-UNSPECIFIED value.");
+                break;
+            case FieldType.UInt32 or FieldType.UInt64 or FieldType.Bool when isAbsent:
+                errors.Add(
+                    $"{path} is required (explicit zero/false is distinguishable from absence)."
+                );
+                break;
+            case FieldType.UInt32
+            or FieldType.UInt64
+                when Convert.ToUInt64(value) == 0
+                    && field.Name is not ("mana_spent" or "turn_count" or "total_xp_after"):
+                errors.Add($"{path} must be positive.");
+                break;
+        }
+    }
+
+    private static void ValidateRepeated(
+        System.Collections.IEnumerable values,
+        string path,
+        List<string> errors
+    )
+    {
+        var children = values.Cast<IMessage>().ToArray();
+        if (children.Length == 0)
+            errors.Add($"{path} must not be empty.");
+        for (var index = 0; index < children.Length; index++)
+            ValidateMessage(children[index], $"{path}[{index}]", errors);
+        ValidateUnique(children, path, errors);
+    }
+
+    private static void ValidateString(string name, string value, string path, List<string> errors)
+    {
+        if (name == "event_type")
+        {
+            if (string.IsNullOrEmpty(value))
+                errors.Add($"{path} is required.");
+        }
+        else if (!IsGuid(value))
+            errors.Add($"{path} must be a nonempty canonical lowercase GUID.");
+    }
+
+    /// <summary>The rules that tie several fields of one message together.</summary>
+    private static void ValidateRules(IMessage message, string path, List<string> errors)
+    {
         switch (message)
         {
             case FloorEntered floor when floor.FromFloorNumber == floor.ToFloorNumber:
@@ -234,17 +258,19 @@ public static class GameEventContract
                     && result.StartedAt.CompareTo(result.EndedAt) > 0:
                 errors.Add($"{path}.ended_at must not precede started_at.");
                 break;
-            case CombatCompleted completed when completed.Result is not null:
-                if (
-                    completed.Result.Outcome == CombatOutcome.Won
-                    && !completed.HasRewardsConfirmationId
-                )
-                    errors.Add($"{path}.rewards_confirmation_id is required for a win.");
-                if (
-                    completed.Result.Outcome == CombatOutcome.Lost
-                    && completed.HasRewardsConfirmationId
-                )
-                    errors.Add($"{path}.rewards_confirmation_id must be absent for a loss.");
+            case CombatCompleted
+            {
+                Result.Outcome: CombatOutcome.Won,
+                HasRewardsConfirmationId: false
+            }:
+                errors.Add($"{path}.rewards_confirmation_id is required for a win.");
+                break;
+            case CombatCompleted
+            {
+                Result.Outcome: CombatOutcome.Lost,
+                HasRewardsConfirmationId: true
+            }:
+                errors.Add($"{path}.rewards_confirmation_id must be absent for a loss.");
                 break;
             case ConsumableUsed used
                 when used.Item?.HasItemInstanceId == true && used.Quantity != 1:
