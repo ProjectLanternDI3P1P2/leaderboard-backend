@@ -291,6 +291,7 @@ public sealed class PostgresWarehouseBatch(
     private static NpgsqlParameter Uuid(string name, Guid value) =>
         new(name, NpgsqlDbType.Uuid) { Value = value };
 
+    // Npgsql combines the array marker with the element type, though its enum is not [Flags].
     private static NpgsqlParameter Array<T>(string name, NpgsqlDbType elementType, T[] values) =>
-        new(name, NpgsqlDbType.Array | elementType) { Value = values };
+        new(name, (NpgsqlDbType)((int)NpgsqlDbType.Array | (int)elementType)) { Value = values };
 }
