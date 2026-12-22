@@ -19,8 +19,8 @@ public sealed class HeroRankingController(
 
     [HttpGet("heroes")]
     public async Task<IActionResult> GetHeroes(
-        CancellationToken cancellationToken,
         [FromQuery] RankingPaging paging,
+        CancellationToken cancellationToken,
         [FromQuery(Name = "class")] string? heroClass = null,
         [FromQuery] string period = "all-time",
         [FromQuery] string? search = null,

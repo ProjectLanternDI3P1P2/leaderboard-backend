@@ -129,8 +129,8 @@ public sealed class HeroRankingControllerTests
         var controller = CreateController(Mock.Of<IHeroRankingQueries>());
 
         IActionResult result = await controller.GetHeroes(
-            TestContext.Current.CancellationToken,
-            new RankingPaging()
+            new RankingPaging(),
+            TestContext.Current.CancellationToken
         );
 
         Assert.IsType<UnauthorizedResult>(result);
@@ -152,8 +152,8 @@ public sealed class HeroRankingControllerTests
         var controller = CreateController(Mock.Of<IHeroRankingQueries>());
 
         IActionResult result = await controller.GetHeroes(
-            TestContext.Current.CancellationToken,
             new RankingPaging { Page = page },
+            TestContext.Current.CancellationToken,
             heroClass,
             period,
             null,
@@ -192,8 +192,8 @@ public sealed class HeroRankingControllerTests
         var controller = CreateController(queries.Object, identities: Lookup(owner));
 
         IActionResult result = await controller.GetHeroes(
-            TestContext.Current.CancellationToken,
             new RankingPaging(),
+            TestContext.Current.CancellationToken,
             authenticatedPlayer: "keycloak-subject"
         );
 
@@ -351,8 +351,8 @@ public sealed class HeroRankingControllerTests
             .ReturnsAsync(new PlayerIdentity(false, null));
         var controller = CreateController(QueriesWithHero().Object, identities: identity.Object);
         var result = await controller.GetHeroes(
-            TestContext.Current.CancellationToken,
             new RankingPaging(),
+            TestContext.Current.CancellationToken,
             authenticatedPlayer: OwnerId
         );
         Assert.Equal(
