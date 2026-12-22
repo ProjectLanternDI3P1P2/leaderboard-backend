@@ -14,17 +14,15 @@ public class ContractFixtureTests
     private static readonly string[] ReceiptFields = ["received_at", "receipt_id"];
     private static readonly JsonElement Manifest = ReadManifest();
 
-    public static IEnumerable<object[]> FixtureCases() =>
-        Manifest
-            .GetProperty("fixtures")
-            .EnumerateArray()
-            .Select(x =>
-                new object[]
-                {
-                    x.GetProperty("id").GetString()!,
-                    x.GetProperty("expected").GetString()!,
-                }
-            );
+    public static TheoryData<string, string> FixtureCases() =>
+        new(
+            Manifest
+                .GetProperty("fixtures")
+                .EnumerateArray()
+                .Select(x =>
+                    (x.GetProperty("id").GetString()!, x.GetProperty("expected").GetString()!)
+                )
+        );
 
     [Theory]
     [MemberData(nameof(FixtureCases))]
