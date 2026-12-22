@@ -1,6 +1,7 @@
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Application.Ports;
 using Leaderboard.Presentation.Controllers;
+using Leaderboard.Presentation.DTO;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
@@ -127,7 +128,10 @@ public sealed class HeroRankingControllerTests
     {
         var controller = CreateController(Mock.Of<IHeroRankingQueries>());
 
-        IActionResult result = await controller.GetHeroes(TestContext.Current.CancellationToken);
+        IActionResult result = await controller.GetHeroes(
+            TestContext.Current.CancellationToken,
+            new RankingPaging()
+        );
 
         Assert.IsType<UnauthorizedResult>(result);
     }
@@ -149,11 +153,11 @@ public sealed class HeroRankingControllerTests
 
         IActionResult result = await controller.GetHeroes(
             TestContext.Current.CancellationToken,
+            new RankingPaging { Page = page },
             heroClass,
             period,
             null,
             sort,
-            page,
             authenticatedPlayer: "player-1"
         );
 
@@ -189,6 +193,7 @@ public sealed class HeroRankingControllerTests
 
         IActionResult result = await controller.GetHeroes(
             TestContext.Current.CancellationToken,
+            new RankingPaging(),
             authenticatedPlayer: "keycloak-subject"
         );
 
@@ -347,6 +352,7 @@ public sealed class HeroRankingControllerTests
         var controller = CreateController(QueriesWithHero().Object, identities: identity.Object);
         var result = await controller.GetHeroes(
             TestContext.Current.CancellationToken,
+            new RankingPaging(),
             authenticatedPlayer: OwnerId
         );
         Assert.Equal(

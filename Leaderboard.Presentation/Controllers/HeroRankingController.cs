@@ -2,6 +2,7 @@ using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Application.Ports;
 using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Presentation.Authorization;
+using Leaderboard.Presentation.DTO;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Leaderboard.Presentation.Controllers;
@@ -19,18 +20,20 @@ public sealed class HeroRankingController(
     [HttpGet("heroes")]
     public async Task<IActionResult> GetHeroes(
         CancellationToken cancellationToken,
+        [FromQuery] RankingPaging paging,
         [FromQuery(Name = "class")] string? heroClass = null,
         [FromQuery] string period = "all-time",
         [FromQuery] string? search = null,
         [FromQuery] string sort = RankingCatalogue.Score,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 50,
         [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer = null
     )
     {
         if (string.IsNullOrWhiteSpace(authenticatedPlayer))
             return Unauthorized();
-        if (ValidateRankingRequest(heroClass, period, sort, page, pageSize) is { } validationError)
+        if (
+            ValidateRankingRequest(heroClass, period, sort, paging.Page, paging.PageSize) is
+            { } validationError
+        )
             return BadRequest(validationError);
 
         var identity = await identities.ResolveAsync(authenticatedPlayer, cancellationToken);
@@ -45,8 +48,8 @@ public sealed class HeroRankingController(
                     period,
                     search,
                     sort,
-                    page,
-                    pageSize
+                    paging.Page,
+                    paging.PageSize
                 ),
                 cancellationToken
             )
