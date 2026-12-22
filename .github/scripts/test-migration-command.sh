@@ -13,9 +13,9 @@ dotnet publish Leaderboard.Presentation/Leaderboard.Presentation.csproj \
   --configuration Debug --no-build --no-restore --output "${output}"
 
 export ASPNETCORE_ENVIRONMENT=Production
-export ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=${database};Username=leaderboard;Search Path=leaderboard"
+export CONNECTIONSTRINGS__DEFAULTCONNECTION="Host=localhost;Port=5432;Database=${database};Username=leaderboard;Search Path=leaderboard"
 printf 'ci-only-password' > "${output}/password"
-export ConnectionStrings__PasswordFile="${output}/password"
+export CONNECTIONSTRINGS__PASSWORDFILE="${output}/password"
 
 timeout 120s dotnet "${output}/Leaderboard.Presentation.dll" --migrate
 
@@ -46,7 +46,7 @@ fi
 
 # Missing mounted credentials must fail instead of reporting success or starting HTTP.
 set +e
-timeout 15s env ConnectionStrings__PasswordFile="${output}/missing-password" \
+timeout 15s env CONNECTIONSTRINGS__PASSWORDFILE="${output}/missing-password" \
   dotnet "${output}/Leaderboard.Presentation.dll" --migrate > "${output}/failure.log" 2>&1
 status=$?
 set -e
