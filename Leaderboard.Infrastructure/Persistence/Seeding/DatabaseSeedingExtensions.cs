@@ -131,104 +131,142 @@ public static class DatabaseSeedingExtensions
             await context.HeroRankings.ToDictionaryAsync(hero => hero.HeroId, cancellationToken);
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        string[] names =
-        [
-            "Aldric",
-            "Brenna",
-            "Corvin",
-            "Dahlia",
-            "Eamon",
-            "Fenna",
-            "Garrick",
-            "Hestia",
-        ];
-        string[] classes = ["warrior", "shaman", "mage"];
-        var heroes = new List<HeroRanking>(220);
+        var heroes = new List<HeroRanking>(DemoHeroCount);
 
-        for (int rank = 1; rank <= 220; rank++)
+        for (int rank = 1; rank <= DemoHeroCount; rank++)
         {
-            var demoHero = DemoPlayerHeroes.FirstOrDefault(hero => hero.Rank == rank);
-            string heroId = demoHero.HeroId ?? $"demo-hero-{rank:000}";
-            int wholePercent = rank == 7 ? 64 : 20 + rank * 29 % 60;
-            int tenth = rank == 7 ? 2 : 1 + rank * 17 % 9;
-            double winRate = (10 * wholePercent + tenth) / 1000.0;
-            long xp = 1_500_000 - (rank - 1) * 6_500 + (rank * 7919) % 3000;
-            int level =
-                demoHero.Level > 0 ? demoHero.Level : 1 + (int)(xp / HeroRanking.XpPerLevel);
-
-            if (existingHeroes.Count != 0)
-            {
-                if (!existingHeroes.TryGetValue(heroId, out HeroRanking? existingHero))
-                    continue;
-
-                // Earlier development data stored the demo Keycloak subject as owner.
-                if (
-                    demoHero.HeroId is not null
-                    && existingHero.PlayerId == "00000000-0000-0000-0000-000000000010"
-                )
-                    existingHero.PlayerId = demoPlayerId;
-                if (Math.Abs(existingHero.WinRate - wholePercent / 100.0) < 1e-9)
-                    existingHero.WinRate = winRate;
-                if (level > 60 && existingHero.Level == 60 && existingHero.AllTimeXp == xp)
-                    existingHero.Level = level;
-                continue;
-            }
-
-            bool mine = rank is 7 or 58 or 210;
-            bool deleted = rank is 9 or 73 or 150;
-            bool inSeason = rank != 210 && rank % 11 is not (1 or 4 or 6 or 9 or 10);
-            double seasonShare = rank == 7 ? 0.7 : 0.25 + (rank * 37 % 50) / 100.0;
-            DateTimeOffset? lastActivity =
-                rank == 199 ? null : now.AddMinutes(-((rank * 7919 % (13 * 24 * 60)) + 1));
-            if (!inSeason && lastActivity is not null)
-            {
-                lastActivity = now.AddDays(-(35 + rank * 13 % 120));
-            }
-
-            long? seasonXp = inSeason ? (long)Math.Round(xp * seasonShare) : null;
-            bool inWeek = inSeason && lastActivity > now.AddDays(-7);
-            heroes.Add(
-                new HeroRanking
-                {
-                    HeroId = heroId,
-                    HeroName = demoHero.Name ?? $"{names[rank % names.Length]} of the Lantern",
-                    HeroClass = rank switch
-                    {
-                        7 => "warrior",
-                        58 => "shaman",
-                        210 => "mage",
-                        _ => classes[(rank * 7 + 1) % classes.Length],
-                    },
-                    PlayerId =
-                        deleted ? null
-                        : mine ? demoPlayerId
-                        : $"demo-player-{rank % 70:000}",
-                    PlayerName =
-                        deleted ? null
-                        : mine ? demoPlayerName
-                        : names[rank % names.Length],
-                    AllTimeXp = xp,
-                    SeasonXp = seasonXp,
-                    WeekXp = inWeek
-                        ? (long)Math.Round(seasonXp!.Value * (0.05 + rank * 53 % 20 / 100.0))
-                        : null,
-                    Level = level,
-                    Runs = rank == 199 ? 0 : 30 + rank * 13 % 170,
-                    WinRate = winRate,
-                    LastActivityAt = lastActivity,
-                    CreatedAt = now.AddDays(-(inSeason ? 40 + rank % 60 : 200 + rank)),
-                    SeededAt = now,
-                    IsPending = rank == 7 || rank % 29 == 4,
-                    RankDelta =
-                        rank == 7 ? 3
-                        : rank % 13 == 0 ? null
-                        : rank * 31 % 13 - 7,
-                }
-            );
+            DemoHero demo = DescribeDemoHero(rank);
+            if (existingHeroes.Count == 0)
+                heroes.Add(CreateDemoHero(demo, now, demoPlayerId, demoPlayerName));
+            else if (existingHeroes.TryGetValue(demo.HeroId, out HeroRanking? existingHero))
+                RepairDemoHero(existingHero, demo, demoPlayerId);
         }
 
         context.HeroRankings.AddRange(heroes);
         await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private const int DemoHeroCount = 220;
+
+    private static readonly string[] DemoNames =
+    [
+        "Aldric",
+        "Brenna",
+        "Corvin",
+        "Dahlia",
+        "Eamon",
+        "Fenna",
+        "Garrick",
+        "Hestia",
+    ];
+    private static readonly string[] DemoClasses = ["warrior", "shaman", "mage"];
+
+    private sealed record DemoHero(
+        int Rank,
+        string HeroId,
+        string? PlayerHeroName,
+        int WholePercent,
+        double WinRate,
+        long Xp,
+        int Level
+    );
+
+    private static DemoHero DescribeDemoHero(int rank)
+    {
+        var playerHero = DemoPlayerHeroes.FirstOrDefault(hero => hero.Rank == rank);
+        int wholePercent = rank == 7 ? 64 : 20 + rank * 29 % 60;
+        int tenth = rank == 7 ? 2 : 1 + rank * 17 % 9;
+        long xp = 1_500_000 - (rank - 1) * 6_500 + (rank * 7919) % 3000;
+        return new DemoHero(
+            rank,
+            playerHero.HeroId ?? $"demo-hero-{rank:000}",
+            playerHero.Name,
+            wholePercent,
+            (10 * wholePercent + tenth) / 1000.0,
+            xp,
+            playerHero.Level > 0 ? playerHero.Level : 1 + (int)(xp / HeroRanking.XpPerLevel)
+        );
+    }
+
+    private static void RepairDemoHero(HeroRanking existing, DemoHero demo, string demoPlayerId)
+    {
+        // Earlier development data stored the demo Keycloak subject as owner.
+        if (
+            demo.PlayerHeroName is not null
+            && existing.PlayerId == "00000000-0000-0000-0000-000000000010"
+        )
+            existing.PlayerId = demoPlayerId;
+        if (Math.Abs(existing.WinRate - demo.WholePercent / 100.0) < 1e-9)
+            existing.WinRate = demo.WinRate;
+        if (demo.Level > 60 && existing.Level == 60 && existing.AllTimeXp == demo.Xp)
+            existing.Level = demo.Level;
+    }
+
+    private static HeroRanking CreateDemoHero(
+        DemoHero demo,
+        DateTimeOffset now,
+        string demoPlayerId,
+        string demoPlayerName
+    )
+    {
+        int rank = demo.Rank;
+        bool inSeason = rank != 210 && rank % 11 is not (1 or 4 or 6 or 9 or 10);
+        DateTimeOffset? lastActivity = DemoLastActivity(rank, inSeason, now);
+        double seasonShare = rank == 7 ? 0.7 : 0.25 + (rank * 37 % 50) / 100.0;
+        long? seasonXp = inSeason ? (long)Math.Round(demo.Xp * seasonShare) : null;
+        long? weekXp =
+            seasonXp is { } season && lastActivity > now.AddDays(-7)
+                ? (long)Math.Round(season * (0.05 + rank * 53 % 20 / 100.0))
+                : null;
+        string name = DemoNames[rank % DemoNames.Length];
+        (string? playerId, string? playerName) = rank switch
+        {
+            9 or 73 or 150 => (null, null),
+            7 or 58 or 210 => (demoPlayerId, demoPlayerName),
+            _ => ($"demo-player-{rank % 70:000}", name),
+        };
+
+        return new HeroRanking
+        {
+            HeroId = demo.HeroId,
+            HeroName = demo.PlayerHeroName ?? $"{name} of the Lantern",
+            HeroClass = rank switch
+            {
+                7 => "warrior",
+                58 => "shaman",
+                210 => "mage",
+                _ => DemoClasses[(rank * 7 + 1) % DemoClasses.Length],
+            },
+            PlayerId = playerId,
+            PlayerName = playerName,
+            AllTimeXp = demo.Xp,
+            SeasonXp = seasonXp,
+            WeekXp = weekXp,
+            Level = demo.Level,
+            Runs = rank == 199 ? 0 : 30 + rank * 13 % 170,
+            WinRate = demo.WinRate,
+            LastActivityAt = lastActivity,
+            CreatedAt = now.AddDays(-(inSeason ? 40 + rank % 60 : 200 + rank)),
+            SeededAt = now,
+            IsPending = rank == 7 || rank % 29 == 4,
+            RankDelta = DemoRankDelta(rank),
+        };
+    }
+
+    private static DateTimeOffset? DemoLastActivity(int rank, bool inSeason, DateTimeOffset now)
+    {
+        if (rank == 199)
+            return null;
+        return inSeason
+            ? now.AddMinutes(-((rank * 7919 % (13 * 24 * 60)) + 1))
+            : now.AddDays(-(35 + rank * 13 % 120));
+    }
+
+    private static int? DemoRankDelta(int rank)
+    {
+        if (rank == 7)
+            return 3;
+        return rank % 13 == 0 ? null : rank * 31 % 13 - 7;
     }
 
     private static async Task SeedDevelopmentStatisticsAsync(
