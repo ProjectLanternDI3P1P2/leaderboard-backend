@@ -205,6 +205,12 @@ public static class GameEventContract
             }
             else if (field.FieldType is FieldType.UInt32 or FieldType.UInt64 or FieldType.Bool)
             {
+                if (
+                    message is LevelUp
+                    && field.FieldNumber == LevelUp.CurveVersionFieldNumber
+                    && !field.Accessor.HasValue(message)
+                )
+                    continue;
                 if (field.HasPresence && !field.Accessor.HasValue(message))
                     errors.Add(
                         $"{fieldPath} is required (explicit zero/false is distinguishable from absence)."

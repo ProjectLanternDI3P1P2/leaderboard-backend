@@ -9,6 +9,7 @@ using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Messaging;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Repositories;
+using Leaderboard.Infrastructure.Services;
 using Leaderboard.Test.Integration.Warehouse;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -109,6 +110,8 @@ public sealed class CollectionIntegrationTests
         terminal.DungeonRunEnded.FinalFloorNumber = 4;
         var first = RewardFor(terminal, 550);
         var second = RewardFor(terminal, 600);
+        second.FormulaVersion = 2;
+        second.Combat.PartySize = 3;
         second.Combat.OccurredAt.Seconds += 60;
         var replay = first.Clone();
         replay.MessageId = Guid.NewGuid().ToString();
@@ -162,7 +165,9 @@ public sealed class CollectionIntegrationTests
         loss.Combat.Won = false;
         CombatXp invalid = RewardFor(terminal, 100);
         invalid.Combat.Participants.Add(invalid.Combat.Participants[0]);
-        foreach (var fact in new[] { first, first, replay, loss, invalid, second })
+        CombatXp invalidSize = RewardFor(terminal, 100);
+        invalidSize.Combat.PartySize = 1;
+        foreach (var fact in new[] { first, first, replay, loss, invalid, invalidSize, second })
             await stack.Channel.BasicPublishAsync(
                 "rewards.progression",
                 "rewards.combat-xp.v1",
@@ -176,7 +181,7 @@ public sealed class CollectionIntegrationTests
         await CollectorStack.WaitAsync(async () =>
             (
                 await stack.Channel.QueueDeclarePassiveAsync(stack.Options.DeadLetterQueueName)
-            ).MessageCount == 2
+            ).MessageCount == 3
         );
         var awards = receipts.Where(r => r.Type == "progression.xp-awarded").ToList();
         awards.Should().HaveCount(3).And.OnlyContain(r => r.ParseStatus == "Valid");
@@ -185,11 +190,26 @@ public sealed class CollectionIntegrationTests
         var transition = GameEventEnvelope.Parser.ParseFrom(level.Payload).LevelUp;
         transition.PreviousLevel.Should().Be(1);
         transition.NewLevel.Should().Be(2);
+        transition.CurveVersion.Should().Be(1);
         transition.Actor.HeroId.Should().Be(heroId.ToString());
 
         await using LeaderboardDbContext database = warehouse.CreateDbContext();
         List<HeroXpAward> credits = await database.HeroXpAwards.AsNoTracking().ToListAsync(token);
         credits.Should().HaveCount(3);
+        credits.Should().OnlyContain(a => a.CurveVersion == 1 && a.CreditedAt.HasValue);
+        var contexts = await database.CombatXpReceipts.AsNoTracking().ToListAsync(token);
+        contexts.Should().HaveCount(2);
+        contexts.Single(c => c.FormulaVersion == 1).PartySize.Should().BeNull();
+        var context = contexts.Single(c => c.FormulaVersion == 2);
+        context.SourceMessageId.Should().Be(Guid.Parse(second.MessageId));
+        context.DungeonMessageId.Should().Be(Guid.Parse(second.Combat.MessageId));
+        context.PartySize.Should().Be(3);
+        context.DungeonLevel.Should().Be(5);
+        context.Floor.Should().Be(4);
+        context.Amount.Should().Be(600);
+        var decisions = await database.CombatXpDecisions.AsNoTracking().ToListAsync(token);
+        decisions.Should().HaveCount(4);
+        decisions.Single(d => !d.Eligible).HeroId.Should().Be(left);
         credits
             .Where(a => a.CombatId == Guid.Parse(first.Combat.CombatId))
             .Should()
@@ -248,6 +268,42 @@ public sealed class CollectionIntegrationTests
     }
 
     [Fact]
+    public async Task Departures_AreFrozenEvenWhenTheFirstDecisionGrantsNobodyXp()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        await using var warehouse = await WarehouseTestHarness.CreateAsync(token);
+        await using var database = warehouse.CreateDbContext();
+        var reward = RewardFor(EventFixtures.Load("run-ended-won.json"), 100);
+        var end = reward.Combat.OccurredAt.ToDateTimeOffset();
+        var departures = reward.Combat.Participants.ToDictionary(
+            p => Guid.Parse(p.HeroId),
+            _ => end.AddSeconds(-1)
+        );
+        var ledger = new CombatXpLedger(database, new SystemClock());
+        await ledger.CreditAsync(reward, departures, end.AddMinutes(1), token);
+        reward.MessageId = Guid.NewGuid().ToString();
+        await ledger.CreditAsync(
+            reward,
+            new Dictionary<Guid, DateTimeOffset>(),
+            end.AddMinutes(2),
+            token
+        );
+        (await database.HeroXpAwards.CountAsync(token)).Should().Be(0);
+        (await database.CombatXpReceipts.SingleAsync(token))
+            .ReceivedAt.Should()
+            .Be(end.AddMinutes(1));
+        (await database.CombatXpDecisions.AsNoTracking().ToListAsync(token))
+            .Should()
+            .HaveCount(2)
+            .And.OnlyContain(d => !d.Eligible && d.LeftAt == end.AddSeconds(-1));
+
+        var next = RewardFor(EventFixtures.Load("run-ended-won.json"), 100);
+        departures = next.Combat.Participants.ToDictionary(p => Guid.Parse(p.HeroId), _ => end);
+        await ledger.CreditAsync(next, departures, end.AddMinutes(2), token);
+        (await database.HeroXpAwards.CountAsync(token)).Should().Be(2);
+    }
+
+    [Fact]
     public async Task ParallelCombatCredits_LockSharedHeroesAndPublishOneMultiLevelTransition()
     {
         CancellationToken token = TestContext.Current.CancellationToken;
@@ -262,9 +318,11 @@ public sealed class CollectionIntegrationTests
         async Task ApplyAsync(CombatXp reward)
         {
             await using var context = warehouse.CreateDbContext();
-            await new CombatXpLedger(context).CreditAsync(
+            var clock = new SystemClock();
+            await new CombatXpLedger(context, clock).CreditAsync(
                 reward,
                 new Dictionary<Guid, DateTimeOffset>(),
+                clock.UtcNow,
                 token
             );
         }
