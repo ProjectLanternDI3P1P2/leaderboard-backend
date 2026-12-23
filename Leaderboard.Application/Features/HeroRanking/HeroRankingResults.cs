@@ -106,7 +106,10 @@ public sealed record HeroRankingDetail(
     long DeepestFloor,
     string? PlayerId,
     bool IsDemo = false
-);
+)
+{
+    public bool BossesCovered => IsDemo;
+}
 
 /// <summary>Progression read from the XP ledger, exact as soon as a combat is credited.</summary>
 public sealed record HeroLiveProgress(

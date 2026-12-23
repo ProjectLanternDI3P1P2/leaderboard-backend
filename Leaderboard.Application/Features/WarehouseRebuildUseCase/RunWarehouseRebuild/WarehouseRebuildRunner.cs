@@ -114,11 +114,15 @@ public sealed class WarehouseRebuildRunner(
         rebuild.Complete(clock.UtcNow);
         await store.ActivateAsync(rebuild, cancellationToken);
         logger.LogInformation(
-            "Warehouse rebuild {RebuildId} completed: {EventsProcessed} events processed, {EventsApplied} applied, latest received at {LatestEventReceivedAt}",
+            "Warehouse rebuild {RebuildId} completed: {EventsProcessed} events processed, {EventsApplied} applied, latest received at {LatestEventReceivedAt}, duplicates {DuplicatesIgnored}, ignored {EventsIgnored}, completed at {CompletedAt}, publication lag {LagSeconds}s",
             rebuild.Id,
             rebuild.EventsProcessed,
             rebuild.EventsApplied,
-            rebuild.LatestEventReceivedAt
+            rebuild.LatestEventReceivedAt,
+            rebuild.DuplicatesIgnored,
+            rebuild.EventsIgnored,
+            rebuild.CompletedAt,
+            Math.Max(0, (rebuild.CompletedAt!.Value - rebuild.ConsolidatedUntil).TotalSeconds)
         );
 
         try
