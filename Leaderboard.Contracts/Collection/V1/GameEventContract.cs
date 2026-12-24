@@ -177,7 +177,17 @@ public static class GameEventContract
         {
             if (definition.ProducerSquad != message.ProducerSquad)
                 errors.Add("event.producer_squad does not match event_type.");
-            if (definition.PayloadCase != message.PayloadCase)
+            if (
+                definition.PayloadCase != message.PayloadCase
+                && !(
+                    definition.PayloadCase == GameEventEnvelope.PayloadOneofCase.EvidenceBatch
+                    && message.TypedEvidence is not null
+                )
+                && !(
+                    definition.PayloadCase == GameEventEnvelope.PayloadOneofCase.ContextRecord
+                    && message.TypedContext is not null
+                )
+            )
                 errors.Add("event.payload does not match event_type.");
         }
 
@@ -196,6 +206,22 @@ public static class GameEventContract
         )
             errors.Add("event.context_record contains an invalid context.");
 
+        if (
+            message.TypedEvidence is { } evidence
+            && (
+                !IsGuid(evidence.PlayerId)
+                || !IsGuid(evidence.HeroId)
+                || (evidence.HasRunId && !IsGuid(evidence.RunId))
+                || (evidence.HasCombatId && !IsGuid(evidence.CombatId))
+                || !EvidenceContract.IsValid(evidence, message.ProducerSquad)
+            )
+        )
+            errors.Add("event.typed_evidence contains an invalid scope or record.");
+        if (message.TypedContext is { } typed && !ContextContract.IsValid(typed, message.EventType))
+            errors.Add("event.typed_context contains an invalid context.");
+        if (message.HeroCreated is { HasHeroClassId: false, HasClassCode: false })
+            errors.Add("event.hero_created requires a class code or historical class ID.");
+
         var result = message.CombatEnded ?? message.CombatCompleted?.Result;
         if (
             result?.EndedAt is not null
@@ -211,7 +237,7 @@ public static class GameEventContract
 
     private static void ValidateMessage(IMessage message, string path, List<string> errors)
     {
-        if (message is ContextRecord)
+        if (message is ContextRecord or TypedEvidenceBatch or TypedContext)
             return; // Route-specific validation above.
         if (message is Timestamp timestamp)
         {
@@ -301,6 +327,7 @@ public static class GameEventContract
                 or "room_count"
                 or "completion_revision"
                 or "complete"
+                or "is_simulated"
                 or "bestiary_version";
 
     private static void ValidateRepeated(

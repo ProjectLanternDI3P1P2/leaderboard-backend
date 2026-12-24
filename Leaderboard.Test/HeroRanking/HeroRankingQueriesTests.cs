@@ -339,12 +339,22 @@ public sealed class HeroRankingQueriesTests
         Assert.Equal(1, mine.Rank);
         Assert.Equal("me", mine.PlayerId);
         Assert.Equal("second", mine.HeroId);
+        Assert.Equal(mine, result.Entries[0]);
+        Assert.Null(result.Entries[1].PlayerId);
 
         var anotherAccount = await queries.GetPageAsync(
             new HeroRankingRequest("another-sub", "mage", "all-time", null, "level", 1, 10),
             TestContext.Current.CancellationToken
         );
         Assert.Empty(anotherAccount.Me);
+        Assert.All(anotherAccount.Entries, entry => Assert.Null(entry.PlayerId));
+
+        var unresolved = await queries.GetPageAsync(
+            new HeroRankingRequest(null, "mage", "all-time", null, "level", 1, 10),
+            TestContext.Current.CancellationToken
+        );
+        Assert.Empty(unresolved.Me);
+        Assert.All(unresolved.Entries, entry => Assert.Null(entry.PlayerId));
 
         var season = await queries.GetPageAsync(
             new HeroRankingRequest("demo-sub", null, "season", null, "total-xp", 1, 10),

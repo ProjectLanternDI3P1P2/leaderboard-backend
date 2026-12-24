@@ -1,5 +1,6 @@
 using Leaderboard.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore;
+using Progression.Combat.V1;
 
 namespace Leaderboard.Infrastructure.Persistence;
 
@@ -14,7 +15,7 @@ public sealed class CombatAcceptanceLedger(LeaderboardDbContext db)
             .SingleAsync(token);
 
     public async Task RecordAsync(
-        AcceptedCombat combat,
+        CombatResolved combat,
         IReadOnlyDictionary<Guid, DateTimeOffset> departures,
         DateTimeOffset checkedAt,
         CancellationToken token
@@ -53,7 +54,7 @@ public sealed class CombatAcceptanceLedger(LeaderboardDbContext db)
                 $"""
                 INSERT INTO combat_acceptances
                     (combat_id,acceptance_id,hero_id,player_id,run_id,session_id,encounter_id,floor,won,
-                    ended_at,checked_at,left_at,present,knocked_out,state_known,reason,resolution_seq,time_origin)
+                    ended_at,checked_at,left_at,present,knocked_out,state_known,reason,resolution_seq,time_origin,hp_end,mana_end,started_at)
                 VALUES ({combatId},{acceptanceId},{id},{Guid.Parse(actor.PlayerId)},{Guid.Parse(
                     combat.RunId
                 )},
@@ -62,7 +63,9 @@ public sealed class CombatAcceptanceLedger(LeaderboardDbContext db)
                 )},{combat.EncounterId},{combat.Floor},{combat.Won},{ended},
                     {prior?.CheckedAt
                     ?? checkedAt},{left},{present},{actor.KnockedOut},{actor.StateKnown},{reason},
-                    {(long)combat.ResolutionSeq},{combat.TimeOrigin})
+                    {(long)combat.ResolutionSeq},{combat.TimeOrigin},
+                    {(actor.HasHpEnd ? actor.HpEnd : (int?)null)}, {(actor.HasManaEnd ? actor.ManaEnd : (int?)null)},
+                    {combat.CombatStartedAt?.ToDateTimeOffset()})
                 """,
                 token
             );

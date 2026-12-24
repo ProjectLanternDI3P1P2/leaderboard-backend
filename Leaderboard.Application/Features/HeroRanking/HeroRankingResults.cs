@@ -107,7 +107,7 @@ public sealed record HeroRun(
     long FinalFloor,
     long Xp,
     DateTimeOffset EndedAt,
-    int PartySize = 1,
+    int? PartySize = null,
     IReadOnlyList<RunTeammate>? Teammates = null
 )
 {
@@ -121,7 +121,7 @@ public sealed record HeroRankingDetail(
     string HeroName,
     string HeroClass,
     int Level,
-    int NgTier,
+    int? NgTier,
     DateTimeOffset? CreatedAt,
     long XpIntoLevel,
     long XpForNextLevel,
@@ -132,6 +132,7 @@ public sealed record HeroRankingDetail(
     bool IsDemo = false
 )
 {
+    public string? ProfileRef { get; init; }
     public bool BossesCovered { get; init; } = IsDemo;
 }
 
@@ -165,7 +166,8 @@ public sealed record WalletStatistics(
     string GoldSpent,
     string GoldBalance,
     string LargestGoldGain,
-    string PeakGoldBalance
+    string PeakGoldBalance,
+    string WalletId
 );
 
 /// <summary>The filters and the page asked of the authenticated ranking.</summary>

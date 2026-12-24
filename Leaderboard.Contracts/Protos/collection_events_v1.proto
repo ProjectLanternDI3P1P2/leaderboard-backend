@@ -50,6 +50,8 @@ message GameEventEnvelope {
     DungeonProgressRecorded dungeon_progress_recorded = 37;
     EvidenceBatch evidence_batch = 38;
     ContextRecord context_record = 39;
+    TypedEvidenceBatch typed_evidence = 40;
+    TypedContext typed_context = 41;
   }
 }
 
@@ -115,6 +117,7 @@ message DungeonRunEnded {
   repeated FinalHero evidence = 9; // Includes heroes who left before the terminal.
   google.protobuf.Timestamp coverage_start = 10;
   optional bool complete = 11;
+  optional bool is_simulated = 12;
 }
 
 enum MonsterRank {
@@ -204,6 +207,7 @@ message CombatCompleted {
   repeated HeroCombatResult heroes = 4; // Actual fighters, excluding spectators.
   optional string encounter_id = 5;
   optional uint32 bestiary_version = 6;
+  optional bool is_simulated = 7;
 }
 
 message ItemReference {
@@ -221,7 +225,7 @@ message ConsumableUsed {
 
 message HeroCreated {
   Actor actor = 1;
-  string hero_class_id = 2;
+  optional string hero_class_id = 2; // Historical UUID. Prefer the actual class_code.
   optional uint32 initial_dungeon_level = 3;
   optional string class_code = 4;
 }
@@ -371,4 +375,673 @@ message EvidenceBatch {
 // Each v1 route defines one JSON object checked by ContextContract.
 message ContextRecord {
   string record_json = 1;
+}
+
+// Current publishers use these discriminated messages. The discriminator also
+// identifies the archived SQL event code. Sequence numbers are local to a stream.
+// Optional scalars preserve the distinction between absent, false and zero.
+message TypedEvidenceBatch {
+  optional string run_id = 1; // Absent only for equipment changes outside a run.
+  string hero_id = 2;
+  string player_id = 3;
+  optional string combat_id = 4;
+  repeated EvidenceRecord records = 5;
+}
+
+message EvidenceRecord {
+  oneof record {
+    C01Record c01 = 1;
+    C02Record c02 = 2;
+    C04Record c04 = 3;
+    C07Record c07 = 4;
+    C08Record c08 = 5;
+    C09Record c09 = 6;
+    C10Record c10 = 7;
+    D03Record d03 = 8;
+    D05Record d05 = 9;
+    D06Record d06 = 10;
+    D07Record d07 = 11;
+    D08Record d08 = 12;
+    D09Record d09 = 13;
+    D10Record d10 = 14;
+    D11Record d11 = 15;
+    D13Record d13 = 16;
+    D14Record d14 = 17;
+    R02Record r02 = 18;
+    R03Record r03 = 19;
+    R04Record r04 = 20;
+    R06Record r06 = 21;
+    R07Record r07 = 22;
+    R08Record r08 = 23;
+    R13Record r13 = 24;
+    R15Record r15 = 25;
+  }
+}
+
+message TypedContext {
+  oneof record {
+    C11Record c11 = 1;
+    P08Record p08 = 2;
+    P11Record p11 = 3;
+    P15Record p15 = 4;
+    R09Record r09 = 5;
+    R11Record r11 = 6;
+  }
+}
+
+message ActionTarget {
+  optional string target_fighter_id = 1;
+  optional string resolution = 2;
+}
+
+message C01Record {
+  optional string run_id = 1;
+  optional string combat_id = 2;
+  optional uint32 stream_seq = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string encounter_id = 5;
+  optional string game_session_id = 6;
+  optional string room_id = 7;
+  optional string room_key = 8;
+  optional uint32 floor_number = 9;
+  optional string encounter_type = 10;
+  repeated FighterSnapshot fighters = 11;
+  optional bool is_simulated = 12;
+  optional uint32 ruleset_version = 13;
+}
+
+message C02Record {
+  optional string run_id = 1;
+  optional string combat_id = 2;
+  optional uint32 stream_seq = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string hero_id = 5;
+  optional string player_id = 6;
+  optional uint32 action_seq = 7;
+  optional uint32 turn_seq = 8;
+  optional string actor_fighter_id = 9;
+  optional string command_id = 10;
+  optional string skill_id = 11;
+  optional string skill_code = 12;
+  optional string skill_version = 13;
+  optional string target_mode = 14;
+  optional string category = 15;
+  optional double power = 16;
+  optional uint32 mana_spent = 17;
+  repeated ActionTarget targets = 18;
+}
+
+message C04Record {
+  optional string run_id = 1;
+  optional string combat_id = 2;
+  optional uint32 stream_seq = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string hero_id = 5;
+  optional string player_id = 6;
+  optional uint32 action_seq = 7;
+  optional uint32 turn_seq = 8;
+  optional string actor_fighter_id = 9;
+  optional string command_id = 10;
+  optional string target_fighter_id = 11;
+  optional string action_id = 12;
+  optional string use_id = 13;
+  optional string run_item_id = 14;
+  optional string item_definition_id = 15;
+  optional uint32 quantity = 16;
+  google.protobuf.Timestamp applied_at = 17;
+  google.protobuf.Timestamp confirmed_at = 18;
+}
+
+message C07Record {
+  optional string run_id = 1;
+  optional string combat_id = 2;
+  optional uint32 stream_seq = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string hero_id = 5;
+  optional string player_id = 6;
+  optional uint32 action_seq = 7;
+  optional uint32 turn_seq = 8;
+  optional string actor_fighter_id = 9;
+  optional string command_id = 10;
+  optional string action_id = 11;
+  optional string kind = 12;
+  optional string origin = 13;
+  optional bool applied = 14;
+  optional string skill_id = 15;
+  optional string use_id = 16;
+  optional uint32 mana_spent = 17;
+  optional uint32 mana_before = 18;
+  optional uint32 mana_after = 19;
+}
+
+message C08Record {
+  optional string run_id = 1;
+  optional string combat_id = 2;
+  optional uint32 stream_seq = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string hero_id = 5;
+  optional string player_id = 6;
+  optional uint32 action_seq = 7;
+  optional uint32 turn_seq = 8;
+  optional uint32 effect_seq = 9;
+  optional string source_fighter_id = 10;
+  optional string target_fighter_id = 11;
+  optional string target_hero_id = 12;
+  optional string source_kind = 13;
+  optional uint32 source_effect_seq = 14;
+  optional string kind = 15;
+  optional string effect_code = 16;
+  optional string resolution = 17;
+  optional uint32 amount = 18;
+  optional uint32 hp_before = 19;
+  optional uint32 hp_after = 20;
+  optional uint32 hp_max = 21;
+  optional uint32 mana_before = 22;
+  optional uint32 mana_after = 23;
+  optional uint32 mana_max = 24;
+  optional bool critical = 25;
+  optional bool crit_eligible = 26;
+  optional bool dodge_eligible = 27;
+  optional bool defending = 28;
+  optional uint32 raw_amount = 29;
+  optional uint32 after_defense = 30;
+  optional uint32 before_guard = 31;
+  optional uint32 heal_potential = 32;
+  optional bool caused_ko = 33;
+}
+
+message C09Record {
+  optional string run_id = 1;
+  optional string combat_id = 2;
+  optional uint32 stream_seq = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string hero_id = 5;
+  optional string player_id = 6;
+  optional uint32 action_seq = 7;
+  optional uint32 turn_seq = 8;
+  optional string actor_fighter_id = 9;
+  optional string command_id = 10;
+  google.protobuf.Timestamp started_at = 11;
+  google.protobuf.Timestamp command_received_at = 12;
+  google.protobuf.Timestamp ended_at = 13;
+  optional string resolution = 14;
+}
+
+message C10Record {
+  optional string run_id = 1;
+  optional string combat_id = 2;
+  optional uint32 stream_seq = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional uint32 revision = 5;
+  optional uint32 fighter_count = 6;
+  optional bool complete = 7;
+  optional bool effects_verified = 8;
+  optional uint32 expected_effect_count = 9;
+  optional uint32 start_count = 10;
+  optional uint32 first_start_seq = 11;
+  optional uint32 last_start_seq = 12;
+  optional uint32 action_count = 13;
+  optional uint32 first_action_seq = 14;
+  optional uint32 last_action_seq = 15;
+  optional uint32 skill_count = 16;
+  optional uint32 first_skill_seq = 17;
+  optional uint32 last_skill_seq = 18;
+  optional uint32 item_use_count = 19;
+  optional uint32 first_item_use_seq = 20;
+  optional uint32 last_item_use_seq = 21;
+  optional uint32 effect_count = 22;
+  optional uint32 first_effect_seq = 23;
+  optional uint32 last_effect_seq = 24;
+  optional uint32 turn_count = 25;
+  optional uint32 first_turn_seq = 26;
+  optional uint32 last_turn_seq = 27;
+}
+
+message C11Record {
+  optional string version = 1;
+  repeated BestiaryEntry monsters = 2;
+  google.protobuf.Timestamp valid_from = 3;
+  google.protobuf.Timestamp valid_to = 4;
+}
+
+message BestiaryEntry {
+  optional string rank = 1;
+  optional bool accessible = 2;
+  optional string eligibility = 3;
+  optional string monster_type_id = 4;
+}
+
+message D03Record {
+  optional string transition_id = 1;
+  optional uint32 from_floor_number = 2;
+  optional uint32 to_floor_number = 3;
+  optional string game_session_id = 4;
+  repeated TransitionMember participants = 5;
+  google.protobuf.Timestamp occurred_at = 6;
+  optional uint32 transition_seq = 7;
+  optional string run_id = 8;
+  optional uint32 stream_seq = 9;
+}
+
+message TransitionMember {
+  optional string hero_id = 1;
+  optional string player_id = 2;
+  optional bool is_ghost = 3;
+}
+
+message D05Record {
+  optional string hero_id = 1;
+  optional string opener_hero_id = 2;
+  optional string opener_player_id = 3;
+  optional uint32 floor_number = 4;
+  optional string room_key = 5;
+  optional string command_id = 6;
+  optional string chest_id = 7;
+  optional string reward_id = 8;
+  optional string reward_command_id = 9;
+  google.protobuf.Timestamp occurred_at = 10;
+  optional string run_id = 11;
+  optional uint32 stream_seq = 12;
+}
+
+message D06Record {
+  optional uint32 floor_number = 1;
+  optional string activity_policy_version = 2;
+  optional uint32 generator_version = 3;
+  repeated RoomLocation rooms = 4;
+  repeated ChestLocation chests = 5;
+  google.protobuf.Timestamp occurred_at = 6;
+  optional string run_id = 7;
+  optional uint32 stream_seq = 8;
+}
+
+message ChestLocation {
+  optional string chest_id = 1;
+  optional string room_key = 2;
+  optional bool accessible = 3;
+}
+
+message RoomLocation {
+  optional string room_key = 1;
+  optional string type = 2;
+  optional string template_id = 3;
+  optional bool accessible = 4;
+}
+
+message D07Record {
+  optional string hero_id = 1;
+  optional uint32 floor_number = 2;
+  optional string room_key = 3;
+  optional bool is_ghost = 4;
+  optional string entry_kind = 5;
+  google.protobuf.Timestamp occurred_at = 6;
+  optional uint32 movement_seq = 7;
+  optional string run_id = 8;
+  optional uint32 stream_seq = 9;
+}
+
+message D08Record {
+  optional string hero_id = 1;
+  optional uint32 floor_number = 2;
+  google.protobuf.Timestamp occurred_at = 3;
+  repeated MovementStep steps = 4;
+  optional string run_id = 5;
+  optional uint32 stream_seq = 6;
+}
+
+message MovementStep {
+  optional int32 from_x = 1;
+  optional int32 from_y = 2;
+  optional int32 x = 3;
+  optional int32 y = 4;
+  optional string kind = 5;
+  optional bool is_ghost = 6;
+  optional string command_id = 7;
+  google.protobuf.Timestamp occurred_at = 8;
+  optional uint32 seq = 9;
+  optional uint32 party_size = 10;
+}
+
+message D09Record {
+  optional string encounter_id = 1;
+  optional uint32 floor_number = 2;
+  optional string room_key = 3;
+  optional string hero_id = 4;
+  optional string initiator_hero_id = 5;
+  optional string trigger = 6;
+  optional string guardian_role = 7;
+  repeated EncounterMember mobs = 8;
+  google.protobuf.Timestamp occurred_at = 9;
+  optional string run_id = 10;
+  optional uint32 stream_seq = 11;
+  optional string contact_hero_id = 12;
+}
+
+message EncounterMember {
+  optional string element_id = 1;
+  optional string kind = 2;
+}
+
+message D10Record {
+  google.protobuf.Timestamp occurred_at = 1;
+  optional string hero_id = 2;
+  optional uint32 floor_number = 3;
+  optional uint32 gate_seq = 4;
+  optional bool is_ghost = 5;
+  optional string transition_id = 6;
+  optional uint32 party_size = 7;
+  optional string run_id = 8;
+  optional uint32 stream_seq = 9;
+  optional uint32 living_party_size = 10;
+}
+
+message D11Record {
+  optional string effect_id = 1;
+  optional string hero_id = 2;
+  optional uint32 floor_number = 3;
+  optional string source_kind = 4;
+  optional string use_id = 5;
+  google.protobuf.Timestamp debited_at = 6;
+  optional uint32 hp_before = 7;
+  optional uint32 hp_after = 8;
+  optional uint32 mana_before = 9;
+  optional uint32 mana_after = 10;
+  google.protobuf.Timestamp occurred_at = 11;
+  optional uint32 seq = 12;
+  optional string run_id = 13;
+  optional uint32 stream_seq = 14;
+}
+
+message D13Record {
+  google.protobuf.Timestamp occurred_at = 1;
+  optional string hero_id = 2;
+  optional uint32 interval_seq = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp ended_at = 5;
+  optional string state = 6;
+  optional string reason = 7;
+  optional string policy_version = 8;
+  optional string run_id = 9;
+  optional uint32 stream_seq = 10;
+}
+
+message D14Record {
+  optional uint32 revision = 1;
+  optional bool complete = 2;
+  google.protobuf.Timestamp occurred_at = 3;
+  optional uint32 floor_count = 4;
+  optional uint32 room_count = 5;
+  repeated string expected_combat_ids = 6;
+  repeated StreamCoverage streams = 7;
+  optional string run_id = 8;
+  optional uint32 stream_seq = 9;
+  optional string terminal_message_id = 10;
+  optional string coverage_id = 11;
+  optional uint32 expected_effect_count = 12;
+  optional bool is_simulated = 13;
+}
+
+message StreamCoverage {
+  optional string kind = 1;
+  optional uint32 count = 2;
+  optional uint32 first_seq = 3;
+  optional uint32 last_seq = 4;
+  optional uint32 revision = 5;
+  optional bool complete = 6;
+}
+
+message EquippedSlot {
+  optional string slot = 1;
+  optional string instance_id = 2;
+  optional string definition_id = 3;
+  optional bool is_weapon = 4;
+  optional string rarity = 5;
+}
+
+message FighterSnapshot {
+  optional string fighter_id = 1;
+  optional string entity_id = 2;
+  optional string kind = 3;
+  optional uint32 level = 4;
+  optional uint32 hp_start = 5;
+  optional uint32 hp_max = 6;
+  optional uint32 mana_start = 7;
+  optional uint32 mana_max = 8;
+  optional string hero_id = 9;
+  optional string player_id = 10;
+  optional string monster_instance_id = 11;
+  optional string element_id = 12;
+  optional string monster_type_id = 13;
+  optional string rank = 14;
+}
+
+message P08Record {
+  optional string game_session_id = 1;
+  google.protobuf.Timestamp closed_at = 2;
+  optional string outcome = 3;
+  optional uint64 transition_seq = 4;
+  repeated LobbyMember participants = 5;
+  optional string run_id = 6;
+}
+
+message LobbyMember {
+  optional string player_id = 1;
+  optional string hero_id = 2;
+}
+
+message P11Record {
+  optional string queue_entry_id = 1;
+  optional string player_id = 2;
+  optional string hero_id = 3;
+  google.protobuf.Timestamp entered_at = 4;
+  google.protobuf.Timestamp resolved_at = 5;
+  optional string outcome = 6;
+  optional uint32 rank_at_entry = 7;
+  optional string group_id = 8;
+  optional string game_session_id = 9;
+  optional bool rank_known = 10;
+}
+
+message P15Record {
+  optional string game_session_id = 1;
+  optional string player_id = 2;
+  optional string previous_hero_id = 3;
+  optional string hero_id = 4;
+  google.protobuf.Timestamp changed_at = 5;
+  optional uint64 transition_seq = 6;
+}
+
+message R02Record {
+  optional string run_id = 1;
+  optional string hero_id = 2;
+  optional string player_id = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string grant_line_id = 5;
+  optional string reward_id = 6;
+  optional string chest_id = 7;
+  optional string enemy_id = 8;
+  optional string item_id = 9;
+  optional string item_instance_id = 10;
+  optional uint32 quantity = 11;
+  optional string distribution = 12;
+  optional string source_detail = 13;
+  optional string rarity = 14;
+  optional string category = 15;
+  optional string acquisition_kind = 16;
+  optional uint32 grant_seq = 17;
+  optional string combat_id = 18;
+  optional uint32 catalog_version = 19;
+}
+
+message R03Record {
+  optional string run_id = 1;
+  optional string hero_id = 2;
+  optional string player_id = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string generation_id = 5;
+  optional string chest_id = 6;
+  optional string reward_id = 7;
+  optional string command_id = 8;
+  optional string loot_table_id = 9;
+  optional uint32 floor = 10;
+}
+
+message R04Record {
+  optional string run_id = 1;
+  optional string hero_id = 2;
+  optional string player_id = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string claim_id = 5;
+  optional uint32 revision = 6;
+  optional string reward_id = 7;
+  optional string chest_id = 8;
+  optional string status = 9;
+  optional string reason = 10;
+  repeated string transferred_line_ids = 11;
+}
+
+message R06Record {
+  optional string run_id = 1;
+  optional string hero_id = 2;
+  optional string player_id = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string change_id = 5;
+  optional uint32 equipment_seq = 6;
+  optional string change = 7;
+  optional string item_instance_id = 8;
+  repeated SlotChange slots = 9;
+  optional bool is_weapon = 10;
+  optional string rarity = 11;
+  optional uint32 catalog_version = 12;
+  optional string item_id = 13;
+}
+
+message R07Record {
+  optional string run_id = 1;
+  optional string hero_id = 2;
+  optional string player_id = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string use_id = 5;
+  optional string item_id = 6;
+  optional string item_instance_id = 7;
+  optional string combat_id = 8;
+  optional string action_id = 9;
+  google.protobuf.Timestamp applied_at = 10;
+  optional string context = 11;
+  optional bool is_flask = 12;
+  optional uint32 quantity = 13;
+  optional uint32 remaining_quantity = 14;
+  repeated string effect_codes = 15;
+  repeated ItemEffectSnapshot effects = 16;
+  optional uint32 use_seq = 17;
+  optional uint32 catalog_version = 18;
+}
+
+message R08Record {
+  optional string run_id = 1;
+  optional string hero_id = 2;
+  optional string player_id = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string snapshot_id = 5;
+  optional uint32 revision = 6;
+  google.protobuf.Timestamp effective_at = 7;
+  optional string class_code = 8;
+  repeated string allowed_slots = 9;
+  repeated EquippedSlot slots = 10;
+  optional bool complete = 11;
+  optional uint32 catalog_version = 12;
+}
+
+message R09Record {
+  repeated ItemCatalogueEntry items = 1;
+  optional string version = 2;
+  google.protobuf.Timestamp valid_from = 3;
+  google.protobuf.Timestamp valid_to = 4;
+}
+
+message ItemCatalogueEntry {
+  optional string rarity = 1;
+  repeated ItemEffectSnapshot effects = 2;
+  optional string category = 3;
+  optional bool accessible = 4;
+  repeated string class_codes = 5;
+  repeated string effect_codes = 6;
+  optional uint32 rarity_order = 7;
+  optional uint32 level_required = 8;
+  optional string item_definition_id = 9;
+}
+
+message ItemEffectSnapshot {
+  reserved 1;
+  reserved "value"; // Retired floating-point draft. JSONB still stores the decimal as value.
+  optional string value_type = 2;
+  optional string effect_code = 3;
+  optional uint32 duration_turns = 4;
+  optional int64 value_hundredths = 5; // Exact Reward numeric(18,2), including percentage effects.
+}
+
+message R11Record {
+  optional string kind = 1;
+  optional uint32 scale = 2;
+  optional string status = 3;
+  optional string currency = 4;
+  optional string owner_id = 5;
+  optional string wallet_id = 6;
+  optional int64 ledger_seq = 7;
+  optional string owner_kind = 8;
+  optional int64 delta_minor = 9;
+  optional string transaction_id = 10;
+  optional int64 held_after_minor = 11;
+  optional string transaction_source = 12;
+  optional int64 balance_after_minor = 13;
+  optional string source_id = 14;
+  optional string origin_kind = 15;
+  optional string hero_id = 16;
+  optional string run_id = 17;
+  optional string combat_id = 18;
+  optional string reversal_of = 19;
+}
+
+message R13Record {
+  optional string run_id = 1;
+  optional string hero_id = 2;
+  optional string player_id = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  google.protobuf.Timestamp started_at = 5;
+  google.protobuf.Timestamp ended_at = 6;
+  optional uint32 revision = 7;
+  optional uint32 exploration_use_count = 8;
+  optional uint32 combat_use_count = 9;
+  optional uint32 refill_count = 10;
+  optional uint32 use_count = 11;
+  optional uint32 grant_line_count = 12;
+  optional uint32 gear_change_count = 13;
+  optional string initial_snapshot_id = 14;
+  optional bool complete = 15;
+  optional uint32 last_use_seq = 16;
+  optional uint32 last_gear_seq = 17;
+  optional uint32 last_grant_seq = 18;
+}
+
+message R15Record {
+  optional string run_id = 1;
+  optional string hero_id = 2;
+  optional string player_id = 3;
+  google.protobuf.Timestamp occurred_at = 4;
+  optional string refill_id = 5;
+  google.protobuf.Timestamp applied_at = 6;
+  repeated RefillStack stacks = 7;
+}
+
+message RefillStack {
+  optional string item_id = 1;
+  optional uint32 before = 2;
+  optional uint32 after = 3;
+  optional string status = 4;
+}
+
+message SlotChange {
+  optional string code = 1;
+  optional string before_id = 2;
+  optional string after_id = 3;
 }
