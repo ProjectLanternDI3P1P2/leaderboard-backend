@@ -31,16 +31,13 @@ calculer ici, parce que les faits arrivent déjà filtrés :
 héros est tombé dans le combat. Le jour où un producteur existera, il faudra ajouter ce fait au
 contrat (additif) et ne créditer que les héros debout.
 
-## Rejeu
+## Rejeu et départs
 
-`HeroCounterDefinition.CurrentVersion` passe à **7**. Le planificateur voit qu'une génération active
-a été construite avec une version plus ancienne et lance un **recalcul complet** depuis MongoDB
-(ADR-0038) ; l'ancienne génération reste servie pendant le calcul. Le premier recalcul peut être
-long : le prévoir hors pic. Les compteurs `runs_in_party` et `runs_solo` valent 0 tant qu'il n'est pas
-terminé.
+La projection v7 a introduit la taille du groupe. La [projection v8](statistics-foundation.md)
+ajoute la date, le propriétaire et les contrôles de rapprochement.
 
-## Hors périmètre ici
-
-`ParticipantLeft` n'est pas utilisé pour retirer un `games_completed` : le roster est verrouillé au
-démarrage, personne ne quitte un run en cours (ADR-GLOB-011), donc un départ de lobby n'a pas fait
-démarrer de run à ce héros.
+Un membre peut quitter un run en cours. Player utilise aussi `ParticipantLeft` pour une sortie
+de lobby. Le message v1 seul ne précise pas la phase. La projection conserve donc les participants
+initiaux dans `games_completed` à la clôture. Un héros absent des vainqueurs ne reçoit aucune
+victoire individuelle. Une absence ne prouve jamais un KO. Toute modification du dénominateur
+proposé dans l’ADR-GLOB-015 doit être versionnée.

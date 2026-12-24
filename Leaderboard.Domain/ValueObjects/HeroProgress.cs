@@ -3,6 +3,8 @@ namespace Leaderboard.Domain.ValueObjects;
 /// <summary>Progression within one level, derived solely from a persisted XP total.</summary>
 public readonly record struct HeroProgress(int Level, long IntoLevel, long ForNextLevel)
 {
+    public const int CurveVersion = 1;
+
     public static HeroProgress FromTotal(long totalXp)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(totalXp);

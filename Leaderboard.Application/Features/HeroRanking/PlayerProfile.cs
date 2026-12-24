@@ -24,7 +24,10 @@ public sealed record PlayerProfile(
     int PageSize,
     bool IsDemo,
     string? ProfileRef = null
-);
+)
+{
+    public bool BossesCovered => IsDemo;
+}
 
 /// <param name="Party">
 /// Only the runs started alone (<c>solo</c>) or with two heroes or more (<c>group</c>); null: both.

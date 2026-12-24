@@ -8,7 +8,17 @@ public sealed record RankingStatistic(
     bool Sortable = false,
     bool Counted = false,
     int Multiplier = 1
-);
+)
+{
+    // Coverage describes the source, independently of whether a player has a positive value.
+    public bool Covered { get; init; } =
+        Key
+            is RankingCatalogue.TotalXp
+                or RankingCatalogue.Level
+                or RankingCatalogue.WinRate
+                or RankingCatalogue.LastActivity
+        || HeroCounterDefinition.All.Any(counter => counter.Key == Key);
+}
 
 public sealed record ScoreRule(bool? Counted = null, int? Multiplier = null);
 
@@ -87,10 +97,17 @@ public sealed class RankingCatalogue
                 Multiplier = rule.Multiplier ?? item.Multiplier,
             };
         }
+        statistics[Score] = statistics[Score] with
+        {
+            Covered = statistics.Values.All(item =>
+                !item.Counted || item.Multiplier == 0 || item.Covered
+            ),
+        };
         Statistics = statistics.Values.ToArray();
         // Keep only deviations from the v5 definitions in the pointer read with each ranking row.
         Rules = JsonSerializer.Serialize(
             Statistics
+                .Where(s => s.Key != Score)
                 .Except(Definitions)
                 .ToDictionary(s => s.Key, s => new ScoreRule(s.Counted, s.Multiplier))
         );

@@ -221,6 +221,23 @@ public class ContractFixtureTests
     }
 
     [Fact]
+    public void LevelUp_AcceptsLegacyOrPositiveCurveVersion()
+    {
+        var message = Message("level-up");
+        message.LevelUp.HasCurveVersion.Should().BeFalse();
+        GameEventContract.Validate(message).Should().BeEmpty();
+
+        message.LevelUp.CurveVersion = 1;
+        GameEventContract.Validate(message).Should().BeEmpty();
+
+        message.LevelUp.CurveVersion = 0;
+        GameEventContract
+            .Validate(message)
+            .Should()
+            .Contain(error => error.Contains("curve_version"));
+    }
+
+    [Fact]
     public void RewardsAndProgression_AreTypedAndCarryPersistedAmountsAndSources()
     {
         // Arrange / Act

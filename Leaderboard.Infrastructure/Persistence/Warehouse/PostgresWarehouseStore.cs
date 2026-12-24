@@ -122,6 +122,7 @@ public sealed class PostgresWarehouseStore(
         {
             var rules = catalogue ?? RankingCatalogue.Default;
             await UpdateScoresAsync(generation, rules, cancellationToken);
+            await SaveScoreRulesAsync(generation, rules, cancellationToken);
             state.RankingRules = rules.Rules;
         }
         state.PreviousGenerationId = state.ActiveGenerationId;
@@ -131,6 +132,25 @@ public sealed class PostgresWarehouseStore(
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    private Task<int> SaveScoreRulesAsync(
+        Guid generation,
+        RankingCatalogue rules,
+        CancellationToken token
+    )
+    {
+        var inputs = rules.Statistics.Where(item => item.Counted).ToArray();
+        return dbContext.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO warehouse_score_rules (generation_id, key, weight, covered, rule_version)
+            SELECT {generation}, r.*, {rules.Rules} FROM unnest(
+                {inputs.Select(item => item.Key).ToArray()},
+                {inputs.Select(item => item.Multiplier).ToArray()},
+                {inputs.Select(item => item.Covered).ToArray()}) AS r
+            """,
+            token
+        );
     }
 
     // A rules-only generation also goes through here, even when no events were received.
@@ -220,6 +240,7 @@ public sealed class PostgresWarehouseStore(
         dbContext.Database.ExecuteSqlAsync(
             $"""
             UPDATE warehouse_processed_messages SET generation_id = {history} WHERE generation_id = {generation};
+            UPDATE warehouse_action_facts SET generation_id = {history} WHERE generation_id = {generation};
             UPDATE warehouse_run_participants SET generation_id = {history} WHERE generation_id = {generation};
             """,
             token
@@ -371,6 +392,10 @@ public sealed class PostgresWarehouseStore(
             $"DELETE FROM {HeroRankingSnapshotConfiguration.TableName} WHERE generation_id NOT IN ({keptGenerations})",
             cancellationToken
         );
+        await dbContext.Database.ExecuteSqlRawAsync(
+            $"DELETE FROM warehouse_score_rules WHERE generation_id NOT IN ({keptGenerations})",
+            cancellationToken
+        );
         var counterDeletes = HeroCounterStorage
             .ByKey.Values.Select(column => column.Table)
             .Distinct(StringComparer.Ordinal)
@@ -388,6 +413,10 @@ public sealed class PostgresWarehouseStore(
         {
             await dbContext.Database.ExecuteSqlRawAsync(
                 $"DELETE FROM {WarehouseProcessedMessageConfiguration.TableName} WHERE generation_id NOT IN ({deduplicationGenerations})",
+                cancellationToken
+            );
+            await dbContext.Database.ExecuteSqlRawAsync(
+                $"DELETE FROM warehouse_action_facts WHERE generation_id NOT IN ({deduplicationGenerations})",
                 cancellationToken
             );
             await dbContext.Database.ExecuteSqlRawAsync(

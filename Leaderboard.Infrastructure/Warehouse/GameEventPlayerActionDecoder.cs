@@ -67,6 +67,32 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                 - message.LevelUp.PreviousLevel,
             _ => 0m,
         };
+        string unit = message.PayloadCase switch
+        {
+            GameEventEnvelope.PayloadOneofCase.SkillUsed => "mana",
+            GameEventEnvelope.PayloadOneofCase.ConsumableUsed
+            or GameEventEnvelope.PayloadOneofCase.ItemGranted => "items",
+            GameEventEnvelope.PayloadOneofCase.GoldEarned => "gold",
+            GameEventEnvelope.PayloadOneofCase.XpAwarded => "xp",
+            GameEventEnvelope.PayloadOneofCase.LevelUp => "levels",
+            _ => "event",
+        };
+        var session = message.ParticipantJoined?.GameSessionId
+            ?? message.ParticipantLeft?.GameSessionId
+            ?? message.DungeonRunStarted?.GameSessionId
+            ?? message.DungeonRunEnded?.GameSessionId;
+        var award = message.XpAwarded?.XpAwardId ?? message.LevelUp?.XpAwardId;
+        var context = new ActionContext(
+            rawEvent.ReceivedAt,
+            Guid.Parse(message.TransactionId),
+            checked((int)message.EventVersion),
+            unit,
+            session is null ? null : Guid.Parse(session),
+            message.ParticipantJoined?.IsCreator,
+            (int?)message.ParticipantLeft?.Reason,
+            message.DungeonRunStarted?.InitialFloorNumber,
+            award is null ? null : Guid.Parse(award)
+        );
         // Preserve each hero even if several belong to one player. Player totals
         // still count one action per player in the aggregator.
         if (
@@ -91,6 +117,7 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                 message.OccurredAt.ToDateTimeOffset()
             )
             {
+                Context = context,
                 HeroId = actor.HeroId,
                 BossesKilled = bosses,
                 SecondaryBossesKilled = secondaryBosses,

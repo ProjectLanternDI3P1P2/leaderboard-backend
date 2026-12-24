@@ -288,4 +288,5 @@ message LevelUp {
   optional uint32 previous_level = 2; // Required, >=1.
   optional uint32 new_level = 3; // Required, > previous_level; may cross multiple levels.
   string xp_award_id = 4;
+  optional uint32 curve_version = 5; // Positive when known. Absent for historical credits.
 }

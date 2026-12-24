@@ -1,4 +1,5 @@
 using Google.Protobuf;
+using Leaderboard.Domain.Services;
 using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ namespace Leaderboard.Infrastructure.Messaging;
 public sealed class RabbitMqCombatXpConsumer(
     IServiceScopeFactory scopes,
     IOptions<RabbitMqOptions> options,
+    IClock clock,
     ILogger<RabbitMqCombatXpConsumer> logger
 ) : BackgroundService
 {
@@ -67,6 +69,7 @@ public sealed class RabbitMqCombatXpConsumer(
         {
             try
             {
+                var receivedAt = clock.UtcNow;
                 CombatXp? reward = Decode(delivery);
                 if (reward is null)
                 {
@@ -85,7 +88,7 @@ public sealed class RabbitMqCombatXpConsumer(
                     token
                 );
                 var ledger = scope.ServiceProvider.GetRequiredService<CombatXpLedger>();
-                await ledger.CreditAsync(reward, departures, token);
+                await ledger.CreditAsync(reward, departures, receivedAt, token);
                 await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, token);
             }
             catch (Exception exception)
@@ -135,7 +138,8 @@ public sealed class RabbitMqCombatXpConsumer(
                 Floor: >= 1 and <= 4,
                 DungeonLevel: > 0,
                 OccurredAt: not null,
-                Participants.Count: > 0
+                PartySize: >= 0 and <= 4,
+                Participants.Count: > 0 and <= 4
             }
         )
             return false;
@@ -148,7 +152,8 @@ public sealed class RabbitMqCombatXpConsumer(
             return false;
         }
         HashSet<string> heroes = new(StringComparer.Ordinal);
-        return ValidId(combat.MessageId)
+        return (combat.PartySize == 0 || combat.PartySize >= combat.Participants.Count)
+            && ValidId(combat.MessageId)
             && ValidId(combat.CombatId)
             && ValidId(combat.RunId)
             && ValidId(combat.GameSessionId)
