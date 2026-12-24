@@ -19,7 +19,7 @@ public sealed class WalletStatisticsTests
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    private sealed class Ledger(Guid owner, string ownerKind = "player")
+    private sealed class Ledger(Guid owner, string ownerKind = "player", bool typed = false)
     {
         public Guid WalletId { get; } = Guid.NewGuid();
 
@@ -40,7 +40,7 @@ public sealed class WalletStatisticsTests
             message.TransactionId = id.ToString();
             message.CorrelationId = WalletId.ToString();
             message.OccurredAt = Timestamp.FromDateTimeOffset(Origin.AddSeconds(seq));
-            message.ContextRecord.RecordJson = JsonSerializer.Serialize(
+            var record = JsonSerializer.Serialize(
                 new
                 {
                     @event = "R11",
@@ -61,18 +61,26 @@ public sealed class WalletStatisticsTests
                 },
                 RecordOptions
             );
+            if (typed)
+                message.TypedContext = CollectionRecords.ReadContext(record);
+            else
+                message.ContextRecord.RecordJson = record;
             Assert.Empty(GameEventContract.Validate(message));
             return FromEnvelope(message, Origin.AddMinutes(1));
         }
     }
 
-    [Fact]
-    public async Task Owner_gets_exact_minor_units_and_only_final_gameplay_income_and_spending()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Owner_gets_exact_minor_units_and_only_final_gameplay_income_and_spending(
+        bool typed
+    )
     {
         var token = TestContext.Current.CancellationToken;
         await using var harness = await WarehouseTestHarness.CreateAsync(token);
         var owner = Guid.Parse(Ari);
-        var wallet = new Ledger(owner);
+        var wallet = new Ledger(owner, typed: typed);
         var reversedCredit = Guid.NewGuid();
         var reversedDebit = Guid.NewGuid();
         var grant = Guid.NewGuid();

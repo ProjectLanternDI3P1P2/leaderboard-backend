@@ -11,8 +11,14 @@ namespace Leaderboard.Test.Integration.HeroRanking;
 
 public sealed class CombatEvidenceTests
 {
-    [Fact]
-    public async Task Delayed_healing_keeps_its_author_and_flawless_requires_all_effects()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Delayed_healing_keeps_its_author_and_flawless_requires_all_effects(
+        bool typedBatch,
+        bool typedHit
+    )
     {
         var token = TestContext.Current.CancellationToken;
         await using var harness = await WarehouseTestHarness.CreateAsync(token);
@@ -23,7 +29,7 @@ public sealed class CombatEvidenceTests
         win.CombatCompleted.Heroes[1].HpEnd = 80;
         var healer = heroes[0].HeroId;
         var ally = heroes[1].HeroId;
-        var (batch, missingHit) = Details(win.CombatCompleted);
+        var (batch, missingHit) = Details(win.CombatCompleted, typedBatch, typedHit);
         Assert.Empty(GameEventContract.Validate(batch));
         Assert.Empty(GameEventContract.Validate(missingHit));
         var details = FromEnvelope(batch, Origin);
@@ -93,7 +99,9 @@ public sealed class CombatEvidenceTests
     }
 
     private static (GameEventEnvelope Batch, GameEventEnvelope MissingHit) Details(
-        CombatCompleted completed
+        CombatCompleted completed,
+        bool typedBatch,
+        bool typedHit
     )
     {
         var batch = EventFixtures.Load("combat-evidence-batch.json");
@@ -270,10 +278,30 @@ public sealed class CombatEvidenceTests
         }
 
         rows.Remove(hit);
-        batch.EvidenceBatch.RecordsJson = JsonSerializer.Serialize(rows);
         var missing = batch.Clone();
         missing.MessageId = Guid.NewGuid().ToString();
-        missing.EvidenceBatch.RecordsJson = JsonSerializer.Serialize(new[] { hit });
+        SetRecords(batch, rows, typedBatch);
+        SetRecords(missing, [hit], typedHit);
         return (batch, missing);
+    }
+
+    private static void SetRecords(GameEventEnvelope envelope, List<JsonObject> rows, bool typed)
+    {
+        var anchor = envelope.EvidenceBatch;
+        if (!typed)
+        {
+            anchor.RecordsJson = JsonSerializer.Serialize(rows);
+            return;
+        }
+
+        envelope.TypedEvidence = new TypedEvidenceBatch
+        {
+            RunId = anchor.RunId,
+            CombatId = anchor.CombatId,
+            HeroId = anchor.HeroId,
+            PlayerId = anchor.PlayerId,
+            Records = { rows.Select(row => CollectionRecords.ReadEvidence(row.ToJsonString())) },
+        };
+        Assert.Null(envelope.EvidenceBatch);
     }
 }
