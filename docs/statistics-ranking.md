@@ -35,6 +35,8 @@ La semaine commence le lundi à 00 h UTC. Une saison correspond à un trimestre 
 
 ## Lecture et succès
 
+Le champ `createdAt` du détail d’un héros est nul tant que Player n’a pas transmis de date de création vérifiée. Le premier crédit d’XP ne sert jamais de date de création.
+
 `GET /api/leaderboard/v1/public` et `GET /api/leaderboard/v1/heroes` acceptent `period=all-time|week|season`. La réponse indique les bornes et la couverture dans `periodInfo`. Une période sans ligne reste vide. La recherche et la pagination interviennent après les rangs.
 
 `GET /api/leaderboard/v1/players/me/heroes/{heroId}/achievements` vérifie le propriétaire auprès de Player. La réponse contient `asOf` et `items`. Chaque élément expose la règle, le seuil, la valeur mesurée, la couverture, la première date d’attribution et la part de détenteurs de la cohorte entre 0 et 1. Les preuves individuelles restent privées.

@@ -122,6 +122,7 @@ public sealed class PublicationTests
             token
         );
         await PublishAsync(harness, Monday.AddHours(1), token);
+        Assert.Null((await queries.GetDetailAsync(hero, token))!.CreatedAt);
         var page = await queries.GetPageAsync(Ari, null, "week", null, "score", 1, 1, token);
         Assert.Equal(Monday, page.PeriodInfo!.StartAt);
         Assert.Equal(Monday.AddDays(7), page.PeriodInfo.EndAt);
@@ -239,6 +240,10 @@ public sealed class PublicationTests
         await PublishAsync(harness, Monday, token);
         await using var db = harness.CreateDbContext();
         var queries = new HeroRankingQueries(db);
+        Assert.Equal(
+            Origin.AddSeconds(-1),
+            (await queries.GetDetailAsync(winner.HeroId, token))!.CreatedAt
+        );
         var items = (await queries.GetAchievementsAsync(winner.HeroId, token)).Items;
         Assert.Equal(23, items.Count);
         Assert.Equal(

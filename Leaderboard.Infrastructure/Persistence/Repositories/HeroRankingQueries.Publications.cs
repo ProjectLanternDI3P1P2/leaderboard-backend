@@ -109,6 +109,19 @@ public sealed partial class HeroRankingQueries
         return new($"season:{start:yyyy-MM-dd}", $"Season {start.Year} Q{quarter}", start, null);
     }
 
+    // Creation is a Player fact. A first XP credit only establishes first observation.
+    private Task<DateTimeOffset?> ReadCreationAsync(string heroId, CancellationToken token) =>
+        dbContext.Database.IsNpgsql()
+            ? dbContext
+                .Database.SqlQuery<DateTimeOffset?>(
+                    $"""
+                    SELECT min(occurred_at) AS "Value" FROM warehouse_active_facts
+                    WHERE hero_id={heroId} AND action_type='player.hero-created'
+                    """
+                )
+                .SingleAsync(token)
+            : Task.FromResult<DateTimeOffset?>(null);
+
     private async Task<bool> HasBossCoverageAsync(CancellationToken token) =>
         dbContext.Database.IsNpgsql()
         && await dbContext

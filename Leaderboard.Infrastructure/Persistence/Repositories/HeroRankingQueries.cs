@@ -169,7 +169,7 @@ public sealed partial class HeroRankingQueries(
             hero.HeroClass,
             hero.Level,
             hero.Level / 30,
-            hero.CreatedAt,
+            isLive ? await ReadCreationAsync(heroId, cancellationToken) : hero.CreatedAt,
             progress.IntoLevel,
             progress.ForNextLevel,
             history.Runs,

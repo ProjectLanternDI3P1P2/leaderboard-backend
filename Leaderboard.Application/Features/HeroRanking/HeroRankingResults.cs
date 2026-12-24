@@ -122,7 +122,7 @@ public sealed record HeroRankingDetail(
     string HeroClass,
     int Level,
     int NgTier,
-    DateTimeOffset CreatedAt,
+    DateTimeOffset? CreatedAt,
     long XpIntoLevel,
     long XpForNextLevel,
     IReadOnlyList<HeroRun> LastRuns,
