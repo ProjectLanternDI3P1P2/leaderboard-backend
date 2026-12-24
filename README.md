@@ -1,5 +1,7 @@
 # Leaderboard Backend
 
+[Exploration, combat, inventaire et succès du lot C](docs/statistics-advanced.md)
+
 [Classement, périodes et succès du lot B](docs/statistics-ranking.md)
 
 **Démarrage local : [guide rapide en français](docs/demarrage-local.md).**

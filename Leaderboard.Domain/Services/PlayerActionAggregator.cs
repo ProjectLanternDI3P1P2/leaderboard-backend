@@ -14,9 +14,8 @@ public static class PlayerActionAggregator
     )
     {
         List<PlayerAction> all = [.. actions];
-        var playerActions = all.DistinctBy(action =>
-                (action.MessageId, action.PlayerId, action.ActionType)
-            )
+        var playerActions = all.Where(a => !a.IsEvidenceBatch)
+            .DistinctBy(action => (action.MessageId, action.PlayerId, action.ActionType))
             .ToList();
 
         List<PlayerStatisticsDelta> players =

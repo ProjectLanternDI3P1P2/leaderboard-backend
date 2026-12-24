@@ -26,6 +26,51 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
         if (GameEventContract.Validate(message).Count != 0)
             return [];
 
+        if (message.EvidenceBatch is { } batch)
+            return
+            [
+                new PlayerAction(
+                    Guid.Parse(message.MessageId),
+                    batch.PlayerId,
+                    message.EventType,
+                    0m,
+                    message.OccurredAt.ToDateTimeOffset()
+                )
+                {
+                    HeroId = batch.HeroId,
+                    IsEvidenceBatch = true,
+                    EvidenceJson = System.Text.Json.JsonSerializer.Serialize(
+                        new
+                        {
+                            run_id = batch.RunId,
+                            combat_id = batch.HasCombatId ? batch.CombatId : null,
+                            records = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(
+                                batch.RecordsJson
+                            ),
+                        }
+                    ),
+                    Context = new ActionContext(
+                        rawEvent.ReceivedAt,
+                        Guid.Parse(message.TransactionId),
+                        1,
+                        "batch",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null
+                    ),
+                },
+            ];
+
+        return DecodeActions(message, rawEvent);
+    }
+
+    private static IReadOnlyList<PlayerAction> DecodeActions(
+        GameEventEnvelope message,
+        RawEvent rawEvent
+    )
+    {
         IEnumerable<Actor> actors = message.PayloadCase switch
         {
             GameEventEnvelope.PayloadOneofCase.DungeonRunStarted => message

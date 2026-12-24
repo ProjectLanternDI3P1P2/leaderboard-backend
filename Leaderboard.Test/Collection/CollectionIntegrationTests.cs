@@ -96,7 +96,12 @@ public sealed class CollectionIntegrationTests
         rows.Actions.Single(a => a.ActionType == "progression.xp-awarded")
             .ValueTotal.Should()
             .Be(messages.Single(m => m.XpAwarded != null).XpAwarded.Amount);
-        rows.Actions.Select(a => a.ActionType).Distinct().Should().HaveCount(messages.Length - 1);
+        rows.Actions.Select(a => a.ActionType)
+            .Distinct()
+            .Should()
+            .HaveCount(
+                messages.Count(m => m.PlayerAccountDeleted == null && m.EvidenceBatch == null)
+            );
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 

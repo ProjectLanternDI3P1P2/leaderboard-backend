@@ -147,7 +147,7 @@ public sealed class BossContributionTests
         Assert.Null(next.BaseGenerationId);
     }
 
-    private static async Task AcceptAsync(
+    internal static async Task AcceptAsync(
         WarehouseTestHarness harness,
         GameEventEnvelope message,
         CancellationToken token,

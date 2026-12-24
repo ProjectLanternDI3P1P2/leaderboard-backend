@@ -249,7 +249,7 @@ public sealed class PublicationTests
             (await queries.GetDetailAsync(winner.HeroId, token))!.CreatedAt
         );
         var items = (await queries.GetAchievementsAsync(winner.HeroId, token)).Items;
-        Assert.Equal(23, items.Count);
+        Assert.Equal(36, items.Count);
         Assert.Equal(
             unlocked,
             items.Single(i => i.StatKey == "last_survivor_wins").GrantedAt.HasValue
@@ -290,7 +290,7 @@ public sealed class PublicationTests
         Assert.True(retired.Retired);
         Assert.Equal(grant.GrantedAt, retired.GrantedAt);
         Assert.Equal(
-            46,
+            72,
             await db
                 .Database.SqlQueryRaw<int>(
                     "SELECT count(*)::int AS \"Value\" FROM warehouse_ranking_evaluations"

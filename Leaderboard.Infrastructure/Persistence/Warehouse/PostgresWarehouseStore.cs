@@ -148,6 +148,7 @@ public sealed class PostgresWarehouseStore(
             await dbContext.Database.ExecuteSqlAsync(
                 $"""
                 SELECT warehouse_ranking_capture({generation},{rebuild.ConsolidatedUntil},{rebuild.CompletedAt},{state.RankingRules},{covered});
+                SELECT warehouse_refresh_evidence();
                 SELECT warehouse_ranking_evaluate({generation},{rebuild.ConsolidatedUntil},{rebuild.CompletedAt});
                 """,
                 cancellationToken
