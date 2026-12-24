@@ -553,6 +553,24 @@
       "routingKey": "rewards.wallet-entry-posted.v1",
       "expected": "valid",
       "tags": []
+    },
+    {
+      "id": "combat-evidence-batch-typed",
+      "status": "proposed",
+      "description": "Native typed A batch with one attributed record.",
+      "file": "combat-evidence-batch-typed.json",
+      "routingKey": "combat.evidence-batch.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "combat-bestiary-published-typed",
+      "status": "proposed",
+      "description": "Native typed C11 reference record.",
+      "file": "combat-bestiary-published-typed.json",
+      "routingKey": "combat.bestiary-published.v1",
+      "expected": "valid",
+      "tags": []
     }
   ],
   "deliveryScenarios": [

@@ -4,20 +4,20 @@ Le lot D ajoute 13 mesures SQL. Les pondérations publiques et les règles de su
 
 ## Contrats de collecte
 
-Les six nouvelles routes portent un objet JSON dans `GameEventEnvelope.context_record.record_json` au champ Protobuf 39. L'enveloppe reste en version 1. Chaque message identifie la transaction, la corrélation, la date UTC et le producteur. Les identifiants sont des UUID au format canonique. Les fixtures et les clés AMQP figurent dans le [manifeste](fixtures/us-collecte-01/manifest.json).
+Depuis le lot E les six routes portent un message typé dans `GameEventEnvelope.typed_context` au champ Protobuf 41. Le champ 39 reste lisible pour les archives. L'enveloppe reste en version 1. Chaque message identifie la transaction, la corrélation, la date UTC et le producteur. Les identifiants sont des UUID au format canonique. Les fixtures et les clés AMQP figurent dans le [manifeste](fixtures/us-collecte-01/manifest.json).
 
 | Événement | Clé AMQP | Données utilisées |
 | --- | --- | --- |
 | P08 | `player.lobby-closed.v1` | Session, séquence, heure de clôture, issue, composition finale et identifiant de partie au lancement |
-| P11 | `player.matchmaking-entry-resolved.v1` | Ticket, joueur, héros, rang initial, entrée, résolution, issue et, en cas de succès, groupe et session |
+| P11 | `player.matchmaking-entry-resolved.v1` | Ticket, joueur, héros, percentile de rapprochement, disponibilité du rang, entrée, résolution, issue et, en cas de succès, groupe et session |
 | P15 | `player.lobby-hero-changed.v1` | Session, joueur, héros précédent, héros sélectionné, séquence et heure du changement |
 | C11 | `combat.bestiary-published.v1` | Version datée, types de monstres, rangs et conditions d'accès |
 | R09 | `rewards.item-catalog-published.v1` | Version datée, objets, classes, rareté et ordre, catégorie, effets et accessibilité |
-| R11 | `rewards.wallet-entry-posted.v1` | Portefeuille, propriétaire, séquence, transaction, type, source, devise, échelle, variation et soldes brut et réservé après écriture |
+| R11 | `rewards.wallet-entry-posted.v1` | Portefeuille, propriétaire, séquence, transaction, type, source comptable, origine métier et liens au parcours si connus, devise, échelle, variation et soldes brut et réservé après écriture |
 
 Les octets bruts restent dans MongoDB. PostgreSQL conserve les objets dans `warehouse_context_records`, séparés des actions du classement. La vue `warehouse_context_events` sélectionne la génération publiée. Les réceptions en double suivent le dédoublonnage par message. Les nouvelles métriques peuvent exploiter les champs conservés sans relire le lac de données.
 
-Dungeon réutilise `dungeon.evidence-batch.v1` au champ 38. D10 donne l'ordre d'arrivée de chaque héros vivant à la porte pour une transition D03. D13 décrit les intervalles individuels et la version de la règle de temps actif. D14 certifie les deux flux séparément. Un ancien bilan sans ces flux laisse les mesures inconnues.
+Dungeon réutilise `dungeon.evidence-batch.v1` au champ 40. D10 donne l'ordre d'arrivée de chaque héros vivant à la porte pour une transition D03. D13 décrit les intervalles individuels et la version de la règle de temps actif. D14 certifie les deux flux séparément. Un ancien bilan sans ces flux laisse les mesures inconnues.
 
 ## Index des 13 mesures
 
@@ -38,7 +38,7 @@ Dungeon réutilise `dungeon.evidence-batch.v1` au champ 38. D10 donne l'ordre d'
 | 293 | `peak_gold_balance` | `warehouse_wallet_statistics` | Maximum du solde brut observé depuis l'ouverture du journal |
 
 - Une sélection P15 conserve l'adhésion initiale P01. Une session compte une seule fois par héros. L'issue `expired` est prévue pour les lobbies si Player déclenche leur expiration. La visibilité des héros reste gérée par l'API Player.
-- La règle D13 version 1 exige des intervalles contigus de D01 au départ individuel indiqué par D02 ou à la fin de partie. Les bornes tolèrent une microseconde d'arrondi. Une déconnexion seule ne prouve aucune pause. Le jeu ne fournit pas encore de commande explicite de pause.
+- Les règles D13 exigent une version homogène par héros et partie. La version 2 utilise le démarrage effectif du combat. La version 1 reste identifiée pour les anciens relevés. La validation exige des intervalles contigus de D01 au départ individuel indiqué par D02 ou à la fin de partie. Les bornes tolèrent une microseconde d'arrondi. Une déconnexion seule ne prouve aucune pause. Le jeu ne fournit pas encore de commande explicite de pause.
 - Les collections conservent les découvertes acquises avant la fin de chaque version. La version suivante ferme la précédente. Les définitions jamais obtenues contribuent au dénominateur. Un catalogue vide ou une classe inconnue pour R09 ne produit aucun ratio.
 - R10 se déduit des crédits R11 validés. Une livraison historique de `rewards.gold-earned` ne double pas les gains. Le solde initial ne constitue pas un gain. Un trou de séquence ou une incohérence de solde suspend le portefeuille concerné jusqu'à réconciliation. Une annulation vérifiée par Reward peut concerner un mouvement antérieur à l'ouverture.
 

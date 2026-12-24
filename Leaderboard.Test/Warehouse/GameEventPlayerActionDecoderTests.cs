@@ -11,6 +11,31 @@ public class GameEventPlayerActionDecoderTests
     private readonly GameEventPlayerActionDecoder decoder = new();
 
     [Theory]
+    [InlineData("combat-completed-won.json")]
+    [InlineData("combat-completed-lost.json")]
+    [InlineData("run-ended-won.json")]
+    [InlineData("run-ended-abandoned.json")]
+    public void Simulated_results_are_valid_archives_but_never_competitive_facts(string file)
+    {
+        var message = EventFixtures.Load(file);
+        foreach (bool simulated in new[] { false, true })
+        {
+            if (message.CombatCompleted is { } combat)
+                combat.IsSimulated = simulated;
+            else
+                message.DungeonRunEnded.IsSimulated = simulated;
+
+            GameEventContract.Validate(message).Should().BeEmpty();
+            var raw = RawEventBuilder.FromEnvelope(message, RawEventBuilder.Origin);
+            var facts = decoder.Decode(raw);
+            if (simulated)
+                facts.Should().BeEmpty();
+            else
+                facts.Should().NotBeEmpty();
+        }
+    }
+
+    [Theory]
     [InlineData("skill-positive.json", 5)]
     [InlineData("skill-zero.json", 0)]
     [InlineData("consumable-used.json", 1)]

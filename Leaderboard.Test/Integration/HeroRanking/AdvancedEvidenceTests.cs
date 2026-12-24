@@ -51,6 +51,7 @@ public sealed class AdvancedEvidenceTests
         new
         {
             @event = "D14",
+            expected_effect_count = effects,
             stream_seq = 1,
             revision = 1,
             complete = true,
@@ -121,6 +122,79 @@ public sealed class AdvancedEvidenceTests
     }
 
     [Fact]
+    public async Task Equipment_outside_a_run_keeps_its_owner_and_does_not_change_the_starting_loadout()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var harness = await WarehouseTestHarness.CreateAsync(token);
+        var envelope = EventFixtures.Load("rewards-evidence-batch.json");
+        var anchor = envelope.EvidenceBatch;
+        var definition = Guid.NewGuid().ToString();
+        var instance = Guid.NewGuid().ToString();
+        var change = new R06Record
+        {
+            HeroId = anchor.HeroId,
+            PlayerId = anchor.PlayerId,
+            OccurredAt = envelope.OccurredAt,
+            EquipmentSeq = 1,
+            ChangeId = Guid.NewGuid().ToString(),
+            Change = "equipped",
+            ItemId = definition,
+            ItemInstanceId = instance,
+            Slots =
+            {
+                new SlotChange { Code = "main_hand", AfterId = instance },
+            },
+        };
+        envelope.TypedEvidence = new TypedEvidenceBatch
+        {
+            HeroId = anchor.HeroId,
+            PlayerId = anchor.PlayerId,
+            Records = { new EvidenceRecord { R06 = change } },
+        };
+        Assert.Null(envelope.EvidenceBatch);
+        Assert.Empty(GameEventContract.Validate(envelope));
+        var snapshot = Guid.NewGuid();
+        var initial = new
+        {
+            @event = "R08",
+            snapshot_id = snapshot,
+            complete = true,
+            revision = 1,
+            effective_at = Origin,
+            allowed_slots = new[] { "head" },
+            slots = new[]
+            {
+                new
+                {
+                    slot = "head",
+                    definition_id = Guid.NewGuid(),
+                    instance_id = Guid.NewGuid(),
+                    is_weapon = false,
+                },
+            },
+        };
+        var closure = JsonSerializer.SerializeToNode(Inventory())!.AsObject();
+        closure["initial_snapshot_id"] = snapshot;
+        closure["started_at"] = Origin;
+        await PublishAsync(
+            harness,
+            FromEnvelope(envelope, Origin),
+            Batch("rewards", initial, closure)
+        );
+        await using var db = harness.CreateDbContext();
+        Assert.True(
+            await db
+                .Database.SqlQuery<bool>(
+                    $"""
+                    SELECT equipment_changes=1 AND distinct_equipped_items=2 AND slots_used=2 AND full_loadout=1 AS "Value"
+                    FROM warehouse_gear_statistics WHERE hero_id={anchor.HeroId}
+                    """
+                )
+                .SingleAsync(token)
+        );
+    }
+
+    [Fact]
     public async Task All_126_advanced_metrics_are_available_from_the_warehouse()
     {
         var token = TestContext.Current.CancellationToken;
@@ -187,6 +261,14 @@ public sealed class AdvancedEvidenceTests
             Batch("rewards", Inventory(uses))
         );
         await using var db = harness.CreateDbContext();
+        Assert.Equal(
+            !missingCombat,
+            await db
+                .Database.SqlQuery<bool>(
+                    $"""SELECT bool_and(confirmed) AS "Value" FROM warehouse_score_coverage WHERE hero_id={First.HeroId}"""
+                )
+                .SingleAsync(token)
+        );
         async Task<long?> Value(string key) =>
             await db
                 .Database.SqlQuery<long?>(

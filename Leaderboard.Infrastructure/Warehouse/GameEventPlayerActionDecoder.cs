@@ -26,7 +26,10 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
         if (GameEventContract.Validate(message).Count != 0)
             return [];
 
-        if (message.ContextRecord is { } context)
+        var context = message.TypedContext is { } typed
+            ? CollectionRecords.WriteContext(typed)
+            : message.ContextRecord?.RecordJson;
+        if (context is not null)
         {
             var id = Guid.Parse(message.MessageId);
             var occurred = message.OccurredAt.ToDateTimeOffset();
@@ -40,33 +43,53 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                         occurred,
                         rawEvent.ReceivedAt,
                         message.EventType,
-                        context.RecordJson
+                        context
                     ),
                 },
             ];
         }
 
-        if (message.EvidenceBatch is { } batch)
+        if (message.TypedEvidence is not null || message.EvidenceBatch is not null)
+        {
+            var batch = message.TypedEvidence;
+            var legacy = message.EvidenceBatch;
+            var records = batch is null
+                ? System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement[]>(
+                    legacy.RecordsJson
+                )
+                : batch
+                    .Records.Select(row =>
+                        System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(
+                            CollectionRecords.WriteEvidence(row)
+                        )
+                    )
+                    .ToArray();
             return
             [
                 new PlayerAction(
                     Guid.Parse(message.MessageId),
-                    batch.PlayerId,
+                    batch?.PlayerId ?? legacy.PlayerId,
                     message.EventType,
                     0m,
                     message.OccurredAt.ToDateTimeOffset()
                 )
                 {
-                    HeroId = batch.HeroId,
+                    HeroId = batch?.HeroId ?? legacy.HeroId,
                     IsEvidenceBatch = true,
                     EvidenceJson = System.Text.Json.JsonSerializer.Serialize(
                         new
                         {
-                            run_id = batch.RunId,
-                            combat_id = batch.HasCombatId ? batch.CombatId : null,
-                            records = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(
-                                batch.RecordsJson
-                            ),
+                            run_id = batch is null ? legacy.RunId
+                            : batch.HasRunId ? batch.RunId
+                            : null,
+                            combat_id = batch is null
+                                ? legacy.HasCombatId
+                                    ? legacy.CombatId
+                                    : null
+                                : batch.HasCombatId
+                                    ? batch.CombatId
+                                    : null,
+                            records,
                         }
                     ),
                     Context = new ActionContext(
@@ -82,7 +105,13 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                     ),
                 },
             ];
-
+        }
+        // Keep simulated bodies in the raw archive. They are never competitive facts.
+        if (
+            message.CombatCompleted?.IsSimulated == true
+            || message.DungeonRunEnded?.IsSimulated == true
+        )
+            return [];
         return DecodeActions(message, rawEvent);
     }
 
@@ -198,6 +227,7 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
             {
                 Context = context,
                 EvidenceJson = evidenceJson,
+                IsBaseline = message.DungeonProgressRecorded?.Reason == "baseline",
                 HeroId = actor.HeroId,
                 BossesKilled = bosses,
                 SecondaryBossesKilled = secondaryBosses,

@@ -29,7 +29,13 @@ public sealed class RunContextTests
             revision = 1,
         };
 
-    private static object Arrival(Guid transition, string hero, int stream, int place) =>
+    private static object Arrival(
+        Guid transition,
+        string hero,
+        int stream,
+        int place,
+        int living
+    ) =>
         new
         {
             @event = "D10",
@@ -40,6 +46,7 @@ public sealed class RunContextTests
             is_ghost = false,
             transition_id = transition,
             party_size = 2,
+            living_party_size = living,
         };
 
     private static object Interval(
@@ -60,7 +67,7 @@ public sealed class RunContextTests
             ended_at = Origin.AddMinutes(to),
             state,
             reason = state == "active" ? "exploration" : "combat_start",
-            policy_version = "1",
+            policy_version = "2",
         };
 
     private static async Task PublishRunAsync(
@@ -72,7 +79,8 @@ public sealed class RunContextTests
         bool gatesComplete = true,
         int startAt = 0,
         int endAt = 20,
-        int? leftAt = null
+        int? leftAt = null,
+        int living = 2
     )
     {
         var token = TestContext.Current.CancellationToken;
@@ -129,8 +137,8 @@ public sealed class RunContextTests
                     is_ghost = false,
                 }),
             },
-            Arrival(transition, First, 2, otherPlace),
-            Arrival(transition, Second, 1, 1),
+            Arrival(transition, First, 2, otherPlace, living),
+            Arrival(transition, Second, 1, 1, living),
             Interval(First, 4, lastInterval, resumeAt, endAt, "active"),
             Interval(Second, 3, 1, 0, 20, "active"),
             Interval(First, 2, 2, 5, 10, "waiting"),
@@ -162,7 +170,7 @@ public sealed class RunContextTests
             .Database.SqlQuery<TimeSpan>(
                 $"""
                 SELECT active_run_time AS "Value" FROM warehouse_activity_runs
-                WHERE policy_version='1' ORDER BY hero_id={First} DESC
+                WHERE policy_version='2' ORDER BY hero_id={First} DESC
                 """
             )
             .ToListAsync(token);
@@ -250,16 +258,23 @@ public sealed class RunContextTests
     }
 
     [Theory]
-    [InlineData(1, true)] // Two contenders for first place
-    [InlineData(2, false)] // Arrival order not certified
+    [InlineData(2, true, 1)] // One living hero cannot race ghosts
+    [InlineData(1, true, 2)] // Two contenders for first place
+    [InlineData(2, false, 2)] // Arrival order not certified
     public async Task Unverified_arrivals_award_no_first_place_and_preserve_activity(
         int otherPlace,
-        bool complete
+        bool complete,
+        int living
     )
     {
         var token = TestContext.Current.CancellationToken;
         await using var harness = await WarehouseTestHarness.CreateAsync(token);
-        await PublishRunAsync(harness, otherPlace: otherPlace, gatesComplete: complete);
+        await PublishRunAsync(
+            harness,
+            otherPlace: otherPlace,
+            gatesComplete: complete,
+            living: living
+        );
         await using var db = harness.CreateDbContext();
         Assert.False(
             await db

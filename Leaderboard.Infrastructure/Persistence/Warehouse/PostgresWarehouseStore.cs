@@ -119,11 +119,17 @@ public sealed class PostgresWarehouseStore(
         bool reconcile =
             rebuild.EffectiveHeroStatisticsVersion >= HeroCounterDefinition.EvidenceVersion;
         bool covered = false;
+        bool refreshEvidence = rebuild.BaseGenerationId is null || rebuild.EventsApplied > 0;
         if (reconcile)
         {
             // The new pointer is visible only to this transaction until all projections commit.
             state.ActiveGenerationId = generation;
             await dbContext.SaveChangesAsync(cancellationToken);
+            var newlyPublished = await dbContext.Database.ExecuteSqlRawAsync(
+                "UPDATE combat_acceptances SET published=true WHERE NOT published",
+                cancellationToken
+            );
+            refreshEvidence |= newlyPublished > 0;
             covered = await ReconcileFightersAsync(generation, cancellationToken);
         }
 
@@ -148,7 +154,7 @@ public sealed class PostgresWarehouseStore(
             await dbContext.Database.ExecuteSqlAsync(
                 $"""
                 SELECT warehouse_ranking_capture({generation},{rebuild.ConsolidatedUntil},{rebuild.CompletedAt},{state.RankingRules},{covered});
-                SELECT warehouse_refresh_evidence();
+                SELECT warehouse_refresh_evidence() WHERE {refreshEvidence};
                 SELECT warehouse_ranking_evaluate({generation},{rebuild.ConsolidatedUntil},{rebuild.CompletedAt});
                 """,
                 cancellationToken
@@ -161,7 +167,6 @@ public sealed class PostgresWarehouseStore(
     {
         await dbContext.Database.ExecuteSqlAsync(
             $"""
-            UPDATE combat_acceptances SET published=true WHERE NOT published;
             UPDATE warehouse_hero_dungeon_statistics SET bosses_killed=0,secondary_bosses_killed=0
             WHERE generation_id={generation} AND (bosses_killed<>0 OR secondary_bosses_killed<>0);
             INSERT INTO warehouse_hero_dungeon_statistics(generation_id,hero_id,bosses_killed,secondary_bosses_killed)
@@ -175,12 +180,7 @@ public sealed class PostgresWarehouseStore(
         return await dbContext
             .Database.SqlQueryRaw<bool>(
                 """
-                SELECT coalesce(bool_and(confirmed),false) AND NOT EXISTS (
-                    SELECT FROM warehouse_action_facts f JOIN warehouse_state s ON s.history_generation_id=f.generation_id
-                    WHERE f.action_type='combat.combat-completed' AND NOT EXISTS(
-                        SELECT FROM combat_acceptances a WHERE a.acceptance_id::text=f.evidence->>'dungeonAcceptanceId'
-                            AND a.hero_id::text=f.hero_id AND published))
-                AS "Value" FROM warehouse_ranking_fighters
+                SELECT coalesce(bool_and(confirmed),false) AS "Value" FROM warehouse_score_coverage
                 """
             )
             .SingleAsync(token);
