@@ -9,6 +9,31 @@ namespace Leaderboard.Infrastructure.Persistence;
 /// <summary>The proposed recipients, decisions, credits and pending events commit together.</summary>
 public sealed class CombatXpLedger(LeaderboardDbContext database, IClock clock)
 {
+    // A redelivery, or a D04 already containing all the decisions, is independent
+    // of Player availability. CreditAsync still takes both locks and rechecks.
+    public async Task<bool> NeedsLookupAsync(CombatXp reward, CancellationToken token)
+    {
+        Guid combat = Guid.Parse(reward.Combat.CombatId);
+        Guid source = Guid.Parse(reward.MessageId);
+        if (
+            await database.CombatXpReceipts.AnyAsync(
+                r => r.CombatId == combat || r.SourceMessageId == source,
+                token
+            ) || await database.HeroXpAwards.AnyAsync(a => a.CombatId == combat, token)
+        )
+            return false;
+        Guid acceptance = Guid.Parse(reward.Combat.MessageId);
+        var heroes = reward.Combat.Participants.Select(a => Guid.Parse(a.HeroId)).ToArray();
+        return await database
+                .Database.SqlQuery<int>(
+                    $"""
+                    SELECT count(*)::int AS "Value" FROM combat_acceptances
+                    WHERE combat_id={combat} AND acceptance_id={acceptance} AND hero_id=ANY({heroes})
+                    """
+                )
+                .SingleAsync(token) != heroes.Length;
+    }
+
     public async Task CreditAsync(
         CombatXp reward,
         IReadOnlyDictionary<Guid, DateTimeOffset> departures,
@@ -39,6 +64,15 @@ public sealed class CombatXpLedger(LeaderboardDbContext database, IClock clock)
             return;
         database.CombatXpReceipts.Add(receipt);
 
+        var accepted = await database
+            .Database.SqlQuery<HistoricalPresence>(
+                $"""
+                SELECT hero_id AS "Hero", checked_at AS "Checked", left_at AS "Left", present AS "Present"
+                FROM combat_acceptances WHERE combat_id={receipt.CombatId} AND acceptance_id={receipt.DungeonMessageId}
+                """
+            )
+            .ToDictionaryAsync(a => a.Hero, cancellationToken);
+
         // Always acquire hero locks in the same order across overlapping parties.
         foreach (
             var actor in reward.Combat.Participants.OrderBy(p => p.HeroId, StringComparer.Ordinal)
@@ -48,14 +82,15 @@ public sealed class CombatXpLedger(LeaderboardDbContext database, IClock clock)
             DateTimeOffset? leftAt = departures.TryGetValue(heroId, out var departure)
                 ? departure.ToUniversalTime()
                 : null;
+            var prior = accepted.GetValueOrDefault(heroId);
             var decision = new CombatXpDecision
             {
                 CombatId = receipt.CombatId,
                 HeroId = heroId,
                 PlayerId = Guid.Parse(actor.PlayerId),
-                CheckedAt = checkedAt,
-                LeftAt = leftAt,
-                Eligible = leftAt is null || leftAt >= receipt.OccurredAt,
+                CheckedAt = prior?.Checked ?? checkedAt,
+                LeftAt = prior == null ? leftAt : prior.Left,
+                Eligible = prior?.Present ?? (leftAt is null || leftAt >= receipt.OccurredAt),
             };
             database.CombatXpDecisions.Add(decision);
             if (decision.Eligible)
@@ -64,6 +99,13 @@ public sealed class CombatXpLedger(LeaderboardDbContext database, IClock clock)
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+
+    private sealed record HistoricalPresence(
+        Guid Hero,
+        DateTimeOffset Checked,
+        DateTimeOffset? Left,
+        bool Present
+    );
 
     private static CombatXpReceipt Snapshot(CombatXp reward, DateTimeOffset receivedAt)
     {

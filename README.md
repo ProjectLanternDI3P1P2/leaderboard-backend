@@ -1,5 +1,7 @@
 # Leaderboard Backend
 
+[Classement, périodes et succès du lot B](docs/statistics-ranking.md)
+
 **Démarrage local : [guide rapide en français](docs/demarrage-local.md).**
 
 **Collecte d'événements et contrats producteurs : [index collection](docs/collection/README.md).**

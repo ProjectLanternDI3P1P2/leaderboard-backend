@@ -134,7 +134,7 @@ public class WarehouseRebuild
             // An increment queued before an upgrade would inherit incomplete counters.
             if (
                 BaseGenerationId.HasValue
-                && HeroStatisticsVersion != HeroCounterDefinition.CurrentVersion
+                && HeroStatisticsVersion is null or < HeroCounterDefinition.FactVersion
             )
             {
                 BaseGenerationId = null;

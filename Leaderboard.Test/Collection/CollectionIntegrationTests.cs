@@ -77,7 +77,7 @@ public sealed class CollectionIntegrationTests
         var report = await warehouse.GetRebuildAsync(started.Id);
         report.Status.Should().Be(WarehouseRebuildStatus.Completed);
         report.EventsProcessed.Should().Be(expectedReceipts);
-        report.EventsApplied.Should().Be(16);
+        report.EventsApplied.Should().Be(messages.Length - 1);
         report.DuplicatesIgnored.Should().Be(duplicateCount);
         report
             .EventsIgnored.Should()
@@ -86,7 +86,7 @@ public sealed class CollectionIntegrationTests
         rows.Players.Should().HaveCount(2);
         rows.Players.Single(p => p.PlayerId == "00000000-0000-4000-8000-000000000001")
             .TotalActions.Should()
-            .Be(15);
+            .Be(16);
         rows.Players.Single(p => p.PlayerId == "00000000-0000-4000-8000-000000000004")
             .TotalActions.Should()
             .Be(7);
@@ -96,8 +96,124 @@ public sealed class CollectionIntegrationTests
         rows.Actions.Single(a => a.ActionType == "progression.xp-awarded")
             .ValueTotal.Should()
             .Be(messages.Single(m => m.XpAwarded != null).XpAwarded.Amount);
-        rows.Actions.Select(a => a.ActionType).Distinct().Should().HaveCount(16);
+        rows.Actions.Select(a => a.ActionType).Distinct().Should().HaveCount(messages.Length - 1);
         await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Dungeon_acceptance_freezes_presence_before_the_xp_delivery()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var warehouse = await WarehouseTestHarness.CreateAsync(token);
+        await using var stack = await CollectorStack.CreateAsync(warehouse.RawEventStore);
+        var reward = RewardFor(EventFixtures.Load("run-ended-won.json"), 100);
+        var c = reward.Combat;
+        Guid standing = Guid.Parse(c.Participants[0].HeroId);
+        Guid left = Guid.Parse(c.Participants[1].HeroId);
+        using var http = new HttpClient(ProfileHandler(standing, c, left))
+        {
+            BaseAddress = new Uri("http://player"),
+        };
+        var fact = new AcceptedCombat
+        {
+            MessageId = c.MessageId,
+            CombatId = c.CombatId,
+            RunId = c.RunId,
+            GameSessionId = c.GameSessionId,
+            DungeonLevel = c.DungeonLevel,
+            Floor = c.Floor,
+            OccurredAt = c.OccurredAt.Clone(),
+            Won = true,
+            EncounterId = Guid.NewGuid().ToString(),
+            ResolutionSeq = 1,
+            TimeOrigin = "combat",
+            Participants =
+            {
+                c.Participants.Select(p => new AcceptedFighter
+                {
+                    HeroId = p.HeroId,
+                    PlayerId = p.PlayerId,
+                    StateKnown = true,
+                }),
+            },
+        };
+        fact.OccurredAt.Seconds += 60;
+        fact.CombatEndedAt = fact.OccurredAt;
+        string queue = stack.Options.QueueName + ".acceptances";
+        const string key = "dungeon.combat-resolved.v1";
+        await stack.Channel.ExchangeDeclareAsync(
+            "dungeon.progression",
+            ExchangeType.Topic,
+            true,
+            cancellationToken: token
+        );
+        await stack.Channel.QueueDeclareAsync(
+            queue,
+            true,
+            false,
+            true,
+            new Dictionary<string, object?>
+            {
+                ["x-dead-letter-exchange"] = "",
+                ["x-dead-letter-routing-key"] = stack.Options.DeadLetterQueueName,
+            },
+            cancellationToken: token
+        );
+        await stack.Channel.QueueBindAsync(
+            queue,
+            "dungeon.progression",
+            key,
+            cancellationToken: token
+        );
+        using var host = stack.BuildHost(
+            warehouse.RawEventStore,
+            new Dictionary<string, string?>
+            {
+                ["RabbitMq:ConsumeCombatAcceptances"] = "true",
+                ["RabbitMq:AcceptanceQueueName"] = queue,
+            },
+            warehouse.CreateDbContext,
+            new PlayerHeroProfilesClient(http)
+        );
+        await host.StartAsync(token);
+        await stack.WaitForConsumerAsync();
+        foreach (
+            var bytes in new[]
+            {
+                fact.ToByteArray(),
+                fact.ToByteArray(),
+                new byte[] { 255 },
+                new AcceptedCombat().ToByteArray(),
+            }
+        )
+            await stack.Channel.BasicPublishAsync(
+                "dungeon.progression",
+                key,
+                true,
+                new BasicProperties { MessageId = fact.MessageId },
+                bytes,
+                token
+            );
+        await CollectorStack.WaitAsync(async () =>
+            (
+                await stack.Channel.QueueDeclarePassiveAsync(stack.Options.DeadLetterQueueName)
+            ).MessageCount == 2
+        );
+        await using var db = warehouse.CreateDbContext();
+        var ledger = new CombatXpLedger(db, new SystemClock());
+        Assert.False(await ledger.NeedsLookupAsync(reward, token));
+        await ledger.CreditAsync(
+            reward,
+            new Dictionary<Guid, DateTimeOffset>(),
+            DateTimeOffset.UtcNow,
+            token
+        );
+        Assert.Equal(standing, (await db.HeroXpAwards.SingleAsync(token)).HeroId);
+        Assert.Equal(
+            left,
+            (await db.CombatXpDecisions.SingleAsync(a => !a.Eligible, token)).HeroId
+        );
+        await host.StopAsync(token);
     }
 
     [Fact]

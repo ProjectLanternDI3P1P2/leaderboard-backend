@@ -78,6 +78,7 @@ public class ContractFixtureTests
             "combat.consumable-used.v1",
             "combat.combat-completed.v1",
             "player.hero-created.v1",
+            "player.dungeon-progress-recorded.v1",
             "player.account-deleted.v1",
             "player.game-session-participant-joined.v1",
             "player.game-session-participant-left.v1",

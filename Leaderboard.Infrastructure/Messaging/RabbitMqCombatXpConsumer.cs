@@ -70,7 +70,18 @@ public sealed class RabbitMqCombatXpConsumer(
             try
             {
                 var receivedAt = clock.UtcNow;
-                CombatXp? reward = Decode(delivery);
+                if (
+                    delivery.RoutingKey == "dungeon.combat-resolved.v1"
+                    && settings.ConsumeCombatAcceptances
+                )
+                {
+                    if (await AcceptAsync(delivery, token))
+                        await channel.BasicAckAsync(delivery.DeliveryTag, false, token);
+                    else
+                        await channel.BasicRejectAsync(delivery.DeliveryTag, false, token);
+                    return;
+                }
+                CombatXp? reward = settings.ConsumeCombatXp ? Decode(delivery) : null;
                 if (reward is null)
                 {
                     logger.LogWarning(
@@ -82,12 +93,17 @@ public sealed class RabbitMqCombatXpConsumer(
                 }
                 await using var scope = scopes.CreateAsyncScope();
                 var player = scope.ServiceProvider.GetRequiredService<PlayerHeroProfilesClient>();
-                var departures = await player.ReadDeparturesAsync(
-                    Guid.Parse(reward.Combat.GameSessionId),
-                    Guid.Parse(reward.Combat.RunId),
-                    token
-                );
                 var ledger = scope.ServiceProvider.GetRequiredService<CombatXpLedger>();
+                Dictionary<Guid, DateTimeOffset> departures = await ledger.NeedsLookupAsync(
+                    reward,
+                    token
+                )
+                    ? await player.ReadDeparturesAsync(
+                        Guid.Parse(reward.Combat.GameSessionId),
+                        Guid.Parse(reward.Combat.RunId),
+                        token
+                    )
+                    : [];
                 await ledger.CreditAsync(reward, departures, receivedAt, token);
                 await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, token);
             }
@@ -98,8 +114,52 @@ public sealed class RabbitMqCombatXpConsumer(
                 stopped.TrySetException(exception);
             }
         };
-        await channel.BasicConsumeAsync(settings.CombatXpQueueName, false, consumer, token);
+        if (settings.ConsumeCombatXp)
+            await channel.BasicConsumeAsync(settings.CombatXpQueueName, false, consumer, token);
+        if (settings.ConsumeCombatAcceptances)
+            await channel.BasicConsumeAsync(settings.AcceptanceQueueName, false, consumer, token);
         await stopped.Task.WaitAsync(token);
+    }
+
+    private async Task<bool> AcceptAsync(BasicDeliverEventArgs delivery, CancellationToken token)
+    {
+        AcceptedCombat combat;
+        try
+        {
+            combat = AcceptedCombat.Parser.ParseFrom(delivery.Body.Span);
+            if (
+                combat.MessageId != delivery.BasicProperties.MessageId
+                || !ValidId(combat.MessageId)
+                || !ValidId(combat.CombatId)
+                || !ValidId(combat.RunId)
+                || !ValidId(combat.GameSessionId)
+                || combat.Floor is < 1 or > 4
+                || !combat.HasWon
+                || combat.Participants.Count is < 1 or > 4
+                || combat.Participants.Any(a => !ValidId(a.HeroId) || !ValidId(a.PlayerId))
+                || combat.Participants.DistinctBy(a => a.HeroId).Count()
+                    != combat.Participants.Count
+                || combat.OccurredAt == null
+            )
+                return false;
+            _ = (combat.CombatEndedAt ?? combat.OccurredAt).ToDateTimeOffset();
+        }
+        catch (Exception e) when (e is InvalidProtocolBufferException or InvalidOperationException)
+        {
+            return false;
+        }
+        await using var scope = scopes.CreateAsyncScope();
+        var ledger = scope.ServiceProvider.GetRequiredService<CombatAcceptanceLedger>();
+        if (await ledger.IsRecordedAsync(Guid.Parse(combat.CombatId), token))
+            return true;
+        var player = scope.ServiceProvider.GetRequiredService<PlayerHeroProfilesClient>();
+        var departures = await player.ReadDeparturesAsync(
+            Guid.Parse(combat.GameSessionId),
+            Guid.Parse(combat.RunId),
+            token
+        );
+        await ledger.RecordAsync(combat, departures, clock.UtcNow, token);
+        return true;
     }
 
     private static CombatXp? Decode(BasicDeliverEventArgs delivery)

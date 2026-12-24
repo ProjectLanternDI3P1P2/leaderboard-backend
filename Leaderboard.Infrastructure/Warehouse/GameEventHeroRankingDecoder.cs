@@ -35,7 +35,9 @@ public sealed class GameEventHeroRankingDecoder : IHeroRankingEventDecoder
         {
             case GameEventEnvelope.PayloadOneofCase.HeroCreated:
                 actor = message.HeroCreated.Actor;
-                heroClassId = message.HeroCreated.HeroClassId;
+                heroClassId = message.HeroCreated.HasClassCode
+                    ? message.HeroCreated.ClassCode
+                    : message.HeroCreated.HeroClassId;
                 level = 1;
                 break;
             case GameEventEnvelope.PayloadOneofCase.XpAwarded:
