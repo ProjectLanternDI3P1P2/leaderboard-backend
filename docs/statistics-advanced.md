@@ -13,7 +13,9 @@ Pour revenir à la version précédente, suspendre les nouveaux producteurs avan
 
 ## Données conservées
 
-Le contrat [Protobuf](../Leaderboard.Contracts/Protos/collection_events_v1.proto) utilise `GameEventEnvelope.evidence_batch` au champ 38. Un lot porte une partie, un couple héros et joueur de référence et, pour Combat, le combat. Le champ `records_json` contient des objets avec `event`, `run_id` et `occurred_at` en UTC. Les actions de groupe sont attribuées à leur auteur et à leur destinataire dans les objets. Le lot lui-même ne donne aucun point et ne compte comme aucune action.
+Depuis le lot E, le [contrat Protobuf](../Leaderboard.Contracts/Protos/collection_events_v1.proto) utilise `GameEventEnvelope.typed_evidence` au champ 40. Un lot porte une partie, un couple héros et joueur de référence et, pour Combat, le combat. R06 accepte un changement hors partie. Chaque élément de `records` possède une variante Protobuf typée. Le lecteur accepte encore le champ 38 des archives. Les actions de groupe sont attribuées à leur auteur et à leur destinataire. Un lot ne donne aucun point et ne compte comme aucune action.
+
+Voir [Fiabilisation du lot E](statistics-reliability.md) pour les prérequis, les règles de preuve et les nouvelles vues de contrôle.
 
 | Échange et clé | Portée des séquences | Contenu |
 | --- | --- | --- |

@@ -119,12 +119,13 @@ public sealed class WalletStatisticsTests
                 "200",
                 "2360",
                 "1100",
-                "4150"
+                "4150",
+                wallet.WalletId.ToString()
             ),
             actual
         );
         Assert.Equal(
-            "gameplay:1200",
+            "unclassified:1200",
             await db
                 .Database.SqlQuery<string>(
                     $"""

@@ -192,12 +192,13 @@ public sealed class HeroRankingController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
 
         return Ok(
-            identity.PlayerId is Guid owner && detail.PlayerId == owner.ToString("D")
-                ? detail with
-                {
-                    PlayerId = "me",
-                }
-                : detail
+            detail with
+            {
+                PlayerId =
+                    identity.PlayerId is Guid owner && detail.PlayerId == owner.ToString("D")
+                        ? "me"
+                        : null,
+            }
         );
     }
 

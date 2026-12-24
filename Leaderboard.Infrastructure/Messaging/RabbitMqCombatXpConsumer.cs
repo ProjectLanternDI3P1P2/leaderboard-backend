@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Progression.Combat.V1;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
 using Reward.Contracts.Events.V1;
@@ -123,10 +124,10 @@ public sealed class RabbitMqCombatXpConsumer(
 
     private async Task<bool> AcceptAsync(BasicDeliverEventArgs delivery, CancellationToken token)
     {
-        AcceptedCombat combat;
+        CombatResolved combat;
         try
         {
-            combat = AcceptedCombat.Parser.ParseFrom(delivery.Body.Span);
+            combat = CombatResolved.Parser.ParseFrom(delivery.Body.Span);
             if (
                 combat.MessageId != delivery.BasicProperties.MessageId
                 || !ValidId(combat.MessageId)
@@ -148,6 +149,8 @@ public sealed class RabbitMqCombatXpConsumer(
         {
             return false;
         }
+        if (combat.IsSimulated)
+            return true;
         await using var scope = scopes.CreateAsyncScope();
         var ledger = scope.ServiceProvider.GetRequiredService<CombatAcceptanceLedger>();
         if (await ledger.IsRecordedAsync(Guid.Parse(combat.CombatId), token))

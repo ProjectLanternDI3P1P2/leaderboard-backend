@@ -248,6 +248,8 @@ public sealed class CombatEvidenceTests
                 revision = 1,
                 complete = true,
                 fighter_count = 4,
+                effects_verified = true,
+                expected_effect_count = 5,
             }
         );
         foreach (

@@ -165,6 +165,9 @@ public class PlayerProfileTests
         await harness.RunAsync(1, token);
         var first = await queries.GetDetailAsync(actor.HeroId, token);
         Assert.Equal("victory", Assert.Single(first!.LastRuns).Outcome);
+        Assert.Null(Assert.Single(first.LastRuns).PartySize);
+        Assert.Null(first.NgTier);
+        Assert.Null(first.ProfileRef);
         var replayId = await db
             .WarehouseState.Select(s => s.HistoryGenerationId)
             .SingleAsync(token);

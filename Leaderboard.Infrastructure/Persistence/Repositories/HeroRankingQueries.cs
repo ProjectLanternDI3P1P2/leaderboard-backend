@@ -166,12 +166,34 @@ public sealed partial class HeroRankingQueries(
                 hero.AllTimeXp % HeroRanking.XpPerLevel,
                 HeroRanking.XpPerLevel
             );
+        PublicPlayer? owner = null;
+        if (isLive && profiles?.IsConfigured == true && hero.PlayerId is { } playerId)
+        {
+            try
+            {
+                owner = await profiles.ReadPublicPlayerAsync(playerId, cancellationToken);
+                if (owner is not null && !owner.Heroes.Any(h => h.HeroId.ToString("D") == heroId))
+                    owner = null;
+            }
+            catch (Exception ex)
+                when (ex
+                        is HttpRequestException
+                            or System.Text.Json.JsonException
+                            or InvalidDataException
+                    || ex is OperationCanceledException
+                        && !cancellationToken.IsCancellationRequested
+                )
+            {
+                // A missing public profile cannot expose a private account reference or a guessed tier.
+                owner = null;
+            }
+        }
         return new HeroRankingDetail(
             hero.HeroId,
             hero.HeroName,
             hero.HeroClass,
             hero.Level,
-            hero.Level / 30,
+            owner?.NewGamePlusLevel,
             isLive ? await ReadCreationAsync(heroId, cancellationToken) : hero.CreatedAt,
             progress.IntoLevel,
             progress.ForNextLevel,
@@ -182,7 +204,8 @@ public sealed partial class HeroRankingQueries(
             !isLive
         )
         {
-            BossesCovered = !isLive || await HasBossCoverageAsync(cancellationToken),
+            ProfileRef = owner?.PublicHandle,
+            BossesCovered = !isLive || await HasBossCoverageAsync([heroId], cancellationToken),
         };
     }
 
@@ -710,17 +733,7 @@ public sealed partial class HeroRankingQueries(
                         item.Hero.HeroClass,
                         item.Hero.Level,
                         item.Xp,
-                        item.Xp == item.Hero.AllTimeXp
-                        || item.Hero.Runs == 0
-                        || item.Hero.AllTimeXp == 0
-                            ? item.Hero.Runs
-                            : Math.Max(
-                                1,
-                                (int)
-                                    Math.Round(
-                                        item.Hero.Runs * (double)item.Xp / item.Hero.AllTimeXp
-                                    )
-                            ),
+                        item.Hero.Runs,
                         item.Hero.WinRate,
                         item.Hero.LastActivityAt,
                         item.Hero.PlayerId,

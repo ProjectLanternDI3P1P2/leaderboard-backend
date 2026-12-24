@@ -79,7 +79,10 @@ public sealed partial class HeroRankingQueries
             ProfileRequest.PageSize,
             cancellationToken
         );
-        bool covered = await HasBossCoverageAsync(cancellationToken);
+        bool covered = await HasBossCoverageAsync(
+            player.Heroes.Select(h => h.HeroId.ToString("D")).ToArray(),
+            cancellationToken
+        );
         await snapshot.CommitAsync(cancellationToken);
 
         return new(
@@ -173,7 +176,7 @@ public sealed partial class HeroRankingQueries
         long Xp,
         long TotalCount,
         long DeepestFloor,
-        long PartySize,
+        long? PartySize,
         string? Teammates
     );
 
@@ -217,7 +220,7 @@ public sealed partial class HeroRankingQueries
                 ), filtered AS (
                     SELECT * FROM sized WHERE outcome = coalesce({outcome}::text, outcome)
                       AND ({party}::text IS NULL
-                           OR ({party}::text = 'solo' AND party_size <= 1)
+                           OR ({party}::text = 'solo' AND party_size = 1)
                            OR ({party}::text = 'group' AND party_size >= 2))
                 ), page AS (
                     SELECT * FROM filtered ORDER BY ended_at DESC, message_id, hero_id
@@ -225,7 +228,7 @@ public sealed partial class HeroRankingQueries
                 )
                 SELECT p.hero_id AS "HeroId", p.outcome AS "Outcome", p.final_floor AS "FinalFloor",
                        p.ended_at AS "EndedAt", totals.count AS "TotalCount", totals.deepest AS "DeepestFloor",
-                       greatest(p.party_size, 1)::bigint AS "PartySize",
+                       nullif(p.party_size, 0)::bigint AS "PartySize",
                        -- The other heroes of the run: only those whose player has a public handle.
                        (SELECT json_agg(json_build_object(
                                    'heroId', t.hero_id, 'heroName', r.hero_name, 'publicHandle', r.public_handle
@@ -251,7 +254,7 @@ public sealed partial class HeroRankingQueries
                 row.FinalFloor!.Value,
                 row.Xp,
                 row.EndedAt!.Value,
-                (int)row.PartySize,
+                (int?)row.PartySize,
                 ReadTeammates(row.Teammates)
             ))
             .ToArray();

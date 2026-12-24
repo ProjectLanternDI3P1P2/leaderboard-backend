@@ -12,7 +12,7 @@ public sealed partial class HeroRankingQueries
         await dbContext
             .Database.SqlQuery<WalletStatistics>(
                 $"""
-                SELECT currency AS "Currency",scale AS "Scale",coverage_start AS "CoverageStart",ledger_seq AS "LedgerSequence",
+                SELECT wallet_id AS "WalletId", currency AS "Currency",scale AS "Scale",coverage_start AS "CoverageStart",ledger_seq AS "LedgerSequence",
                      gold_earned::text AS "GoldEarned",gold_spent::text AS "GoldSpent",gold_balance::text AS "GoldBalance",
                      largest_gold_gain::text AS "LargestGoldGain",peak_gold_balance::text AS "PeakGoldBalance"
                 FROM warehouse_wallet_statistics WHERE owner_kind='player' AND owner_id={playerId.ToString(

@@ -202,11 +202,11 @@ public sealed class HeroRankingControllerTests
 
     [Theory]
     [InlineData(OwnerId, "me")]
-    [InlineData(null, OwnerId)]
-    [InlineData(StatisticsHeroId, OwnerId)]
+    [InlineData(null, null)]
+    [InlineData(StatisticsHeroId, null)]
     public async Task Hero_detail_uses_me_alias_only_for_the_resolved_owner(
         string? resolved,
-        string expected
+        string? expected
     )
     {
         var queries = QueriesWithHero();

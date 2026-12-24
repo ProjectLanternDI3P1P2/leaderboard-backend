@@ -10,6 +10,7 @@ using Leaderboard.Infrastructure.Warehouse;
 using Leaderboard.Test.Collection;
 using Leaderboard.Test.Integration.Warehouse;
 using Microsoft.EntityFrameworkCore;
+using Progression.Combat.V1;
 using static Leaderboard.Test.Warehouse.RawEventBuilder;
 
 namespace Leaderboard.Test.Integration.HeroRanking;
@@ -158,7 +159,7 @@ public sealed class BossContributionTests
         var c = message.CombatCompleted;
         var result = c.Result;
         c.EncounterId = Guid.NewGuid().ToString();
-        var proof = new AcceptedCombat
+        var proof = new CombatResolved
         {
             CombatId = result.CombatId,
             MessageId = c.DungeonAcceptanceId,
@@ -177,7 +178,7 @@ public sealed class BossContributionTests
         {
             var h = result.Participants[i];
             proof.Participants.Add(
-                new AcceptedFighter
+                new CombatParticipant
                 {
                     HeroId = h.HeroId,
                     PlayerId = h.PlayerId,

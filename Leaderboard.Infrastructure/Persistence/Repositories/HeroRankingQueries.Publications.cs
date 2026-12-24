@@ -122,12 +122,12 @@ public sealed partial class HeroRankingQueries
                 .SingleAsync(token)
             : Task.FromResult<DateTimeOffset?>(null);
 
-    private async Task<bool> HasBossCoverageAsync(CancellationToken token) =>
+    private async Task<bool> HasBossCoverageAsync(string[] heroIds, CancellationToken token) =>
         dbContext.Database.IsNpgsql()
         && await dbContext
-            .Database.SqlQueryRaw<bool>(
-                """
-                SELECT EXISTS(SELECT FROM warehouse_ranking_latest WHERE kind='all-time' AND complete) AS "Value"
+            .Database.SqlQuery<bool>(
+                $"""
+                SELECT coalesce(bool_and(confirmed),false) AS "Value" FROM warehouse_score_coverage WHERE hero_id=ANY({heroIds})
                 """
             )
             .SingleAsync(token);

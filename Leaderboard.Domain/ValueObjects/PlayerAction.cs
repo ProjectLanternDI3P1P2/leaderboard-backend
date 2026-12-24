@@ -14,6 +14,7 @@ public sealed record PlayerAction(
 )
 {
     public ContextFact? ContextFact { get; init; }
+    public bool IsBaseline { get; init; }
     public bool IsEvidenceBatch { get; init; }
     public string? EvidenceJson { get; init; }
     public ActionContext? Context { get; init; }
