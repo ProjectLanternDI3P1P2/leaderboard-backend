@@ -1,0 +1,69 @@
+name: Reconcile contract dependencies and retire unused previews
+
+on:
+  workflow_call:
+    inputs:
+      operation:
+        required: true
+        type: string
+      preview:
+        type: string
+        default: ""
+      dry_run:
+        type: boolean
+        default: false
+    secrets:
+      BOT_TOKEN:
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: contract-maintenance-${{ inputs.operation }}
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: >-
+      github.repository_owner == 'ProjectLanternDI3P1P2' &&
+      github.ref == 'refs/heads/dev' && inputs.operation == 'sync'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Review each pin and propose eligible changes on dev
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@6774714f5b358f5c8ddf1c96d88d96739d3620c3
+        with:
+          operation: sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The release bot opens PRs so normal PR checks run.
+          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+          PREVIEW: ${{ inputs.preview }}
+          DRY_RUN: ${{ inputs.dry_run }}
+
+  retention:
+    if: >-
+      github.repository_owner == 'ProjectLanternDI3P1P2' &&
+      github.ref == 'refs/heads/dev' &&
+      (inputs.operation == 'audit' ||
+       (inputs.operation == 'cleanup' && github.event_name == 'schedule' && !inputs.dry_run))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check every repository before retiring previews
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@6774714f5b358f5c8ddf1c96d88d96739d3620c3
+        with:
+          operation: ${{ inputs.operation }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
