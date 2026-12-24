@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Leaderboard.Domain.Entities;
@@ -191,7 +192,7 @@ internal static class DevelopmentRankingPeriods
     {
         // Use the same activity for a day that belongs to both a week and a season.
         int dayNumber = DateOnly.FromDateTime(date.UtcDateTime).DayNumber;
-        var key = FormattableString.Invariant($"{heroId}:{dayNumber}");
+        var key = string.Create(CultureInfo.InvariantCulture, $"{heroId}:{dayNumber}");
         byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes(key));
         uint sample = BinaryPrimitives.ReadUInt32LittleEndian(digest);
         return (int)(sample % (uint)max);

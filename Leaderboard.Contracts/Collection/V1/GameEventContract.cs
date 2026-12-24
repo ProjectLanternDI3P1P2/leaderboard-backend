@@ -182,94 +182,63 @@ public static class GameEventContract
             return;
         }
 
-        foreach (var field in message.Descriptor.Fields.InFieldNumberOrder())
+        // Real oneofs select one field; synthetic oneofs represent scalar presence.
+        var fields = message
+            .Descriptor.Fields.InFieldNumberOrder()
+            .Where(field =>
+                field.ContainingOneof is not { IsSynthetic: false }
+                || field.Accessor.HasValue(message)
+            );
+        foreach (var field in fields)
+            ValidateField(message, field, $"{path}.{field.Name}", errors);
+
+        ValidateRules(message, path, errors);
+        ValidateEvidence(message, path, errors);
+    }
+
+    private static void ValidateField(
+        IMessage message,
+        FieldDescriptor field,
+        string path,
+        List<string> errors
+    )
+    {
+        if (message is EvidenceBatch && field.FieldNumber == EvidenceBatch.RecordsJsonFieldNumber)
+            return;
+        var value = field.Accessor.GetValue(message);
+        if (field.IsRepeated)
         {
-            if (
-                message is EvidenceBatch
-                && field.FieldNumber == EvidenceBatch.RecordsJsonFieldNumber
-            )
-                continue;
-            var fieldPath = $"{path}.{field.Name}";
-            // Real oneofs select one field; synthetic oneofs represent scalar presence.
-            if (
-                field.ContainingOneof is { IsSynthetic: false }
-                && !field.Accessor.HasValue(message)
-            )
-                continue;
+            ValidateRepeated(field.Name, (System.Collections.IEnumerable)value, path, errors);
+            return;
+        }
 
-            var value = field.Accessor.GetValue(message);
-            if (field.IsRepeated)
-            {
-                var children = ((System.Collections.IEnumerable)value).Cast<IMessage>().ToArray();
-                if (children.Length == 0 && field.Name is not ("heroes" or "roster" or "evidence"))
-                    errors.Add($"{fieldPath} must not be empty.");
-                for (var index = 0; index < children.Length; index++)
-                    ValidateMessage(children[index], $"{fieldPath}[{index}]", errors);
-                ValidateUnique(children, fieldPath, errors);
-                continue;
-            }
-
-            if (field.FieldType == FieldType.Message)
-            {
-                if (value is IMessage child)
-                    ValidateMessage(child, fieldPath, errors);
-                else if (field.Name is not ("coverage_start" or "presence_until"))
-                    errors.Add($"{fieldPath} is required.");
-            }
-            else if (field.FieldType == FieldType.String)
-            {
-                if (field.HasPresence && !field.Accessor.HasValue(message))
-                    continue;
-                if (
-                    field.Name
-                    is "event_type"
-                        or "class_code"
-                        or "origin"
-                        or "ruleset_version"
-                        or "phase"
-                        or "reason"
-                        or "final_state"
-                        or "exit_reason"
-                )
-                {
-                    if (string.IsNullOrEmpty((string)value))
-                        errors.Add($"{fieldPath} is required.");
-                }
-                else if (!IsGuid((string)value))
-                    errors.Add($"{fieldPath} must be a nonempty canonical lowercase GUID.");
-            }
-            else if (field.FieldType == FieldType.Enum)
-            {
+        bool isAbsent = field.HasPresence && !field.Accessor.HasValue(message);
+        switch (field.FieldType)
+        {
+            case FieldType.Message when value is IMessage child:
+                ValidateMessage(child, path, errors);
+                break;
+            case FieldType.Message:
+                if (field.Name is not ("coverage_start" or "presence_until"))
+                    errors.Add($"{path} is required.");
+                break;
+            case FieldType.String when !isAbsent:
+                ValidateString(field.Name, (string)value, path, errors);
+                break;
+            case FieldType.Enum:
                 var number = Convert.ToInt32(value);
                 if (number == 0 || field.EnumType.FindValueByNumber(number) is null)
-                    errors.Add($"{fieldPath} must be a known non-UNSPECIFIED value.");
-            }
-            else if (field.FieldType is FieldType.UInt32 or FieldType.UInt64 or FieldType.Bool)
-            {
-                if (
-                    field.Name
-                        is (
-                            "curve_version"
-                            or "initial_dungeon_level"
-                            or "transition_seq"
-                            or "dungeon_level"
-                            or "generator_version"
-                            or "floor_count"
-                            or "room_count"
-                            or "completion_revision"
-                            or "complete"
-                            or "bestiary_version"
-                        )
-                    && !field.Accessor.HasValue(message)
-                )
-                    continue;
-                if (field.HasPresence && !field.Accessor.HasValue(message))
+                    errors.Add($"{path} must be a known non-UNSPECIFIED value.");
+                break;
+            case FieldType.UInt32 or FieldType.UInt64 or FieldType.Bool when isAbsent:
+                if (!IsOptionalScalar(field.Name))
                     errors.Add(
-                        $"{fieldPath} is required (explicit zero/false is distinguishable from absence)."
+                        $"{path} is required (explicit zero/false is distinguishable from absence)."
                     );
-                else if (
-                    field.FieldType != FieldType.Bool
-                    && Convert.ToUInt64(value) == 0
+                break;
+            case FieldType.UInt32
+            or FieldType.UInt64
+                when Convert.ToUInt64(value) == 0
                     && field.Name
                         is not (
                             "mana_spent"
@@ -277,12 +246,108 @@ public static class GameEventContract
                             or "total_xp_after"
                             or "hp_end"
                             or "mana_end"
-                        )
-                )
-                    errors.Add($"{fieldPath} must be positive.");
-            }
+                        ):
+                errors.Add($"{path} must be positive.");
+                break;
         }
+    }
 
+    private static bool IsOptionalScalar(string name) =>
+        name
+            is "curve_version"
+                or "initial_dungeon_level"
+                or "transition_seq"
+                or "dungeon_level"
+                or "generator_version"
+                or "floor_count"
+                or "room_count"
+                or "completion_revision"
+                or "complete"
+                or "bestiary_version";
+
+    private static void ValidateRepeated(
+        string name,
+        System.Collections.IEnumerable values,
+        string path,
+        List<string> errors
+    )
+    {
+        var children = values.Cast<IMessage>().ToArray();
+        if (children.Length == 0 && name is not ("heroes" or "roster" or "evidence"))
+            errors.Add($"{path} must not be empty.");
+        for (var index = 0; index < children.Length; index++)
+            ValidateMessage(children[index], $"{path}[{index}]", errors);
+        ValidateUnique(children, path, errors);
+    }
+
+    private static void ValidateString(string name, string value, string path, List<string> errors)
+    {
+        if (
+            name
+            is "event_type"
+                or "class_code"
+                or "origin"
+                or "ruleset_version"
+                or "phase"
+                or "reason"
+                or "final_state"
+                or "exit_reason"
+        )
+        {
+            if (string.IsNullOrEmpty(value))
+                errors.Add($"{path} is required.");
+        }
+        else if (!IsGuid(value))
+            errors.Add($"{path} must be a nonempty canonical lowercase GUID.");
+    }
+
+    /// <summary>The rules that tie several fields of one message together.</summary>
+    private static void ValidateRules(IMessage message, string path, List<string> errors)
+    {
+        switch (message)
+        {
+            case FloorEntered floor when floor.FromFloorNumber == floor.ToFloorNumber:
+                errors.Add($"{path}.to_floor_number must differ from from_floor_number.");
+                break;
+            case SkillTarget target when target.TargetCase == SkillTarget.TargetOneofCase.None:
+                errors.Add($"{path}.target is required.");
+                break;
+            case CombatResult result
+                when result.StartedAt is not null
+                    && result.EndedAt is not null
+                    && IsTimestamp(result.StartedAt)
+                    && IsTimestamp(result.EndedAt)
+                    && result.StartedAt.CompareTo(result.EndedAt) > 0:
+                errors.Add($"{path}.ended_at must not precede started_at.");
+                break;
+            case ConsumableUsed used
+                when used.Item?.HasItemInstanceId == true && used.Quantity != 1:
+                errors.Add($"{path}.quantity must be 1 for an instanced item.");
+                break;
+            case ItemGranted granted
+                when granted.Item?.HasItemInstanceId == true && granted.Quantity != 1:
+                errors.Add($"{path}.quantity must be 1 for an instanced item.");
+                break;
+            case ItemEquipped equipped
+                when equipped.HasPreviousItemInstanceId
+                    && equipped.ItemInstanceId == equipped.PreviousItemInstanceId:
+                errors.Add($"{path}.previous_item_instance_id must differ from item_instance_id.");
+                break;
+            case GoldEarned gold when gold.WalletOwnerCase == GoldEarned.WalletOwnerOneofCase.None:
+                errors.Add($"{path}.wallet_owner is required.");
+                break;
+            case XpAwarded xp when xp.TotalXpAfter < xp.Amount:
+                errors.Add($"{path}.total_xp_after must be at least amount.");
+                break;
+            case LevelUp level when level.NewLevel <= level.PreviousLevel:
+                errors.Add($"{path}.new_level must exceed previous_level.");
+                break;
+        }
+    }
+
+    /// <summary>The rules on who took part and what is known about them.</summary>
+    private static void ValidateEvidence(IMessage message, string path, List<string> errors)
+    {
         switch (message)
         {
             case DungeonProgressRecorded progress
@@ -325,63 +390,30 @@ public static class GameEventContract
                         .SetEquals(start.Participants.Select(a => a.HeroId)):
                 errors.Add($"{path} roster must match initial participants.");
                 break;
-            case FloorEntered floor when floor.FromFloorNumber == floor.ToFloorNumber:
-                errors.Add($"{path}.to_floor_number must differ from from_floor_number.");
-                break;
-            case SkillTarget target when target.TargetCase == SkillTarget.TargetOneofCase.None:
-                errors.Add($"{path}.target is required.");
-                break;
-            case CombatResult result
-                when result.StartedAt is not null
-                    && result.EndedAt is not null
-                    && IsTimestamp(result.StartedAt)
-                    && IsTimestamp(result.EndedAt)
-                    && result.StartedAt.CompareTo(result.EndedAt) > 0:
-                errors.Add($"{path}.ended_at must not precede started_at.");
-                break;
             case CombatCompleted completed when completed.Result is not null:
-                if (
-                    completed.Heroes.Count > 0
-                    && !completed
-                        .Heroes.Select(h => h.HeroId)
-                        .ToHashSet()
-                        .SetEquals(completed.Result.Participants.Select(a => a.HeroId))
-                )
-                    errors.Add($"{path} hero results must match actual fighters.");
-                if (
-                    completed.Result.Outcome == CombatOutcome.Won
-                    && !completed.HasRewardsConfirmationId
-                )
-                    errors.Add($"{path}.rewards_confirmation_id is required for a win.");
-                if (
-                    completed.Result.Outcome == CombatOutcome.Lost
-                    && completed.HasRewardsConfirmationId
-                )
-                    errors.Add($"{path}.rewards_confirmation_id must be absent for a loss.");
-                break;
-            case ConsumableUsed used
-                when used.Item?.HasItemInstanceId == true && used.Quantity != 1:
-                errors.Add($"{path}.quantity must be 1 for an instanced item.");
-                break;
-            case ItemGranted granted
-                when granted.Item?.HasItemInstanceId == true && granted.Quantity != 1:
-                errors.Add($"{path}.quantity must be 1 for an instanced item.");
-                break;
-            case ItemEquipped equipped
-                when equipped.HasPreviousItemInstanceId
-                    && equipped.ItemInstanceId == equipped.PreviousItemInstanceId:
-                errors.Add($"{path}.previous_item_instance_id must differ from item_instance_id.");
-                break;
-            case GoldEarned gold when gold.WalletOwnerCase == GoldEarned.WalletOwnerOneofCase.None:
-                errors.Add($"{path}.wallet_owner is required.");
-                break;
-            case XpAwarded xp when xp.TotalXpAfter < xp.Amount:
-                errors.Add($"{path}.total_xp_after must be at least amount.");
-                break;
-            case LevelUp level when level.NewLevel <= level.PreviousLevel:
-                errors.Add($"{path}.new_level must exceed previous_level.");
+                ValidateCompletion(completed, path, errors);
                 break;
         }
+    }
+
+    private static void ValidateCompletion(
+        CombatCompleted completed,
+        string path,
+        List<string> errors
+    )
+    {
+        if (
+            completed.Heroes.Count > 0
+            && !completed
+                .Heroes.Select(h => h.HeroId)
+                .ToHashSet()
+                .SetEquals(completed.Result.Participants.Select(a => a.HeroId))
+        )
+            errors.Add($"{path} hero results must match actual fighters.");
+        if (completed.Result.Outcome == CombatOutcome.Won && !completed.HasRewardsConfirmationId)
+            errors.Add($"{path}.rewards_confirmation_id is required for a win.");
+        if (completed.Result.Outcome == CombatOutcome.Lost && completed.HasRewardsConfirmationId)
+            errors.Add($"{path}.rewards_confirmation_id must be absent for a loss.");
     }
 
     private static void ValidateUnique(IMessage[] children, string path, List<string> errors)
