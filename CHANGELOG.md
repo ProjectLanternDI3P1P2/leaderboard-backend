@@ -1,5 +1,54 @@
 # Changelog
 
+## [2.8.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.7.0...v2.8.0) (2026-12-24)
+
+
+### Added
+
+* **leaderboard:** project session, catalogue and private wallet statistics ([d20dd4f](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/d20dd4fd5629b2cd041f4137b7a944e1941e9643))
+* **leaderboard:** project session, catalogue and private wallet statistics ([7c70e63](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/7c70e63df8f90b8a551007cd1e7da9ac00b63a2c))
+* **leaderboard:** publier les scores confirmés, les périodes et 23 succès par héros ([d1a0a52](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/d1a0a52bb9e929a45b3f1b88420ca12143b601c8))
+* **leaderboard:** publish verified combat scores, periods and hero achievements ([8887861](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/888786130672da871aba66bf72b668f78c6353a6))
+* **leaderboard:** rapprocher les preuves des 126 statistiques et 13 succès du lot C ([6e4e227](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/6e4e2272c1c4527b142553e051d7b26c0f8594c9))
+* **leaderboard:** reconcile combat, exploration and inventory evidence for advanced achievements ([10a4f82](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/10a4f825e6d617164e01389229a54ef282fc98da))
+* **progression:** retain combat XP receipts, decisions and curve versions ([84bc66f](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/84bc66f7025a24b9c40063851e6b6e5b4f10bda5))
+* **warehouse:** retain actor facts and publish coverage-aware statistics ([dee808e](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/dee808e3acb4aedf0fa1933fd837fbd4086926d7))
+* **warehouse:** retain statistics facts and XP evidence (lot A) ([85ac883](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/85ac88318cbbf32a8c79db21340c73551b093eab))
+
+
+### Fixed
+
+* clear the open SonarCloud issues ([88d934a](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/88d934aa0b9f345d87eda4d8a460949ba4b88849))
+* **leaderboard:** require confirmed creation dates and verify rule migration ([52c6c17](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/52c6c17c066b5ff042bc49c029401314a15ea94a))
+
+
+### Performance
+
+* **leaderboard:** initialize planner statistics for the active history pointer ([8af2d28](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/8af2d28e8688d3e65dcc7250239558643bcaaae5))
+* **ledger:** return the concrete task type when locking ([5a5efc1](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/5a5efc1f6daf6e95465f4aeab38c98c8ab7d8649))
+* **ranking:** reuse the web JSON options when reading teammates ([236adcb](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/236adcbc601b419f7a6d08f8896b584296e2e85b))
+* **seeding:** build the sample key with string.Create ([29fe752](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/29fe75291fe86cf1f1fa29681b39b1d64813e912))
+* **warehouse:** skip the rebuild log arguments when information logs are off ([a9a7e78](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/a9a7e78d4cf25a27722aa61400f9a8ca4a1faca2))
+
+
+### Changed
+
+* **api:** bind the user id header instead of reading the raw request ([9304a86](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/9304a8658272e98b1906646fd2d0a4feb0ac338e))
+* **api:** use the framework constant for the problem details media type ([bb6d0ca](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/bb6d0ca1a45c511384a989085a0e9a4a3927608a))
+* **contracts:** split the validation of a game event message ([51cbb47](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/51cbb476cbbbf6ac877b96e23a0d04d111929e94))
+* **health:** build the readiness probe address from its parts ([a0c966d](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/a0c966dd975b83f77b2a15487ec80f2058f44968))
+* **leaderboard:** share field definitions across evidence records ([e7869e9](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/e7869e90e10d347621066a73babcd2a975e38e20))
+* **ranking:** build a demo run in its own method, without nested ternaries ([e1f9fdf](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/e1f9fdf3e53c7616380340949cf68f1fedb8ff9a))
+* **ranking:** group the page filters in a HeroRankingRequest ([1a2fdc5](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/1a2fdc55cc7b5daac2799a1964c2cf28397099f9))
+* **ranking:** group the paging parameters of the ranking endpoint ([4510643](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/4510643ac9b6e92a73a8db921e3e69d43209ae03))
+* **ranking:** rename ConsolidatedAt so that RankingData no longer shadows it ([58c8da3](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/58c8da3d1ec1f8c9d8262793cd1e9834bf6ea5e6))
+* **ranking:** rename Rank so that nested records no longer shadow it ([1591c7d](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/1591c7d9de36a0e4ae8e934854eedd172ba369e7))
+* **ranking:** take the cancellation token after the paging parameters ([f2fa72c](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/f2fa72c143e28ba1aa078151fe2dc7c0ec4b479d))
+* **seeding:** split the demo hero seeding, without nested ternaries ([8b69751](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/8b6975147a0c0893eeaa5c284b1c69f01b36607b))
+* **statistics:** drop the redundant null check on the warehouse state ([7ac62e2](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/7ac62e2f3ffca87305ef8d0bdd8898d467868c55))
+* **warehouse:** combine the Npgsql array type on its integer values ([353aabb](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/353aabbf903ba0df91b318c2a98ee7dea3bf570d))
+* **warehouse:** name the generation id parameter once ([8ee9baf](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/8ee9bafe2fae3c24480b406046d9ae83948e9bc8))
+
 ## [2.7.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.6.0...v2.7.0) (2026-12-20)
 
 
