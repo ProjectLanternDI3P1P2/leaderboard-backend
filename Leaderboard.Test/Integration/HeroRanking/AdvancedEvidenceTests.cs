@@ -12,6 +12,7 @@ namespace Leaderboard.Test.Integration.HeroRanking;
 
 public sealed class AdvancedEvidenceTests
 {
+    private static readonly string[] HealingEffects = ["restore_hp", "regen_hp"];
     private static readonly GameEventEnvelope Start = EventFixtures.Load("run-started.json");
     private static readonly Actor First = Start.DungeonRunStarted.Participants[0];
     private static readonly Actor Second = Start.DungeonRunStarted.Participants[1];
@@ -285,7 +286,7 @@ public sealed class AdvancedEvidenceTests
                 context = "exploration",
                 quantity = 2,
                 use_seq = 1,
-                effect_codes = new[] { "restore_hp", "regen_hp" },
+                effect_codes = HealingEffects,
                 is_flask = true,
                 remaining_quantity = 0,
             },

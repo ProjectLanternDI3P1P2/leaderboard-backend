@@ -63,6 +63,14 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                 },
             ];
 
+        return DecodeActions(message, rawEvent);
+    }
+
+    private static IReadOnlyList<PlayerAction> DecodeActions(
+        GameEventEnvelope message,
+        RawEvent rawEvent
+    )
+    {
         IEnumerable<Actor> actors = message.PayloadCase switch
         {
             GameEventEnvelope.PayloadOneofCase.DungeonRunStarted => message

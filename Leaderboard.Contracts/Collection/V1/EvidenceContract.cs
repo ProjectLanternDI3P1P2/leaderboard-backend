@@ -6,63 +6,49 @@ namespace Leaderboard.Contracts.Collection.V1;
 /// checks (missing sequences, contradictory closures) require the whole history.</summary>
 internal static class EvidenceContract
 {
+    private const string Revision = "revision";
+    private const string Complete = "complete";
+    private const string ActionSequence = "action_seq";
+    private const string FighterId = "actor_fighter_id";
+    private const string Quantity = "quantity";
+    private const string HeroId = "hero_id";
+    private const string Floor = "floor_number";
+
+    private static readonly string[] Command = [ActionSequence, FighterId, "command_id"];
+    private static readonly string[] Resources =
+    [
+        "hp_before",
+        "hp_after",
+        "mana_before",
+        "mana_after",
+    ];
+    private static readonly string[] Closure = [Revision, Complete];
+
     private static readonly Dictionary<string, string[]> Required = new()
     {
-        ["C01"] = ["fighters", "encounter_id", "room_id", "room_key", "floor_number"],
-        ["C02"] =
-        [
-            "action_seq",
-            "actor_fighter_id",
-            "command_id",
-            "skill_id",
-            "targets",
-            "mana_spent",
-            "category",
-            "target_mode",
-        ],
-        ["C04"] = ["action_seq", "actor_fighter_id", "command_id", "use_id", "quantity"],
-        ["C07"] =
-        [
-            "action_seq",
-            "actor_fighter_id",
-            "command_id",
-            "turn_seq",
-            "kind",
-            "origin",
-            "applied",
-            "mana_spent",
-        ],
+        ["C01"] = ["fighters", "encounter_id", "room_id", "room_key", Floor],
+        ["C02"] = [.. Command, "skill_id", "targets", "mana_spent", "category", "target_mode"],
+        ["C04"] = [.. Command, "use_id", Quantity],
+        ["C07"] = [.. Command, "turn_seq", "kind", "origin", "applied", "mana_spent"],
         ["C08"] =
         [
             "effect_seq",
-            "action_seq",
+            ActionSequence,
             "source_fighter_id",
             "target_fighter_id",
             "kind",
             "source_kind",
             "resolution",
-            "hp_before",
-            "hp_after",
+            .. Resources,
             "hp_max",
-            "mana_before",
-            "mana_after",
             "critical",
             "defending",
             "caused_ko",
         ],
-        ["C09"] =
-        [
-            "turn_seq",
-            "actor_fighter_id",
-            "action_seq",
-            "started_at",
-            "ended_at",
-            "resolution",
-        ],
+        ["C09"] = ["turn_seq", FighterId, ActionSequence, "started_at", "ended_at", "resolution"],
         ["C10"] =
         [
-            "revision",
-            "complete",
+            .. Closure,
             "fighter_count",
             "start_count",
             "action_count",
@@ -79,59 +65,31 @@ internal static class EvidenceContract
             "transition_id",
             "transition_seq",
         ],
-        ["D05"] = ["opener_hero_id", "chest_id", "floor_number", "room_key"],
-        ["D06"] = ["floor_number", "rooms", "chests"],
-        ["D07"] = ["hero_id", "floor_number", "room_key", "is_ghost", "movement_seq"],
-        ["D08"] = ["hero_id", "floor_number", "steps"],
-        ["D09"] = ["encounter_id", "floor_number", "initiator_hero_id", "guardian_role", "mobs"],
-        ["D11"] =
-        [
-            "hero_id",
-            "effect_id",
-            "seq",
-            "source_kind",
-            "hp_before",
-            "hp_after",
-            "mana_before",
-            "mana_after",
-        ],
-        ["D14"] = ["revision", "complete", "expected_combat_ids", "streams"],
+        ["D05"] = ["opener_hero_id", "chest_id", Floor, "room_key"],
+        ["D06"] = [Floor, "rooms", "chests"],
+        ["D07"] = [HeroId, Floor, "room_key", "is_ghost", "movement_seq"],
+        ["D08"] = [HeroId, Floor, "steps"],
+        ["D09"] = ["encounter_id", Floor, "initiator_hero_id", "guardian_role", "mobs"],
+        ["D11"] = [HeroId, "effect_id", "seq", "source_kind", .. Resources],
+        ["D14"] = [.. Closure, "expected_combat_ids", "streams"],
         ["R02"] =
         [
             "grant_line_id",
             "reward_id",
             "item_id",
-            "quantity",
+            Quantity,
             "grant_seq",
             "acquisition_kind",
             "rarity",
         ],
         ["R03"] = ["chest_id", "reward_id"],
-        ["R04"] =
-        [
-            "claim_id",
-            "reward_id",
-            "chest_id",
-            "status",
-            "revision",
-            "transferred_line_ids",
-        ],
+        ["R04"] = ["claim_id", "reward_id", "chest_id", "status", Revision, "transferred_line_ids"],
         ["R06"] = ["change_id", "equipment_seq", "slots"],
-        ["R07"] =
-        [
-            "use_id",
-            "item_id",
-            "context",
-            "quantity",
-            "use_seq",
-            "effect_codes",
-            "is_flask",
-        ],
-        ["R08"] = ["snapshot_id", "revision", "complete", "allowed_slots", "slots"],
+        ["R07"] = ["use_id", "item_id", "context", Quantity, "use_seq", "effect_codes", "is_flask"],
+        ["R08"] = ["snapshot_id", .. Closure, "allowed_slots", "slots"],
         ["R13"] =
         [
-            "revision",
-            "complete",
+            .. Closure,
             "use_count",
             "refill_count",
             "combat_use_count",
@@ -189,11 +147,21 @@ internal static class EvidenceContract
             return false;
         if (kind == "C07" && !row.GetProperty("applied").GetBoolean())
             return false;
-        if (kind is "C04" or "R02" or "R07" && row.GetProperty("quantity").GetInt64() < 1)
+        if (kind is "C04" or "R02" or "R07" && row.GetProperty(Quantity).GetInt64() < 1)
             return false;
+        return MatchesScope(row, batch, squad, kind[0]);
+    }
+
+    private static bool MatchesScope(
+        JsonElement row,
+        EvidenceBatch batch,
+        ProducerSquad squad,
+        char group
+    )
+    {
         if (squad == ProducerSquad.Rewards)
-            return kind[0] == 'R'
-                && row.TryGetProperty("hero_id", out var hero)
+            return group == 'R'
+                && row.TryGetProperty(HeroId, out var hero)
                 && hero.GetString() == batch.HeroId
                 && (
                     !row.TryGetProperty("player_id", out var owner)
@@ -202,8 +170,8 @@ internal static class EvidenceContract
         if (!row.TryGetProperty("stream_seq", out var seq) || seq.GetInt64() < 1)
             return false;
         if (squad == ProducerSquad.Dungeon)
-            return kind[0] == 'D';
-        return kind[0] == 'C'
+            return group == 'D';
+        return group == 'C'
             && row.TryGetProperty("combat_id", out var combat)
             && combat.GetString() == batch.CombatId;
     }
@@ -255,7 +223,7 @@ internal static class EvidenceContract
                     .All(v => v.ValueKind == JsonValueKind.String && ValidValue("", v));
         if (
             name
-            is "complete"
+            is Complete
                 or "applied"
                 or "caused_ko"
                 or "critical"
@@ -269,13 +237,21 @@ internal static class EvidenceContract
         )
             return value.ValueKind is JsonValueKind.True or JsonValueKind.False;
         if (name.EndsWith("_at", StringComparison.Ordinal))
-            return value.ValueKind == JsonValueKind.String
-                && value.TryGetDateTimeOffset(out var at)
-                && at.Offset == TimeSpan.Zero
-                && (
-                    value.GetString()!.EndsWith('Z')
-                    || value.GetString()!.EndsWith("+00:00", StringComparison.Ordinal)
-                );
+            return IsUtc(value);
+        return ValidScalar(name, value);
+    }
+
+    private static bool IsUtc(JsonElement value) =>
+        value.ValueKind == JsonValueKind.String
+        && value.TryGetDateTimeOffset(out var at)
+        && at.Offset == TimeSpan.Zero
+        && (
+            value.GetString()!.EndsWith('Z')
+            || value.GetString()!.EndsWith("+00:00", StringComparison.Ordinal)
+        );
+
+    private static bool ValidScalar(string name, JsonElement value)
+    {
         if (
             name.EndsWith("_seq", StringComparison.Ordinal)
             || name.EndsWith("_count", StringComparison.Ordinal)
@@ -288,15 +264,15 @@ internal static class EvidenceContract
                     or "mana_after"
                     or "mana_spent"
                     or "amount"
-                    or "quantity"
-                    or "revision"
+                    or Quantity
+                    or Revision
                     or "count"
                     or "seq"
                     or "heal_potential"
                     or "raw_amount"
                     or "before_guard"
                     or "after_defense"
-                    or "floor_number"
+                    or Floor
                     or "from_floor_number"
                     or "to_floor_number"
         )
