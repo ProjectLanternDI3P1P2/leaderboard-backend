@@ -28,8 +28,7 @@ jobs:
   build:
     needs: tests
     if: >-
-      github.repository_owner == 'ProjectLanternDI3P1P2' &&
-      !github.event.repository.fork &&
+      contains(fromJSON('["ProjectLanternDI3P1P2/combat-backend","ProjectLanternDI3P1P2/dungeon-backend","ProjectLanternDI3P1P2/leaderboard-backend","ProjectLanternDI3P1P2/player-backend","ProjectLanternDI3P1P2/reward-backend"]'), github.repository) &&
       ((github.event_name == 'push' && !github.event.deleted) ||
        (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
