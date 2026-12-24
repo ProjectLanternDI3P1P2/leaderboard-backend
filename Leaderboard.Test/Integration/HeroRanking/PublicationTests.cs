@@ -1,4 +1,5 @@
 using Google.Protobuf.WellKnownTypes;
+using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Contracts.Collection.V1;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
@@ -123,7 +124,10 @@ public sealed class PublicationTests
         );
         await PublishAsync(harness, Monday.AddHours(1), token);
         Assert.Null((await queries.GetDetailAsync(hero, token))!.CreatedAt);
-        var page = await queries.GetPageAsync(Ari, null, "week", null, "score", 1, 1, token);
+        var page = await queries.GetPageAsync(
+            new HeroRankingRequest(Ari, null, "week", null, "score", 1, 1),
+            token
+        );
         Assert.Equal(Monday, page.PeriodInfo!.StartAt);
         Assert.Equal(Monday.AddDays(7), page.PeriodInfo.EndAt);
         Assert.Equal(20, Assert.Single(page.Entries).TotalXp);

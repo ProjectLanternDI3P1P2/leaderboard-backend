@@ -16,8 +16,9 @@ docker run -d --name mongodb --publish 27017:27017 \
   --entrypoint bash mongo:8.0 -c 'openssl rand -base64 756 > /tmp/keyfile && chmod 400 /tmp/keyfile && chown 999:999 /tmp/keyfile && exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/keyfile --bind_ip_all'
 
 run_mongosh() {
+  local expression="$1"
   timeout 10s docker exec mongodb mongosh --quiet --username ci \
-    --password "$mongo_admin_secret" --eval "$1"
+    --password "$mongo_admin_secret" --eval "$expression"
 }
 
 wait_for_mongo() {

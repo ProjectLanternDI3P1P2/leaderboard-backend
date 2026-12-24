@@ -11,19 +11,18 @@ public class ContractFixtureTests
         AppContext.BaseDirectory,
         "CollectionFixtures"
     );
+    private static readonly string[] ReceiptFields = ["received_at", "receipt_id"];
     private static readonly JsonElement Manifest = ReadManifest();
 
-    public static IEnumerable<object[]> FixtureCases() =>
-        Manifest
-            .GetProperty("fixtures")
-            .EnumerateArray()
-            .Select(x =>
-                new object[]
-                {
-                    x.GetProperty("id").GetString()!,
-                    x.GetProperty("expected").GetString()!,
-                }
-            );
+    public static TheoryData<string, string> FixtureCases() =>
+        new(
+            Manifest
+                .GetProperty("fixtures")
+                .EnumerateArray()
+                .Select(x =>
+                    (x.GetProperty("id").GetString()!, x.GetProperty("expected").GetString()!)
+                )
+        );
 
     [Theory]
     [MemberData(nameof(FixtureCases))]
@@ -319,7 +318,7 @@ public class ContractFixtureTests
             .Descriptor.Fields.InFieldNumberOrder()
             .Select(x => x.Name)
             .Should()
-            .NotContain(new[] { "received_at", "receipt_id" });
+            .NotContain(ReceiptFields);
     }
 
     [Fact]

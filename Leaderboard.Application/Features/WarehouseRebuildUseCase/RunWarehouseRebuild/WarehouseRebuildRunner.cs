@@ -41,12 +41,15 @@ public sealed class WarehouseRebuildRunner(
         using IDisposable? scope = logger.BeginScope(
             new Dictionary<string, object> { ["RebuildId"] = rebuild.Id }
         );
-        logger.LogInformation(
-            "Warehouse rebuild {RebuildId} started (attempt {AttemptCount}), events received before {ConsolidatedUntil}",
-            rebuild.Id,
-            rebuild.AttemptCount,
-            rebuild.ConsolidatedUntil
-        );
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Warehouse rebuild {RebuildId} started (attempt {AttemptCount}), events received before {ConsolidatedUntil}",
+                rebuild.Id,
+                rebuild.AttemptCount,
+                rebuild.ConsolidatedUntil
+            );
+        }
 
         try
         {
@@ -113,17 +116,20 @@ public sealed class WarehouseRebuildRunner(
 
         rebuild.Complete(clock.UtcNow);
         await store.ActivateAsync(rebuild, cancellationToken);
-        logger.LogInformation(
-            "Warehouse rebuild {RebuildId} completed: {EventsProcessed} events processed, {EventsApplied} applied, latest received at {LatestEventReceivedAt}, duplicates {DuplicatesIgnored}, ignored {EventsIgnored}, completed at {CompletedAt}, publication lag {LagSeconds}s",
-            rebuild.Id,
-            rebuild.EventsProcessed,
-            rebuild.EventsApplied,
-            rebuild.LatestEventReceivedAt,
-            rebuild.DuplicatesIgnored,
-            rebuild.EventsIgnored,
-            rebuild.CompletedAt,
-            Math.Max(0, (rebuild.CompletedAt!.Value - rebuild.ConsolidatedUntil).TotalSeconds)
-        );
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Warehouse rebuild {RebuildId} completed: {EventsProcessed} events processed, {EventsApplied} applied, latest received at {LatestEventReceivedAt}, duplicates {DuplicatesIgnored}, ignored {EventsIgnored}, completed at {CompletedAt}, publication lag {LagSeconds}s",
+                rebuild.Id,
+                rebuild.EventsProcessed,
+                rebuild.EventsApplied,
+                rebuild.LatestEventReceivedAt,
+                rebuild.DuplicatesIgnored,
+                rebuild.EventsIgnored,
+                rebuild.CompletedAt,
+                Math.Max(0, (rebuild.CompletedAt!.Value - rebuild.ConsolidatedUntil).TotalSeconds)
+            );
+        }
 
         try
         {

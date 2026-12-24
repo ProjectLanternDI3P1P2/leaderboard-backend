@@ -61,16 +61,19 @@ public sealed partial class HeroRankingQueries(
     }
 
     public async Task<HeroRankingPage> GetPageAsync(
-        string? playerId,
-        string? heroClass,
-        string period,
-        string? search,
-        string sort,
-        int page,
-        int pageSize,
+        HeroRankingRequest request,
         CancellationToken cancellationToken
     )
     {
+        (
+            string? playerId,
+            string? heroClass,
+            string period,
+            string? search,
+            string sort,
+            int page,
+            int pageSize
+        ) = request;
         RankingData data = await ReadRankingAsync(period, cancellationToken);
 
         // The authenticated player's identity is represented by the Player route alias.
@@ -411,7 +414,7 @@ public sealed partial class HeroRankingQueries(
         CancellationToken cancellationToken
     )
     {
-        DateTimeOffset? consolidatedAt = ConsolidatedAt(heroes);
+        DateTimeOffset? consolidatedAt = LatestConsolidation(heroes);
         List<RankingPeriod> periods = await dbContext
             .RankingPeriods.AsNoTracking()
             .Where(item => item.Id.StartsWith("demo-"))
@@ -604,7 +607,7 @@ public sealed partial class HeroRankingQueries(
             SeededAt = activatedAt ?? DateTimeOffset.UnixEpoch,
         };
 
-    private static DateTimeOffset? ConsolidatedAt(List<HeroRanking> heroes) =>
+    private static DateTimeOffset? LatestConsolidation(List<HeroRanking> heroes) =>
         heroes.Count == 0 ? null : heroes.Max(hero => hero.SeededAt);
 
     private static RankingSeason Season(RankingData data) =>
@@ -651,11 +654,11 @@ public sealed partial class HeroRankingQueries(
         string sort
     )
     {
-        var current = Rank(data.Heroes, heroClass, sort);
+        var current = RankHeroes(data.Heroes, heroClass, sort);
         if (data.Comparison is null)
             return current;
 
-        var previous = Rank(data.Comparison, heroClass, sort)
+        var previous = RankHeroes(data.Comparison, heroClass, sort)
             .ToDictionary(entry => entry.HeroId, entry => entry.Rank, StringComparer.Ordinal);
         return current.Select(entry =>
             previous.TryGetValue(entry.HeroId, out int rank)
@@ -670,7 +673,7 @@ public sealed partial class HeroRankingQueries(
         );
     }
 
-    private static IEnumerable<HeroRankingEntry> Rank(
+    private static IEnumerable<HeroRankingEntry> RankHeroes(
         IEnumerable<RankedHero> heroes,
         string? heroClass,
         string sort

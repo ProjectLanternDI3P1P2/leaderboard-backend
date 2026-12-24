@@ -2,7 +2,12 @@ namespace Leaderboard.Presentation.Health;
 
 public static class ReadinessProbe
 {
-    private const string Url = "http://127.0.0.1:8080/health/ready";
+    private static readonly Uri Url = new UriBuilder(
+        Uri.UriSchemeHttp,
+        "127.0.0.1",
+        8080,
+        "health/ready"
+    ).Uri;
 
     public static async Task<bool> IsReadyAsync(HttpClient client)
     {
