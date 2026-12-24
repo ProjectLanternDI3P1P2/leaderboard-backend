@@ -108,6 +108,9 @@ public sealed class PostgresWarehouseBatch(
 
     public async Task ApplyAsync(WarehouseDelta delta, CancellationToken cancellationToken)
     {
+        if (delta.Contexts.Count > 0)
+            await StageContextsAsync(delta.Contexts, cancellationToken);
+
         if (delta.Facts.Count > 0)
             await StageActionFactsAsync(delta.Facts, cancellationToken);
 
@@ -208,6 +211,25 @@ public sealed class PostgresWarehouseBatch(
     }
 
     // One fact per hero and message, independent of the player-level deduplication.
+    // A context belongs to its own business key. In particular, wallet entries
+    // must not enter the public player counters or the legacy GoldEarned sums.
+    private Task<int> StageContextsAsync(
+        IReadOnlyList<ContextFact> contexts,
+        CancellationToken token
+    )
+    {
+        string json = System.Text.Json.JsonSerializer.Serialize(contexts);
+        return dbContext.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO warehouse_context_records(generation_id,message_id,transaction_id,occurred_at,received_at,event_type,body)
+            SELECT {generationId},"MessageId","TransactionId","OccurredAt","ReceivedAt","EventType","Body"::jsonb
+            FROM jsonb_to_recordset({json}::jsonb) AS c("MessageId" uuid,"TransactionId" uuid,"OccurredAt" timestamptz,
+                "ReceivedAt" timestamptz,"EventType" text,"Body" text)
+            """,
+            token
+        );
+    }
+
     // Send a single parameter for the batch, including nullable columns on mixed events.
     private Task<int> StageActionFactsAsync(
         IReadOnlyList<PlayerAction> actions,

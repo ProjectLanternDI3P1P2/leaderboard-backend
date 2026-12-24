@@ -1,0 +1,13 @@
+{
+  "envelopeVersion": 1,
+  "messageId": "00000000-0000-4000-8000-000000008501",
+  "transactionId": "00000000-0000-4000-8000-000000008601",
+  "producerSquad": "PRODUCER_SQUAD_PLAYER",
+  "eventType": "player.matchmaking-entry-resolved",
+  "eventVersion": 1,
+  "occurredAt": "2026-10-19T12:01:01Z",
+  "correlationId": "00000000-0000-4000-8000-000000000011",
+  "contextRecord": {
+    "recordJson": "{\"event\":\"P11\",\"player_id\":\"00000000-0000-4000-8000-000000000001\",\"hero_id\":\"00000000-0000-4000-8000-000000000002\",\"queue_entry_id\":\"00000000-0000-4000-8000-000000000050\",\"entered_at\":\"2026-10-19T12:00:00Z\",\"resolved_at\":\"2026-10-19T12:01:01Z\",\"outcome\":\"matched\",\"rank_at_entry\":1,\"group_id\":\"00000000-0000-4000-8000-000000000055\",\"game_session_id\":\"00000000-0000-4000-8000-000000000011\"}"
+  }
+}

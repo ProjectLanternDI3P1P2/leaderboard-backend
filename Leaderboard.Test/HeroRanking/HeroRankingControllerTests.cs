@@ -503,6 +503,55 @@ public sealed class HeroRankingControllerTests
         return queries;
     }
 
+    [Fact]
+    public async Task Wallet_statistics_resolve_the_authenticated_player_and_do_not_accept_a_requested_owner()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
+        queries
+            .Setup(q => q.GetWalletStatisticsAsync(Guid.Parse(OwnerId), ct))
+            .ReturnsAsync(Array.Empty<WalletStatistics>());
+        var controller = CreateController(queries.Object, identities: Lookup(OwnerId));
+        controller.Request.Headers["X-User-Id"] = "keycloak-subject";
+        Assert.IsType<OkObjectResult>(await controller.GetWalletStatistics(ct));
+        queries.VerifyAll();
+        var method = typeof(HeroRankingController).GetMethod(
+            nameof(HeroRankingController.GetWalletStatistics)
+        )!;
+        var cache = Assert.Single(
+            method.GetCustomAttributes(typeof(ResponseCacheAttribute), false)
+        );
+        Assert.True(((ResponseCacheAttribute)cache).NoStore);
+    }
+
+    [Theory]
+    [InlineData(true, 403)]
+    [InlineData(false, 503)]
+    public async Task Wallet_statistics_fail_closed_when_identity_is_unknown(
+        bool available,
+        int status
+    )
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
+        var client = new Mock<IPlayerIdentityClient>(MockBehavior.Strict);
+        client
+            .Setup(i => i.ResolveAsync("subject", ct))
+            .ReturnsAsync(new PlayerIdentity(available, null));
+        var controller = CreateController(queries.Object, identities: client.Object);
+        controller.Request.Headers["X-User-Id"] = "subject";
+        Assert.Equal(
+            status,
+            Assert.IsType<StatusCodeResult>(await controller.GetWalletStatistics(ct)).StatusCode
+        );
+        controller.Request.Headers.Clear();
+        Assert.IsType<UnauthorizedResult>(await controller.GetWalletStatistics(ct));
+        controller.Request.Headers["X-User-Id"] = new Microsoft.Extensions.Primitives.StringValues(
+            new[] { "first", "second" }
+        );
+        Assert.IsType<UnauthorizedResult>(await controller.GetWalletStatistics(ct));
+    }
+
     private static IPlayerIdentityClient Lookup(string? owner)
     {
         var client = new Mock<IPlayerIdentityClient>(MockBehavior.Strict);

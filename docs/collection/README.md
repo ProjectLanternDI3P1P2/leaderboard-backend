@@ -10,6 +10,6 @@ Ce dépôt définit le format commun d'ingestion `leaderboard.collection.v1.Game
 - [Validation US-COLLECTE-01](validation-us-collecte-01.md): preuves techniques et acceptation.
 - [Schéma Proto](../../Leaderboard.Contracts/Protos/collection_events_v1.proto) et [manifeste des fixtures](../fixtures/us-collecte-01/manifest.json).
 
-La collecte comporte 21 routes, dont 4 pour Dungeon, 6 pour Combat, 5 pour Player, 4 pour Rewards et 2 pour Progression. Les producteurs envoient les octets Protobuf sur `<squad>.events` avec la clé `<event-type>.v1`. Les fichiers JSON décrivent les fixtures. Les trois nouvelles routes [du lot C](../statistics-advanced.md) contiennent une liste JSON à l’intérieur de l’enveloppe Protobuf.
+La collecte comporte 27 routes, dont 4 pour Dungeon, 7 pour Combat, 8 pour Player, 6 pour Rewards et 2 pour Progression. Les producteurs envoient les octets Protobuf sur `<squad>.events` avec la clé `<event-type>.v1`. Les fichiers JSON décrivent les fixtures. Les trois nouvelles routes [du lot C](../statistics-advanced.md) contiennent une liste JSON à l’intérieur de l’enveloppe Protobuf. Les six routes [du lot D](../statistics-context.md) ajoutent un objet de contexte. Les arrivées et les durées de Dungeon réutilisent son lot de détails.
 
 Répartition des responsabilités et raccordement des PR : [décisions d’intégration](integration-pr-10-14.md).

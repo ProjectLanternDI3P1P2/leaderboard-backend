@@ -100,8 +100,19 @@ public sealed class CollectionIntegrationTests
             .Distinct()
             .Should()
             .HaveCount(
-                messages.Count(m => m.PlayerAccountDeleted == null && m.EvidenceBatch == null)
+                messages.Count(m =>
+                    m.PlayerAccountDeleted == null
+                    && m.EvidenceBatch == null
+                    && m.ContextRecord == null
+                )
             );
+        await using var db = warehouse.CreateDbContext();
+        var contextCount = await db
+            .Database.SqlQueryRaw<int>(
+                """SELECT count(*)::int AS "Value" FROM warehouse_context_events"""
+            )
+            .SingleAsync(TestContext.Current.CancellationToken);
+        contextCount.Should().Be(messages.Count(m => m.ContextRecord is not null));
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 

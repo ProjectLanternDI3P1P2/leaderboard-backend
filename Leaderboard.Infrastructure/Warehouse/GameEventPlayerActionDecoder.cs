@@ -26,6 +26,26 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
         if (GameEventContract.Validate(message).Count != 0)
             return [];
 
+        if (message.ContextRecord is { } context)
+        {
+            var id = Guid.Parse(message.MessageId);
+            var occurred = message.OccurredAt.ToDateTimeOffset();
+            return
+            [
+                new PlayerAction(id, string.Empty, message.EventType, 0m, occurred)
+                {
+                    ContextFact = new ContextFact(
+                        id,
+                        Guid.Parse(message.TransactionId),
+                        occurred,
+                        rawEvent.ReceivedAt,
+                        message.EventType,
+                        context.RecordJson
+                    ),
+                },
+            ];
+        }
+
         if (message.EvidenceBatch is { } batch)
             return
             [
