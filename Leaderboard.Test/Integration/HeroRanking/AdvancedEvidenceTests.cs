@@ -17,7 +17,7 @@ public sealed class AdvancedEvidenceTests
     private static readonly Actor First = Start.DungeonRunStarted.Participants[0];
     private static readonly Actor Second = Start.DungeonRunStarted.Participants[1];
 
-    private static RawEvent Batch(string service, params object[] records)
+    internal static RawEvent Batch(string service, params object[] records)
     {
         var envelope = EventFixtures.Load($"{service}-evidence-batch.json");
         envelope.MessageId = Guid.NewGuid().ToString();
@@ -93,7 +93,10 @@ public sealed class AdvancedEvidenceTests
             last_grant_seq = grants,
         };
 
-    private static async Task PublishAsync(WarehouseTestHarness harness, params RawEvent[] messages)
+    internal static async Task PublishAsync(
+        WarehouseTestHarness harness,
+        params RawEvent[] messages
+    )
     {
         var token = TestContext.Current.CancellationToken;
         await harness.RawEventStore.AppendAsync(

@@ -1,0 +1,13 @@
+{
+  "envelopeVersion": 1,
+  "messageId": "00000000-0000-4000-8000-000000008500",
+  "transactionId": "00000000-0000-4000-8000-000000008600",
+  "producerSquad": "PRODUCER_SQUAD_PLAYER",
+  "eventType": "player.lobby-closed",
+  "eventVersion": 1,
+  "occurredAt": "2026-10-19T12:01:01Z",
+  "correlationId": "00000000-0000-4000-8000-000000000011",
+  "contextRecord": {
+    "recordJson": "{\"event\":\"P08\",\"game_session_id\":\"00000000-0000-4000-8000-000000000011\",\"closed_at\":\"2026-10-19T12:01:01Z\",\"outcome\":\"started\",\"run_id\":\"00000000-0000-4000-8000-000000000010\",\"transition_seq\":1,\"participants\":[{\"player_id\":\"00000000-0000-4000-8000-000000000001\",\"hero_id\":\"00000000-0000-4000-8000-000000000002\"}]}"
+  }
+}

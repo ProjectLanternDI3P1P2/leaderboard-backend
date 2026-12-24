@@ -71,6 +71,8 @@ internal static class EvidenceContract
         ["D08"] = [HeroId, Floor, "steps"],
         ["D09"] = ["encounter_id", Floor, "initiator_hero_id", "guardian_role", "mobs"],
         ["D11"] = [HeroId, "effect_id", "seq", "source_kind", .. Resources],
+        ["D10"] = ["transition_id", HeroId, Floor, "gate_seq", "is_ghost", "party_size"],
+        ["D13"] = [HeroId, "interval_seq", "started_at", "ended_at", "state", "policy_version"],
         ["D14"] = [.. Closure, "expected_combat_ids", "streams"],
         ["R02"] =
         [
@@ -176,7 +178,7 @@ internal static class EvidenceContract
             && combat.GetString() == batch.CombatId;
     }
 
-    private static bool ValidValues(JsonElement obj)
+    internal static bool ValidValues(JsonElement obj)
     {
         foreach (var field in obj.EnumerateObject())
         {
@@ -236,7 +238,7 @@ internal static class EvidenceContract
                 or "is_flask"
         )
             return value.ValueKind is JsonValueKind.True or JsonValueKind.False;
-        if (name.EndsWith("_at", StringComparison.Ordinal))
+        if (name is "valid_from" or "valid_to" || name.EndsWith("_at", StringComparison.Ordinal))
             return IsUtc(value);
         return ValidScalar(name, value);
     }
@@ -263,6 +265,7 @@ internal static class EvidenceContract
                     or "mana_before"
                     or "mana_after"
                     or "mana_spent"
+                    or "party_size"
                     or "amount"
                     or Quantity
                     or Revision

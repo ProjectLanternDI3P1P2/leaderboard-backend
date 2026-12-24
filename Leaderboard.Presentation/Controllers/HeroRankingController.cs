@@ -189,6 +189,21 @@ public sealed class HeroRankingController(
         );
     }
 
+    [HttpGet("players/me/wallet-statistics")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetWalletStatistics(CancellationToken token)
+    {
+        var subjects = Request.Headers["X-User-Id"];
+        if (subjects.Count != 1 || string.IsNullOrWhiteSpace(subjects[0]))
+            return Unauthorized();
+        var identity = await identities.ResolveAsync(subjects[0]!, token);
+        if (!identity.IsAvailable)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (identity.PlayerId is not Guid owner || owner == Guid.Empty)
+            return StatusCode(StatusCodes.Status403Forbidden);
+        return Ok(await queries.GetWalletStatisticsAsync(owner, token));
+    }
+
     [HttpGet("players/{playerId}/heroes/{heroId}/statistics")]
     public Task<IActionResult> GetHeroStatistics(
         string playerId,

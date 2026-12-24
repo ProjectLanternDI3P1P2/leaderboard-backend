@@ -1,0 +1,13 @@
+{
+  "envelopeVersion": 1,
+  "messageId": "00000000-0000-4000-8000-000000008505",
+  "transactionId": "00000000-0000-4000-8000-000000008605",
+  "producerSquad": "PRODUCER_SQUAD_REWARDS",
+  "eventType": "rewards.wallet-entry-posted",
+  "eventVersion": 1,
+  "occurredAt": "2026-10-19T12:01:01Z",
+  "correlationId": "00000000-0000-4000-8000-000000000011",
+  "contextRecord": {
+    "recordJson": "{\"event\":\"R11\",\"wallet_id\":\"00000000-0000-4000-8000-000000000053\",\"owner_id\":\"00000000-0000-4000-8000-000000000001\",\"owner_kind\":\"player\",\"transaction_id\":\"00000000-0000-4000-8000-000000000054\",\"ledger_seq\":1,\"currency\":\"gold\",\"scale\":2,\"kind\":\"opening\",\"status\":\"posted\",\"delta_minor\":0,\"balance_after_minor\":1000,\"held_after_minor\":0,\"transaction_source\":\"opening\"}"
+  }
+}

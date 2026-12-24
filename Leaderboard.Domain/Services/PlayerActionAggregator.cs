@@ -13,7 +13,15 @@ public static class PlayerActionAggregator
         int heroStatisticsVersion = HeroCounterDefinition.CurrentVersion
     )
     {
-        List<PlayerAction> all = [.. actions];
+        List<PlayerAction> all = [];
+        List<ContextFact> contexts = [];
+        foreach (var action in actions)
+        {
+            if (action.ContextFact is { } fact)
+                contexts.Add(fact);
+            else
+                all.Add(action);
+        }
         var playerActions = all.Where(a => !a.IsEvidenceBatch)
             .DistinctBy(action => (action.MessageId, action.PlayerId, action.ActionType))
             .ToList();
@@ -67,6 +75,7 @@ public static class PlayerActionAggregator
 
         return new WarehouseDelta(players, perAction)
         {
+            Contexts = contexts,
             Facts = heroStatisticsVersion >= HeroCounterDefinition.FactVersion ? all : [],
             HeroCounters = heroCounters,
             Participations =

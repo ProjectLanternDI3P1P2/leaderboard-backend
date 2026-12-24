@@ -155,6 +155,19 @@ public sealed record HeroStatistics(
     IReadOnlyList<HeroStatistic> Statistics
 );
 
+/// <summary>Exact minor units encoded as strings, including balances beyond JavaScript's safe integer range.</summary>
+public sealed record WalletStatistics(
+    string Currency,
+    int Scale,
+    DateTimeOffset CoverageStart,
+    long LedgerSequence,
+    string GoldEarned,
+    string GoldSpent,
+    string GoldBalance,
+    string LargestGoldGain,
+    string PeakGoldBalance
+);
+
 public interface IHeroRankingQueries
 {
     Task<HeroRankingPage> GetPageAsync(
@@ -188,6 +201,11 @@ public interface IHeroRankingQueries
         IReadOnlyCollection<Guid> heroIds,
         CancellationToken cancellationToken
     );
+    Task<IReadOnlyList<WalletStatistics>> GetWalletStatisticsAsync(
+        Guid playerId,
+        CancellationToken token
+    );
+
     Task<HeroAchievements> GetAchievementsAsync(string heroId, CancellationToken token);
     Task<HeroStatistics> GetStatisticsAsync(string heroId, CancellationToken cancellationToken);
 

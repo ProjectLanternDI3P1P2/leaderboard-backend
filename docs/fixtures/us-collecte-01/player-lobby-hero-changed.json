@@ -1,0 +1,13 @@
+{
+  "envelopeVersion": 1,
+  "messageId": "00000000-0000-4000-8000-000000008502",
+  "transactionId": "00000000-0000-4000-8000-000000008602",
+  "producerSquad": "PRODUCER_SQUAD_PLAYER",
+  "eventType": "player.lobby-hero-changed",
+  "eventVersion": 1,
+  "occurredAt": "2026-10-19T12:01:01Z",
+  "correlationId": "00000000-0000-4000-8000-000000000011",
+  "contextRecord": {
+    "recordJson": "{\"event\":\"P15\",\"player_id\":\"00000000-0000-4000-8000-000000000001\",\"hero_id\":\"00000000-0000-4000-8000-000000000002\",\"game_session_id\":\"00000000-0000-4000-8000-000000000011\",\"previous_hero_id\":\"00000000-0000-4000-8000-000000000007\",\"changed_at\":\"2026-10-19T12:01:01Z\",\"transition_seq\":1}"
+  }
+}

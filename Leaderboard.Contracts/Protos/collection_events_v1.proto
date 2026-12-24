@@ -49,6 +49,7 @@ message GameEventEnvelope {
     PlayerAccountDeleted player_account_deleted = 36;
     DungeonProgressRecorded dungeon_progress_recorded = 37;
     EvidenceBatch evidence_batch = 38;
+    ContextRecord context_record = 39;
   }
 }
 
@@ -364,4 +365,10 @@ message EvidenceBatch {
   string player_id = 3;
   optional string combat_id = 4;
   string records_json = 5;
+}
+
+// Contexts do not require a fictitious hero or dungeon run.
+// Each v1 route defines one JSON object checked by ContextContract.
+message ContextRecord {
+  string record_json = 1;
 }

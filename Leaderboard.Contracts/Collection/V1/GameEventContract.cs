@@ -23,6 +23,36 @@ public static class GameEventContract
     public static IReadOnlyList<EventDefinition> Events { get; } =
         Array.AsReadOnly<EventDefinition>([
             new(
+                "player.lobby-closed",
+                ProducerSquad.Player,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "player.matchmaking-entry-resolved",
+                ProducerSquad.Player,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "player.lobby-hero-changed",
+                ProducerSquad.Player,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "combat.bestiary-published",
+                ProducerSquad.Combat,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "rewards.item-catalog-published",
+                ProducerSquad.Rewards,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "rewards.wallet-entry-posted",
+                ProducerSquad.Rewards,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
                 "combat.evidence-batch",
                 ProducerSquad.Combat,
                 GameEventEnvelope.PayloadOneofCase.EvidenceBatch
@@ -160,6 +190,12 @@ public static class GameEventContract
         )
             errors.Add("event.evidence_batch contains an invalid scope or record.");
 
+        if (
+            message.ContextRecord is { } record
+            && !ContextContract.IsValid(record, message.EventType)
+        )
+            errors.Add("event.context_record contains an invalid context.");
+
         var result = message.CombatEnded ?? message.CombatCompleted?.Result;
         if (
             result?.EndedAt is not null
@@ -175,6 +211,8 @@ public static class GameEventContract
 
     private static void ValidateMessage(IMessage message, string path, List<string> errors)
     {
+        if (message is ContextRecord)
+            return; // Route-specific validation above.
         if (message is Timestamp timestamp)
         {
             if (!IsTimestamp(timestamp))
@@ -407,7 +445,7 @@ public static class GameEventContract
             errors.Add($"{path} contains duplicate identities.");
     }
 
-    private static bool IsGuid(string value) =>
+    internal static bool IsGuid(string value) =>
         Guid.TryParseExact(value, "D", out var id) && id != Guid.Empty && value == id.ToString("D");
 
     private static bool IsTimestamp(Timestamp timestamp) =>

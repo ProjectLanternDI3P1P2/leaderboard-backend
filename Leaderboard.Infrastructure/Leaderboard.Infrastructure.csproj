@@ -10,6 +10,7 @@
     <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
     <EmbeddedResource Include="Migrations/Ranking/*.sql" />
     <EmbeddedResource Include="Migrations/Evidence/*.sql" />
+    <EmbeddedResource Include="Migrations/Context/*.sql" />
     <PackageReference Include="Player.Contracts" Version="[9.0.0]" />
     <PackageReference Include="Grpc.Net.ClientFactory" Version="2.85.0" />
     <PackageReference Include="Reward.Contracts" Version="11.0.0" />
