@@ -19,6 +19,43 @@ namespace Leaderboard.Test.Integration.HeroRanking;
 public class PlayerProfileTests
 {
     [Fact]
+    public async Task Renaming_a_hero_refreshes_the_ranking_once_without_new_game_events()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var harness = await WarehouseTestHarness.CreateAsync(token);
+        string heroId = Guid.NewGuid().ToString();
+        using var profiles = new SeededHeroProfiles(heroId);
+        using var http = new HttpClient(profiles) { BaseAddress = new Uri("http://player") };
+        var player = new PlayerHeroProfilesClient(http);
+        await harness.RawEventStore.AppendAsync([XpAwarded(Ari, heroId, 1000, Origin)], token);
+        await harness.StartAsync(token);
+        await harness.RunAsync(1, token, heroProfiles: player);
+
+        await using var db = harness.CreateDbContext();
+        var queries = new HeroRankingQueries(db);
+        Task<PublicHeroRanking> SearchAsync(string name) =>
+            queries.GetPublicAsync(null, "all-time", name, "total-xp", 1, 50, token);
+        var original = Assert.Single((await SearchAsync("Fenn")).Entries);
+        var scheduler = new WarehouseRebuildScheduler(db, harness.RawEventStore, player);
+        var tick = (await db.WarehouseState.AsNoTracking().SingleAsync(token))
+            .ConsolidatedUntil!
+            .Value;
+
+        profiles.HeroName = "Maelle";
+        await scheduler.ScheduleIfNeededAsync(tick, TimeSpan.Zero, token);
+        await harness.RunAsync(1, token, heroProfiles: player);
+
+        var renamed = Assert.Single((await SearchAsync("Maelle")).Entries);
+        Assert.Equal(heroId, renamed.HeroId);
+        Assert.Equal("Maelle", renamed.HeroName);
+        Assert.Equal(original.Rank, renamed.Rank);
+        Assert.Equal(original.TotalXp, renamed.TotalXp);
+        Assert.Empty((await SearchAsync("Fenn")).Entries);
+        await scheduler.ScheduleIfNeededAsync(tick, TimeSpan.Zero, token);
+        Assert.Equal(2, await db.WarehouseRebuilds.CountAsync(token));
+    }
+
+    [Fact]
     public async Task History_pages_all_published_runs_and_sums_only_the_heroes_own_credits()
     {
         var token = TestContext.Current.CancellationToken;

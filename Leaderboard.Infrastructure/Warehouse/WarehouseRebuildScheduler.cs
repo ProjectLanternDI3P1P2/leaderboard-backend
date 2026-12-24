@@ -186,7 +186,7 @@ public sealed class WarehouseRebuildScheduler(
 
     private async Task<bool> HasProfileChangesAsync(CancellationToken token)
     {
-        // Player deletion need not produce a new raw game event.
+        // Player can rename or remove a hero without a new game event.
         if (heroProfiles?.IsConfigured != true)
             return false;
 
@@ -203,6 +203,7 @@ public sealed class WarehouseRebuildScheduler(
             select new
             {
                 hero.HeroId,
+                hero.HeroName,
                 hero.PublicHandle,
                 hero.PlayerName,
             }
@@ -210,7 +211,11 @@ public sealed class WarehouseRebuildScheduler(
         return published.Any(row =>
             Guid.TryParse(row.HeroId, out var id)
             && profiles.Active.TryGetValue(id, out var profile)
-            && (profile.PublicHandle != row.PublicHandle || profile.PlayerName != row.PlayerName)
+            && (
+                profile.Name != row.HeroName
+                || profile.PublicHandle != row.PublicHandle
+                || profile.PlayerName != row.PlayerName
+            )
         );
     }
 
