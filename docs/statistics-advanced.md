@@ -48,6 +48,8 @@ WHERE superseded_by IS NULL GROUP BY achievement_id, coverage_status;
 
 La première requête porte sur les flux déclarés. Pour repérer un bilan totalement absent, comparer les identifiants de `warehouse_details` et `warehouse_detail_closures` avec les parties et combats connus. La durée du recalcul dépend de l’historique PostgreSQL conservé. Mesurer cette durée en préproduction avec un volume représentatif de parcours complets.
 
+La migration exécute `ANALYZE warehouse_state` pour indiquer à PostgreSQL que la table ne contient qu’une ligne. Sur une base de test PostgreSQL 17 neuve, la fonction de recalcul a pris 2,6 secondes pour 250 copies d’un combat avec identifiants distincts, soit 17 250 faits. Ce chronométrage local exclut l’ingestion et la publication du classement. Il ne garantit aucun délai en production.
+
 ## Index des 126 mesures
 
 Chaque vue ci-dessous expose `hero_id`. Les ventilations conservent leurs dimensions, par exemple la compétence, le type de salle ou l’objet et son contexte. Les ratios sont exprimés entre 0 et 1 quand le dénominateur est connu et non nul.

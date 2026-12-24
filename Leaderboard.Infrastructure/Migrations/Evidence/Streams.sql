@@ -1,3 +1,7 @@
+-- The history pointer contains one row. Give the planner its cardinality
+-- before the first publication, even on a fresh database before autovacuum.
+ANALYZE warehouse_state;
+
 -- The batch anchor owns the transport row only. Per-record ownership comes from
 -- the business payload. The FK follows a staged generation into shared history.
 CREATE TABLE warehouse_detail_records (
