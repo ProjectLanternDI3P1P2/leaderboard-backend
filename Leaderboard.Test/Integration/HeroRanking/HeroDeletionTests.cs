@@ -284,6 +284,7 @@ internal sealed class SeededHeroProfiles(params string[] heroIds) : HttpMessageH
     private readonly HashSet<Guid> active = [.. heroIds.Select(Guid.Parse)];
 
     public bool Unavailable { get; set; }
+    public string HeroName { get; set; } = "Fenn";
 
     public void Add(string heroId) => active.Add(Guid.Parse(heroId));
 
@@ -300,7 +301,7 @@ internal sealed class SeededHeroProfiles(params string[] heroIds) : HttpMessageH
         var requested = await request.Content!.ReadFromJsonAsync<Guid[]>(cancellationToken);
         var profiles = requested!
             .Where(active.Contains)
-            .Select(id => new PlayerHeroProfile(id, "Fenn", "mage", "Ari", "ari-11111111"));
+            .Select(id => new PlayerHeroProfile(id, HeroName, "mage", "Ari", "ari-11111111"));
         return new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = JsonContent.Create(profiles),
