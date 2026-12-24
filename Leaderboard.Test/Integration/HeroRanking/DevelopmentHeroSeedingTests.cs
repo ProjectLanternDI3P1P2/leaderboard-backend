@@ -1,3 +1,4 @@
+using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Repositories;
@@ -93,13 +94,7 @@ public sealed class DevelopmentHeroSeedingTests
         await context.SaveChangesAsync(token);
         var ranking = await queries.GetPublicAsync(null, "all-time", null, "score", 1, 50, token);
         var page = await queries.GetPageAsync(
-            DemoPlayerId,
-            null,
-            "all-time",
-            null,
-            "score",
-            1,
-            50,
+            new HeroRankingRequest(DemoPlayerId, null, "all-time", null, "score", 1, 50),
             token
         );
         Assert.Equal(expectDemo ? 217 : 1, ranking.TotalCount);

@@ -60,6 +60,8 @@ public sealed class PostgresWarehouseBatch(
             value_total = s.value_total + excluded.value_total
         """;
 
+    private const string GenerationIdParameter = "generation_id";
+
     private const string ApplyHeroesSql = $"""
         INSERT INTO {HeroRankingSnapshotConfiguration.TableName} AS s
             (generation_id, hero_id, player_id, hero_class_id, total_xp, level, first_seen_at, last_activity_at)
@@ -92,7 +94,7 @@ public sealed class PostgresWarehouseBatch(
         await using NpgsqlCommand command = CreateCommand(
             incremental ? RegisterIncrementSql : RegisterSql
         );
-        command.Parameters.Add(Uuid("generation_id", generationId));
+        command.Parameters.Add(Uuid(GenerationIdParameter, generationId));
         command.Parameters.Add(Array("message_ids", NpgsqlDbType.Uuid, messageIds.ToArray()));
 
         await using DbDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -115,7 +117,7 @@ public sealed class PostgresWarehouseBatch(
         if (delta.Players.Count > 0)
         {
             await using NpgsqlCommand players = CreateCommand(ApplyPlayersSql);
-            players.Parameters.Add(Uuid("generation_id", generationId));
+            players.Parameters.Add(Uuid(GenerationIdParameter, generationId));
             players.Parameters.Add(
                 Array(
                     "player_ids",
@@ -143,7 +145,7 @@ public sealed class PostgresWarehouseBatch(
         if (delta.Actions.Count > 0)
         {
             await using NpgsqlCommand actions = CreateCommand(ApplyActionsSql);
-            actions.Parameters.Add(Uuid("generation_id", generationId));
+            actions.Parameters.Add(Uuid(GenerationIdParameter, generationId));
             actions.Parameters.Add(
                 Array(
                     "player_ids",
@@ -193,7 +195,7 @@ public sealed class PostgresWarehouseBatch(
                     {storage.Column} = s.{storage.Column} + excluded.{storage.Column}
                 """
             );
-            command.Parameters.Add(Uuid("generation_id", generationId));
+            command.Parameters.Add(Uuid(GenerationIdParameter, generationId));
             command.Parameters.Add(
                 Array(
                     "hero_ids",
@@ -312,7 +314,7 @@ public sealed class PostgresWarehouseBatch(
             return;
 
         await using NpgsqlCommand heroes = CreateCommand(ApplyHeroesSql);
-        heroes.Parameters.Add(Uuid("generation_id", generationId));
+        heroes.Parameters.Add(Uuid(GenerationIdParameter, generationId));
         heroes.Parameters.Add(
             Array("hero_ids", NpgsqlDbType.Text, changes.Select(h => h.HeroId).ToArray())
         );
@@ -367,6 +369,7 @@ public sealed class PostgresWarehouseBatch(
     private static NpgsqlParameter Uuid(string name, Guid value) =>
         new(name, NpgsqlDbType.Uuid) { Value = value };
 
+    // Npgsql combines the array marker with the element type, though its enum is not [Flags].
     private static NpgsqlParameter Array<T>(string name, NpgsqlDbType elementType, T[] values) =>
-        new(name, NpgsqlDbType.Array | elementType) { Value = values };
+        new(name, (NpgsqlDbType)((int)NpgsqlDbType.Array | (int)elementType)) { Value = values };
 }

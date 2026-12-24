@@ -13,6 +13,12 @@ namespace Leaderboard.Test.Integration.Warehouse;
 /// </summary>
 public sealed class WarehouseRebuildPerformanceTests
 {
+    private static readonly string[] EventTypes =
+    [
+        "combat.skill-used",
+        "combat.consumable-used",
+        "rewards.gold-earned",
+    ];
     private const string EventCountVariable = "LEADERBOARD_PERF_EVENT_COUNT";
     private const int SeedChunkSize = 50_000;
     private static readonly TimeSpan BudgetFor5Million = TimeSpan.FromMinutes(30);
@@ -48,12 +54,7 @@ public sealed class WarehouseRebuildPerformanceTests
                         ? RawEventBuilder.Redelivery(chunk[^1], receivedAt)
                         : RawEventBuilder.Action(
                             new Guid(random.Next(1, 100_001), 0, 0, new byte[8]).ToString(),
-                            new[]
-                            {
-                                "combat.skill-used",
-                                "combat.consumable-used",
-                                "rewards.gold-earned",
-                            }[random.Next(3)],
+                            EventTypes[random.Next(3)],
                             receivedAt,
                             value: (ulong)random.Next(1, 100)
                         )

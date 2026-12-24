@@ -1,6 +1,8 @@
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Application.Ports;
 using Leaderboard.Domain.ValueObjects;
+using Leaderboard.Presentation.Authorization;
+using Leaderboard.Presentation.DTO;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Leaderboard.Presentation.Controllers;
@@ -13,21 +15,25 @@ public sealed class HeroRankingController(
     IPlayerIdentityClient identities
 ) : ControllerBase
 {
+    private const string UserIdHeader = RequireRoleAttribute.UserIdHeader;
+
     [HttpGet("heroes")]
     public async Task<IActionResult> GetHeroes(
+        [FromQuery] RankingPaging paging,
         CancellationToken cancellationToken,
         [FromQuery(Name = "class")] string? heroClass = null,
         [FromQuery] string period = "all-time",
         [FromQuery] string? search = null,
         [FromQuery] string sort = RankingCatalogue.Score,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 50
+        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer = null
     )
     {
-        string? authenticatedPlayer = Request.Headers["X-User-Id"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(authenticatedPlayer))
             return Unauthorized();
-        if (ValidateRankingRequest(heroClass, period, sort, page, pageSize) is { } validationError)
+        if (
+            ValidateRankingRequest(heroClass, period, sort, paging.Page, paging.PageSize) is
+            { } validationError
+        )
             return BadRequest(validationError);
 
         var identity = await identities.ResolveAsync(authenticatedPlayer, cancellationToken);
@@ -36,13 +42,15 @@ public sealed class HeroRankingController(
 
         return Ok(
             await queries.GetPageAsync(
-                identity.PlayerId?.ToString("D"),
-                heroClass,
-                period,
-                search,
-                sort,
-                page,
-                pageSize,
+                new HeroRankingRequest(
+                    identity.PlayerId?.ToString("D"),
+                    heroClass,
+                    period,
+                    search,
+                    sort,
+                    paging.Page,
+                    paging.PageSize
+                ),
                 cancellationToken
             )
         );
@@ -98,15 +106,15 @@ public sealed class HeroRankingController(
         [FromQuery] string? heroId = null,
         [FromQuery] string? outcome = null,
         [FromQuery] string? party = null,
-        [FromQuery] int page = 1
+        [FromQuery] int page = 1,
+        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer = null
     )
     {
-        string? user = Request.Headers["X-User-Id"].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(user))
+        if (string.IsNullOrWhiteSpace(authenticatedPlayer))
             return Unauthorized();
         if (playerId == "me")
         {
-            var identity = await identities.ResolveAsync(user, cancellationToken);
+            var identity = await identities.ResolveAsync(authenticatedPlayer, cancellationToken);
             if (!identity.IsAvailable)
                 return StatusCode(StatusCodes.Status503ServiceUnavailable);
             if (identity.PlayerId is not Guid owner)
@@ -147,10 +155,11 @@ public sealed class HeroRankingController(
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetHeroProgress(
         [FromQuery(Name = "heroId")] string[] heroIds,
+        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer,
         CancellationToken cancellationToken
     )
     {
-        if (string.IsNullOrWhiteSpace(Request.Headers["X-User-Id"].FirstOrDefault()))
+        if (string.IsNullOrWhiteSpace(authenticatedPlayer))
             return Unauthorized();
         if (heroIds.Length is < 1 or > 10)
             return BadRequest("Between 1 and 10 hero IDs are required.");
@@ -167,9 +176,12 @@ public sealed class HeroRankingController(
     }
 
     [HttpGet("heroes/{heroId}")]
-    public async Task<IActionResult> GetHero(string heroId, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetHero(
+        string heroId,
+        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer,
+        CancellationToken cancellationToken
+    )
     {
-        string? authenticatedPlayer = Request.Headers["X-User-Id"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(authenticatedPlayer))
             return Unauthorized();
         HeroRankingDetail? detail = await queries.GetDetailAsync(heroId, cancellationToken);
@@ -208,25 +220,41 @@ public sealed class HeroRankingController(
     public Task<IActionResult> GetHeroStatistics(
         string playerId,
         string heroId,
+        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer,
         CancellationToken cancellationToken
-    ) => ReadOwnedAsync(playerId, heroId, queries.GetStatisticsAsync, cancellationToken);
+    ) =>
+        ReadOwnedAsync(
+            playerId,
+            heroId,
+            authenticatedPlayer,
+            queries.GetStatisticsAsync,
+            cancellationToken
+        );
 
     [HttpGet("players/{playerId}/heroes/{heroId}/achievements")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<IActionResult> GetHeroAchievements(
         string playerId,
         string heroId,
+        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer,
         CancellationToken cancellationToken
-    ) => ReadOwnedAsync(playerId, heroId, queries.GetAchievementsAsync, cancellationToken);
+    ) =>
+        ReadOwnedAsync(
+            playerId,
+            heroId,
+            authenticatedPlayer,
+            queries.GetAchievementsAsync,
+            cancellationToken
+        );
 
     private async Task<IActionResult> ReadOwnedAsync<T>(
         string playerId,
         string heroId,
+        string? authenticatedPlayer,
         Func<string, CancellationToken, Task<T>> read,
         CancellationToken cancellationToken
     )
     {
-        string? authenticatedPlayer = Request.Headers["X-User-Id"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(authenticatedPlayer))
             return Unauthorized();
         if (playerId != "me" && playerId != authenticatedPlayer)

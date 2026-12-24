@@ -165,7 +165,7 @@ public sealed class CombatXpLedger(LeaderboardDbContext database, IClock clock)
         );
     }
 
-    private Task LockAsync(Guid id, int seed, CancellationToken cancellationToken) =>
+    private Task<int> LockAsync(Guid id, int seed, CancellationToken cancellationToken) =>
         database.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({id.ToString("D")}, {seed}))",
             cancellationToken

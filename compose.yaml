@@ -57,7 +57,7 @@ services:
       RabbitMq__PublishXpAwards: "true"
       RabbitMq__HostName: rabbitmq
       RabbitMq__UserName: leaderboard
-      RabbitMq__Password: leaderboard
+      RabbitMq__Password: ${RABBITMQ_PASSWORD:-leaderboard}
       ConnectionStrings__Mongo: "mongodb://mongo:27017/?replicaSet=rs0&directConnection=true"
       RawEventConsumer__Enabled: "true"
     ports:
@@ -68,7 +68,7 @@ services:
     image: rabbitmq:4-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: leaderboard
-      RABBITMQ_DEFAULT_PASS: leaderboard
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-leaderboard}
     ports:
       - "127.0.0.1:5672:5672"
       - "127.0.0.1:15672:15672"
