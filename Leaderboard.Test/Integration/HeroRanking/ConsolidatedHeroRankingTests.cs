@@ -1,3 +1,4 @@
+using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Application.Features.WarehouseRebuildUseCase;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Infrastructure.Persistence;
@@ -107,9 +108,12 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
             ],
             token
         );
-        await harness.StartAsync(token);
-        await harness.RunAsync(1, token);
+        // Publish in the next calendar quarter, independent of the test runner clock.
         await using var db = harness.CreateDbContext();
+        db.WarehouseRebuilds.Add(WarehouseRebuild.Request(RawEventBuilder.Origin.AddMonths(3)));
+        await db.SaveChangesAsync(token);
+        await harness.RunAsync(1, token);
+        db.ChangeTracker.Clear();
         db.HeroRankings.Add(
             new HeroRankingEntity
             {
@@ -134,13 +138,7 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
         Assert.Equal(450, Assert.Single(cumulative.Entries).Score);
         var restricted = await queries.GetPublicAsync(null, period, null, "score", 1, 50, token);
         var personal = await queries.GetPageAsync(
-            RawEventBuilder.Ari,
-            null,
-            period,
-            null,
-            "score",
-            1,
-            50,
+            new HeroRankingRequest(RawEventBuilder.Ari, null, period, null, "score", 1, 50),
             token
         );
         Assert.Equal(cumulative.ConsolidatedAt, restricted.ConsolidatedAt);

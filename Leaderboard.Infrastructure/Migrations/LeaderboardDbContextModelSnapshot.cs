@@ -23,6 +23,103 @@ namespace Leaderboard.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Leaderboard.Domain.Entities.CombatXpDecision", b =>
+                {
+                    b.Property<Guid>("CombatId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("combat_id");
+
+                    b.Property<Guid>("HeroId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("hero_id");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<bool>("Eligible")
+                        .HasColumnType("boolean")
+                        .HasColumnName("eligible");
+
+                    b.Property<DateTimeOffset?>("LeftAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("left_at");
+
+                    b.Property<Guid>("PlayerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("player_id");
+
+                    b.HasKey("CombatId", "HeroId");
+
+                    b.HasIndex("HeroId");
+
+                    b.ToTable("combat_xp_decisions", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.CombatXpReceipt", b =>
+                {
+                    b.Property<Guid>("CombatId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("combat_id");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.Property<int>("DungeonLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("dungeon_level");
+
+                    b.Property<Guid>("DungeonMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dungeon_message_id");
+
+                    b.Property<int>("Floor")
+                        .HasColumnType("integer")
+                        .HasColumnName("floor");
+
+                    b.Property<int>("FormulaVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("formula_version");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<int?>("PartySize")
+                        .HasColumnType("integer")
+                        .HasColumnName("party_size");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("schema_version");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<Guid>("SourceMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_message_id");
+
+                    b.HasKey("CombatId");
+
+                    b.HasIndex("SourceMessageId")
+                        .IsUnique();
+
+                    b.HasIndex("RunId", "SessionId");
+
+                    b.ToTable("combat_xp_receipts", (string)null);
+                });
+
             modelBuilder.Entity("Leaderboard.Domain.Entities.HeroDungeonStatistic", b =>
                 {
                     b.Property<Guid>("GenerationId")
@@ -302,6 +399,14 @@ namespace Leaderboard.Infrastructure.Migrations
                     b.Property<Guid?>("CombatId")
                         .HasColumnType("uuid")
                         .HasColumnName("combat_id");
+
+                    b.Property<DateTimeOffset?>("CreditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("credited_at");
+
+                    b.Property<int?>("CurveVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("curve_version");
 
                     b.Property<Guid>("HeroId")
                         .HasColumnType("uuid")
@@ -692,6 +797,15 @@ namespace Leaderboard.Infrastructure.Migrations
                         .HasDatabaseName("ix_run_history_hero");
 
                     b.ToTable("warehouse_run_participants", (string)null);
+                });
+
+            modelBuilder.Entity("Leaderboard.Domain.Entities.CombatXpDecision", b =>
+                {
+                    b.HasOne("Leaderboard.Domain.Entities.CombatXpReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("CombatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Leaderboard.Domain.Entities.HeroPeriodScore", b =>

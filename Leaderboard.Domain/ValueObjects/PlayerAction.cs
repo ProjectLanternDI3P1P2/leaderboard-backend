@@ -13,6 +13,10 @@ public sealed record PlayerAction(
     DateTimeOffset OccurredAt
 )
 {
+    public ContextFact? ContextFact { get; init; }
+    public bool IsEvidenceBatch { get; init; }
+    public string? EvidenceJson { get; init; }
+    public ActionContext? Context { get; init; }
     public string? HeroId { get; init; }
     public RunParticipation? Participation { get; init; }
     public int BossesKilled { get; init; }
@@ -32,4 +36,17 @@ public sealed record RunParticipation(
     DateTimeOffset? EndedAt = null,
     long? FinalFloor = null,
     bool Abandoned = false
+);
+
+/// <summary>Source details retained separately from the player's cumulative counters.</summary>
+public sealed record ActionContext(
+    DateTimeOffset ReceivedAt,
+    Guid TransactionId,
+    int SchemaVersion,
+    string Unit,
+    Guid? SessionId,
+    bool? IsCreator,
+    int? LeaveReason,
+    long? InitialFloor,
+    Guid? AwardId
 );

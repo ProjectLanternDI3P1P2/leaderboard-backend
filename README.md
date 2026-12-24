@@ -1,5 +1,11 @@
 # Leaderboard Backend
 
+[Sessions, collections et économie du lot D](docs/statistics-context.md)
+
+[Exploration, combat, inventaire et succès du lot C](docs/statistics-advanced.md)
+
+[Classement, périodes et succès du lot B](docs/statistics-ranking.md)
+
 **Démarrage local : [guide rapide en français](docs/demarrage-local.md).**
 
 **Collecte d'événements et contrats producteurs : [index collection](docs/collection/README.md).**
@@ -124,7 +130,7 @@ PostgreSQL port `5433`. The Compose API uses its own `postgres:5432` connection.
 ## Asynchronous messaging
 
 The canonical ingestion contract is `leaderboard.collection.v1.GameEventEnvelope`,
-with 16 typed event routes documented in [the catalogue](docs/collection/README.md).
+with 27 typed event routes documented in [the catalogue](docs/collection/README.md).
 The consumer and immutable MongoDB journal come from PR #10; the warehouse comes from PR #14.
 The complete AMQP body is archived before ACK, including invalid/unknown envelopes.
 See [integration decisions](docs/collection/integration-pr-10-14.md),
@@ -404,3 +410,7 @@ Le consommateur et le stockage MongoDB proviennent de la PR #10 ; la projection
 PostgreSQL et sa reconstruction proviennent de la PR #14.
 Voir [décisions de fusion](docs/collection/integration-pr-10-14.md) et
 [configuration](docs/deployment-configuration.md).
+
+## Statistics foundation (projection v8)
+
+See the [rollout, fact views, coverage and reconciliation checks](docs/statistics-foundation.md) before applying the StatisticsFoundation migration. Plan for one full replay of the retained event history.

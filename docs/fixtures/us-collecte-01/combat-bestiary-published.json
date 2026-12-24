@@ -1,0 +1,13 @@
+{
+  "envelopeVersion": 1,
+  "messageId": "00000000-0000-4000-8000-000000008503",
+  "transactionId": "00000000-0000-4000-8000-000000008603",
+  "producerSquad": "PRODUCER_SQUAD_COMBAT",
+  "eventType": "combat.bestiary-published",
+  "eventVersion": 1,
+  "occurredAt": "2026-10-19T12:01:01Z",
+  "correlationId": "00000000-0000-4000-8000-000000000011",
+  "contextRecord": {
+    "recordJson": "{\"event\":\"C11\",\"version\":\"2\",\"valid_from\":\"2026-10-19T12:01:01Z\",\"monsters\":[{\"monster_type_id\":\"00000000-0000-4000-8000-000000000051\",\"rank\":\"boss\",\"eligibility\":\"Boss\",\"accessible\":true}]}"
+  }
+}

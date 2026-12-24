@@ -9,10 +9,45 @@
   "publication": "Persist business change and serialized event in the same local transaction/outbox. Publish after commit with broker confirms and unroutable handling. Retry the same bytes and messageId; transactionId may be shared by distinct events.",
   "excludedFacts": [
     "Rejected skill commands emit no skill-used event.",
-    "Connection loss/reconnection emits no lobby leave/join fact.",
-    "Hero selection, equipment removal, gold spending and chest opening are deferred extensions."
+    "Connection loss/reconnection emits no lobby leave/join fact."
   ],
   "fixtures": [
+    {
+      "id": "combat-evidence-batch",
+      "status": "proposed",
+      "description": "A batch with one attributed record.",
+      "file": "combat-evidence-batch.json",
+      "routingKey": "combat.evidence-batch.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "rewards-evidence-batch",
+      "status": "proposed",
+      "description": "A batch with one attributed record.",
+      "file": "rewards-evidence-batch.json",
+      "routingKey": "rewards.evidence-batch.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "dungeon-evidence-batch",
+      "status": "proposed",
+      "description": "A batch with one attributed record.",
+      "file": "dungeon-evidence-batch.json",
+      "routingKey": "dungeon.evidence-batch.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "dungeon-progress-recorded",
+      "status": "proposed",
+      "description": "Individual dungeon level after a victory.",
+      "file": "dungeon-progress-recorded.json",
+      "routingKey": "player.dungeon-progress-recorded.v1",
+      "expected": "valid",
+      "tags": []
+    },
     {
       "id": "player-account-deleted",
       "status": "proposed",
@@ -464,6 +499,60 @@
       "tags": [
         "invalid"
       ]
+    },
+    {
+      "id": "player-lobby-closed",
+      "status": "proposed",
+      "description": "P08 reference record.",
+      "file": "player-lobby-closed.json",
+      "routingKey": "player.lobby-closed.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "player-matchmaking-entry-resolved",
+      "status": "proposed",
+      "description": "P11 reference record.",
+      "file": "player-matchmaking-entry-resolved.json",
+      "routingKey": "player.matchmaking-entry-resolved.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "player-lobby-hero-changed",
+      "status": "proposed",
+      "description": "P15 reference record.",
+      "file": "player-lobby-hero-changed.json",
+      "routingKey": "player.lobby-hero-changed.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "combat-bestiary-published",
+      "status": "proposed",
+      "description": "C11 reference record.",
+      "file": "combat-bestiary-published.json",
+      "routingKey": "combat.bestiary-published.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "rewards-item-catalog-published",
+      "status": "proposed",
+      "description": "R09 reference record.",
+      "file": "rewards-item-catalog-published.json",
+      "routingKey": "rewards.item-catalog-published.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "rewards-wallet-entry-posted",
+      "status": "proposed",
+      "description": "R11 reference record.",
+      "file": "rewards-wallet-entry-posted.json",
+      "routingKey": "rewards.wallet-entry-posted.v1",
+      "expected": "valid",
+      "tags": []
     }
   ],
   "deliveryScenarios": [

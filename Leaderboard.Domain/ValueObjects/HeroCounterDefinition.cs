@@ -27,7 +27,12 @@ public sealed record HeroCounterDefinition(string Key, string? EventType, int In
     // Tell group runs from solo ones: needs the size of every run, so a full replay.
     public const int PartyVersion = 7;
 
-    public const int CurrentVersion = PartyVersion;
+    // Rebuild the old aggregate-only history once to recover actors and timestamps.
+    public const int FactVersion = 8;
+
+    // v8 has the full SQL fact history. New evidence is additive from the cutover.
+    public const int EvidenceVersion = 9;
+    public const int CurrentVersion = EvidenceVersion;
 
     /// <summary>Counters exposed by the hero profile. Boss kills are used in rankings.</summary>
     public static IReadOnlyList<HeroCounterDefinition> All { get; } =

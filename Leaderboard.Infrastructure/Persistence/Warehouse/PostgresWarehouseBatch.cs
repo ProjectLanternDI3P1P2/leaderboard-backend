@@ -60,6 +60,8 @@ public sealed class PostgresWarehouseBatch(
             value_total = s.value_total + excluded.value_total
         """;
 
+    private const string GenerationIdParameter = "generation_id";
+
     private const string ApplyHeroesSql = $"""
         INSERT INTO {HeroRankingSnapshotConfiguration.TableName} AS s
             (generation_id, hero_id, player_id, hero_class_id, total_xp, level, first_seen_at, last_activity_at)
@@ -92,7 +94,7 @@ public sealed class PostgresWarehouseBatch(
         await using NpgsqlCommand command = CreateCommand(
             incremental ? RegisterIncrementSql : RegisterSql
         );
-        command.Parameters.Add(Uuid("generation_id", generationId));
+        command.Parameters.Add(Uuid(GenerationIdParameter, generationId));
         command.Parameters.Add(Array("message_ids", NpgsqlDbType.Uuid, messageIds.ToArray()));
 
         await using DbDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -106,10 +108,16 @@ public sealed class PostgresWarehouseBatch(
 
     public async Task ApplyAsync(WarehouseDelta delta, CancellationToken cancellationToken)
     {
+        if (delta.Contexts.Count > 0)
+            await StageContextsAsync(delta.Contexts, cancellationToken);
+
+        if (delta.Facts.Count > 0)
+            await StageActionFactsAsync(delta.Facts, cancellationToken);
+
         if (delta.Players.Count > 0)
         {
             await using NpgsqlCommand players = CreateCommand(ApplyPlayersSql);
-            players.Parameters.Add(Uuid("generation_id", generationId));
+            players.Parameters.Add(Uuid(GenerationIdParameter, generationId));
             players.Parameters.Add(
                 Array(
                     "player_ids",
@@ -137,7 +145,7 @@ public sealed class PostgresWarehouseBatch(
         if (delta.Actions.Count > 0)
         {
             await using NpgsqlCommand actions = CreateCommand(ApplyActionsSql);
-            actions.Parameters.Add(Uuid("generation_id", generationId));
+            actions.Parameters.Add(Uuid(GenerationIdParameter, generationId));
             actions.Parameters.Add(
                 Array(
                     "player_ids",
@@ -187,7 +195,7 @@ public sealed class PostgresWarehouseBatch(
                     {storage.Column} = s.{storage.Column} + excluded.{storage.Column}
                 """
             );
-            command.Parameters.Add(Uuid("generation_id", generationId));
+            command.Parameters.Add(Uuid(GenerationIdParameter, generationId));
             command.Parameters.Add(
                 Array(
                     "hero_ids",
@@ -200,6 +208,78 @@ public sealed class PostgresWarehouseBatch(
             );
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
+    }
+
+    // One fact per hero and message, independent of the player-level deduplication.
+    // A context belongs to its own business key. In particular, wallet entries
+    // must not enter the public player counters or the legacy GoldEarned sums.
+    private Task<int> StageContextsAsync(
+        IReadOnlyList<ContextFact> contexts,
+        CancellationToken token
+    )
+    {
+        string json = System.Text.Json.JsonSerializer.Serialize(contexts);
+        return dbContext.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO warehouse_context_records(generation_id,message_id,transaction_id,occurred_at,received_at,event_type,body)
+            SELECT {generationId},"MessageId","TransactionId","OccurredAt","ReceivedAt","EventType","Body"::jsonb
+            FROM jsonb_to_recordset({json}::jsonb) AS c("MessageId" uuid,"TransactionId" uuid,"OccurredAt" timestamptz,
+                "ReceivedAt" timestamptz,"EventType" text,"Body" text)
+            """,
+            token
+        );
+    }
+
+    // Send a single parameter for the batch, including nullable columns on mixed events.
+    private Task<int> StageActionFactsAsync(
+        IReadOnlyList<PlayerAction> actions,
+        CancellationToken token
+    )
+    {
+        var facts = actions
+            .Where(a => a.Context != null && a.HeroId != null)
+            .Select(a => new
+            {
+                message_id = a.MessageId,
+                transaction_id = a.Context!.TransactionId,
+                schema_version = a.Context.SchemaVersion,
+                received_at = a.Context.ReceivedAt,
+                occurred_at = a.OccurredAt,
+                player_id = a.PlayerId,
+                hero_id = a.HeroId,
+                action_type = a.ActionType,
+                action_unit = a.Context.Unit,
+                value = a.Value,
+                game_session_id = a.Context.SessionId,
+                dungeon_id = a.Participation?.DungeonId,
+                initial_floor = a.Context.InitialFloor,
+                party_size = a.PartySize > 0 ? (int?)a.PartySize : null,
+                is_creator = a.Context.IsCreator,
+                leave_reason = a.Context.LeaveReason,
+                award_id = a.Context.AwardId,
+                won = a.Participation?.Won,
+                abandoned = a.Participation?.Abandoned,
+                final_floor = a.Participation?.FinalFloor,
+                evidence = a.EvidenceJson is null
+                    ? null
+                    : System.Text.Json.JsonSerializer.Deserialize<object>(a.EvidenceJson),
+            });
+        string json = System.Text.Json.JsonSerializer.Serialize(facts);
+        return dbContext.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO warehouse_action_facts
+                (generation_id, message_id, transaction_id, schema_version, received_at, occurred_at,
+                 player_id, hero_id, action_type, action_unit, value, game_session_id, dungeon_id,
+                 initial_floor, party_size, is_creator, leave_reason, award_id, won, abandoned, final_floor, evidence)
+            SELECT {generationId}, f.* FROM jsonb_to_recordset({json}::jsonb) AS f(
+                message_id uuid, transaction_id uuid, schema_version int, received_at timestamptz,
+                occurred_at timestamptz, player_id text, hero_id text, action_type text,
+                action_unit text, value numeric, game_session_id uuid, dungeon_id uuid,
+                initial_floor bigint, party_size int, is_creator boolean, leave_reason int,
+                award_id uuid, won boolean, abandoned boolean, final_floor bigint, evidence jsonb)
+            """,
+            token
+        );
     }
 
     private Task<int> StageParticipationsAsync(
@@ -234,7 +314,7 @@ public sealed class PostgresWarehouseBatch(
             return;
 
         await using NpgsqlCommand heroes = CreateCommand(ApplyHeroesSql);
-        heroes.Parameters.Add(Uuid("generation_id", generationId));
+        heroes.Parameters.Add(Uuid(GenerationIdParameter, generationId));
         heroes.Parameters.Add(
             Array("hero_ids", NpgsqlDbType.Text, changes.Select(h => h.HeroId).ToArray())
         );
@@ -289,6 +369,7 @@ public sealed class PostgresWarehouseBatch(
     private static NpgsqlParameter Uuid(string name, Guid value) =>
         new(name, NpgsqlDbType.Uuid) { Value = value };
 
+    // Npgsql combines the array marker with the element type, though its enum is not [Flags].
     private static NpgsqlParameter Array<T>(string name, NpgsqlDbType elementType, T[] values) =>
-        new(name, NpgsqlDbType.Array | elementType) { Value = values };
+        new(name, (NpgsqlDbType)((int)NpgsqlDbType.Array | (int)elementType)) { Value = values };
 }

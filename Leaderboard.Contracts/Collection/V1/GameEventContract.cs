@@ -23,6 +23,51 @@ public static class GameEventContract
     public static IReadOnlyList<EventDefinition> Events { get; } =
         Array.AsReadOnly<EventDefinition>([
             new(
+                "player.lobby-closed",
+                ProducerSquad.Player,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "player.matchmaking-entry-resolved",
+                ProducerSquad.Player,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "player.lobby-hero-changed",
+                ProducerSquad.Player,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "combat.bestiary-published",
+                ProducerSquad.Combat,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "rewards.item-catalog-published",
+                ProducerSquad.Rewards,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "rewards.wallet-entry-posted",
+                ProducerSquad.Rewards,
+                GameEventEnvelope.PayloadOneofCase.ContextRecord
+            ),
+            new(
+                "combat.evidence-batch",
+                ProducerSquad.Combat,
+                GameEventEnvelope.PayloadOneofCase.EvidenceBatch
+            ),
+            new(
+                "dungeon.evidence-batch",
+                ProducerSquad.Dungeon,
+                GameEventEnvelope.PayloadOneofCase.EvidenceBatch
+            ),
+            new(
+                "rewards.evidence-batch",
+                ProducerSquad.Rewards,
+                GameEventEnvelope.PayloadOneofCase.EvidenceBatch
+            ),
+            new(
                 "dungeon.dungeon-run-started",
                 ProducerSquad.Dungeon,
                 GameEventEnvelope.PayloadOneofCase.DungeonRunStarted
@@ -61,6 +106,11 @@ public static class GameEventContract
                 "combat.combat-completed",
                 ProducerSquad.Combat,
                 GameEventEnvelope.PayloadOneofCase.CombatCompleted
+            ),
+            new(
+                "player.dungeon-progress-recorded",
+                ProducerSquad.Player,
+                GameEventEnvelope.PayloadOneofCase.DungeonProgressRecorded
             ),
             new(
                 "player.hero-created",
@@ -134,6 +184,18 @@ public static class GameEventContract
         if (message.PayloadCase == GameEventEnvelope.PayloadOneofCase.None)
             errors.Add("event.payload is required.");
 
+        if (
+            message.EvidenceBatch is { } batch
+            && !EvidenceContract.IsValid(batch, message.ProducerSquad)
+        )
+            errors.Add("event.evidence_batch contains an invalid scope or record.");
+
+        if (
+            message.ContextRecord is { } record
+            && !ContextContract.IsValid(record, message.EventType)
+        )
+            errors.Add("event.context_record contains an invalid context.");
+
         var result = message.CombatEnded ?? message.CombatCompleted?.Result;
         if (
             result?.EndedAt is not null
@@ -149,6 +211,8 @@ public static class GameEventContract
 
     private static void ValidateMessage(IMessage message, string path, List<string> errors)
     {
+        if (message is ContextRecord)
+            return; // Route-specific validation above.
         if (message is Timestamp timestamp)
         {
             if (!IsTimestamp(timestamp))
@@ -156,68 +220,128 @@ public static class GameEventContract
             return;
         }
 
-        foreach (var field in message.Descriptor.Fields.InFieldNumberOrder())
+        // Real oneofs select one field; synthetic oneofs represent scalar presence.
+        var fields = message
+            .Descriptor.Fields.InFieldNumberOrder()
+            .Where(field =>
+                field.ContainingOneof is not { IsSynthetic: false }
+                || field.Accessor.HasValue(message)
+            );
+        foreach (var field in fields)
+            ValidateField(message, field, $"{path}.{field.Name}", errors);
+
+        ValidateRules(message, path, errors);
+        ValidateEvidence(message, path, errors);
+    }
+
+    private static void ValidateField(
+        IMessage message,
+        FieldDescriptor field,
+        string path,
+        List<string> errors
+    )
+    {
+        if (message is EvidenceBatch && field.FieldNumber == EvidenceBatch.RecordsJsonFieldNumber)
+            return;
+        var value = field.Accessor.GetValue(message);
+        if (field.IsRepeated)
         {
-            var fieldPath = $"{path}.{field.Name}";
-            // Real oneofs select one field; synthetic oneofs represent scalar presence.
-            if (
-                field.ContainingOneof is { IsSynthetic: false }
-                && !field.Accessor.HasValue(message)
-            )
-                continue;
-
-            var value = field.Accessor.GetValue(message);
-            if (field.IsRepeated)
-            {
-                var children = ((System.Collections.IEnumerable)value).Cast<IMessage>().ToArray();
-                if (children.Length == 0)
-                    errors.Add($"{fieldPath} must not be empty.");
-                for (var index = 0; index < children.Length; index++)
-                    ValidateMessage(children[index], $"{fieldPath}[{index}]", errors);
-                ValidateUnique(children, fieldPath, errors);
-                continue;
-            }
-
-            if (field.FieldType == FieldType.Message)
-            {
-                if (value is IMessage child)
-                    ValidateMessage(child, fieldPath, errors);
-                else
-                    errors.Add($"{fieldPath} is required.");
-            }
-            else if (field.FieldType == FieldType.String)
-            {
-                if (field.HasPresence && !field.Accessor.HasValue(message))
-                    continue;
-                if (field.Name == "event_type")
-                {
-                    if (string.IsNullOrEmpty((string)value))
-                        errors.Add($"{fieldPath} is required.");
-                }
-                else if (!IsGuid((string)value))
-                    errors.Add($"{fieldPath} must be a nonempty canonical lowercase GUID.");
-            }
-            else if (field.FieldType == FieldType.Enum)
-            {
-                var number = Convert.ToInt32(value);
-                if (number == 0 || field.EnumType.FindValueByNumber(number) is null)
-                    errors.Add($"{fieldPath} must be a known non-UNSPECIFIED value.");
-            }
-            else if (field.FieldType is FieldType.UInt32 or FieldType.UInt64 or FieldType.Bool)
-            {
-                if (field.HasPresence && !field.Accessor.HasValue(message))
-                    errors.Add(
-                        $"{fieldPath} is required (explicit zero/false is distinguishable from absence)."
-                    );
-                else if (
-                    field.FieldType != FieldType.Bool
-                    && Convert.ToUInt64(value) == 0
-                    && field.Name is not ("mana_spent" or "turn_count" or "total_xp_after")
-                )
-                    errors.Add($"{fieldPath} must be positive.");
-            }
+            ValidateRepeated(field.Name, (System.Collections.IEnumerable)value, path, errors);
+            return;
         }
 
+        bool isAbsent = field.HasPresence && !field.Accessor.HasValue(message);
+        switch (field.FieldType)
+        {
+            case FieldType.Message when value is IMessage child:
+                ValidateMessage(child, path, errors);
+                break;
+            case FieldType.Message:
+                if (field.Name is not ("coverage_start" or "presence_until"))
+                    errors.Add($"{path} is required.");
+                break;
+            case FieldType.String when !isAbsent:
+                ValidateString(field.Name, (string)value, path, errors);
+                break;
+            case FieldType.Enum:
+                var number = Convert.ToInt32(value);
+                if (number == 0 || field.EnumType.FindValueByNumber(number) is null)
+                    errors.Add($"{path} must be a known non-UNSPECIFIED value.");
+                break;
+            case FieldType.UInt32 or FieldType.UInt64 or FieldType.Bool when isAbsent:
+                if (!IsOptionalScalar(field.Name))
+                    errors.Add(
+                        $"{path} is required (explicit zero/false is distinguishable from absence)."
+                    );
+                break;
+            case FieldType.UInt32
+            or FieldType.UInt64
+                when Convert.ToUInt64(value) == 0
+                    && field.Name
+                        is not (
+                            "mana_spent"
+                            or "turn_count"
+                            or "total_xp_after"
+                            or "hp_end"
+                            or "mana_end"
+                        ):
+                errors.Add($"{path} must be positive.");
+                break;
+        }
+    }
+
+    private static bool IsOptionalScalar(string name) =>
+        name
+            is "curve_version"
+                or "initial_dungeon_level"
+                or "transition_seq"
+                or "dungeon_level"
+                or "generator_version"
+                or "floor_count"
+                or "room_count"
+                or "completion_revision"
+                or "complete"
+                or "bestiary_version";
+
+    private static void ValidateRepeated(
+        string name,
+        System.Collections.IEnumerable values,
+        string path,
+        List<string> errors
+    )
+    {
+        var children = values.Cast<IMessage>().ToArray();
+        if (children.Length == 0 && name is not ("heroes" or "roster" or "evidence"))
+            errors.Add($"{path} must not be empty.");
+        for (var index = 0; index < children.Length; index++)
+            ValidateMessage(children[index], $"{path}[{index}]", errors);
+        ValidateUnique(children, path, errors);
+    }
+
+    private static void ValidateString(string name, string value, string path, List<string> errors)
+    {
+        if (
+            name
+            is "event_type"
+                or "class_code"
+                or "origin"
+                or "ruleset_version"
+                or "phase"
+                or "reason"
+                or "final_state"
+                or "exit_reason"
+        )
+        {
+            if (string.IsNullOrEmpty(value))
+                errors.Add($"{path} is required.");
+        }
+        else if (!IsGuid(value))
+            errors.Add($"{path} must be a nonempty canonical lowercase GUID.");
+    }
+
+    /// <summary>The rules that tie several fields of one message together.</summary>
+    private static void ValidateRules(IMessage message, string path, List<string> errors)
+    {
         switch (message)
         {
             case FloorEntered floor when floor.FromFloorNumber == floor.ToFloorNumber:
@@ -233,18 +357,6 @@ public static class GameEventContract
                     && IsTimestamp(result.EndedAt)
                     && result.StartedAt.CompareTo(result.EndedAt) > 0:
                 errors.Add($"{path}.ended_at must not precede started_at.");
-                break;
-            case CombatCompleted completed when completed.Result is not null:
-                if (
-                    completed.Result.Outcome == CombatOutcome.Won
-                    && !completed.HasRewardsConfirmationId
-                )
-                    errors.Add($"{path}.rewards_confirmation_id is required for a win.");
-                if (
-                    completed.Result.Outcome == CombatOutcome.Lost
-                    && completed.HasRewardsConfirmationId
-                )
-                    errors.Add($"{path}.rewards_confirmation_id must be absent for a loss.");
                 break;
             case ConsumableUsed used
                 when used.Item?.HasItemInstanceId == true && used.Quantity != 1:
@@ -271,6 +383,77 @@ public static class GameEventContract
         }
     }
 
+    /// <summary>The rules on who took part and what is known about them.</summary>
+    private static void ValidateEvidence(IMessage message, string path, List<string> errors)
+    {
+        switch (message)
+        {
+            case DungeonProgressRecorded progress
+                when !progress.HasHeroId
+                    || !progress.HasPlayerId
+                    || !progress.HasReason
+                    || (
+                        progress.Reason == "baseline"
+                            ? progress.HasRunId
+                                || progress.HasGameSessionId
+                                || progress.Eligible
+                                || progress.DungeonLevelBefore != progress.DungeonLevelAfter
+                            : !progress.HasRunId || !progress.HasGameSessionId
+                    ):
+                errors.Add($"{path} requires a hero, owner and a coherent baseline or run.");
+                break;
+            case ParticipantLeft left
+                when left.HasPhase
+                    && (
+                        left.Phase is not ("lobby" or "run")
+                        || left.HasRunId != (left.Phase == "run")
+                    ):
+                errors.Add($"{path} has inconsistent departure context.");
+                break;
+            case StartingHero hero when !hero.HasHeroId || !hero.HasClassCode:
+            case FinalHero final
+                when !final.HasHeroId
+                    || final.FinalState is not ("standing" or "ko" or "left" or "unknown"):
+            case HeroCombatResult outcome
+                when !outcome.HasHeroId
+                    || outcome.HpEnd > outcome.HpMaxEnd
+                    || (outcome.KnockedOut && outcome.Eligible):
+                errors.Add($"{path} has invalid hero evidence.");
+                break;
+            case DungeonRunStarted start
+                when start.Roster.Count > 0
+                    && !start
+                        .Roster.Select(h => h.HeroId)
+                        .ToHashSet()
+                        .SetEquals(start.Participants.Select(a => a.HeroId)):
+                errors.Add($"{path} roster must match initial participants.");
+                break;
+            case CombatCompleted completed when completed.Result is not null:
+                ValidateCompletion(completed, path, errors);
+                break;
+        }
+    }
+
+    private static void ValidateCompletion(
+        CombatCompleted completed,
+        string path,
+        List<string> errors
+    )
+    {
+        if (
+            completed.Heroes.Count > 0
+            && !completed
+                .Heroes.Select(h => h.HeroId)
+                .ToHashSet()
+                .SetEquals(completed.Result.Participants.Select(a => a.HeroId))
+        )
+            errors.Add($"{path} hero results must match actual fighters.");
+        if (completed.Result.Outcome == CombatOutcome.Won && !completed.HasRewardsConfirmationId)
+            errors.Add($"{path}.rewards_confirmation_id is required for a win.");
+        if (completed.Result.Outcome == CombatOutcome.Lost && completed.HasRewardsConfirmationId)
+            errors.Add($"{path}.rewards_confirmation_id must be absent for a loss.");
+    }
+
     private static void ValidateUnique(IMessage[] children, string path, List<string> errors)
     {
         var identities = children
@@ -278,6 +461,9 @@ public static class GameEventContract
                 child switch
                 {
                     Actor actor => actor.HeroId,
+                    HeroCombatResult hero => hero.HeroId,
+                    StartingHero hero => hero.HeroId,
+                    FinalHero hero => hero.HeroId,
                     MonsterSnapshot monster => monster.MonsterInstanceId,
                     MonsterResult result => result.Monster?.MonsterInstanceId,
                     SkillTarget target =>
@@ -291,7 +477,7 @@ public static class GameEventContract
             errors.Add($"{path} contains duplicate identities.");
     }
 
-    private static bool IsGuid(string value) =>
+    internal static bool IsGuid(string value) =>
         Guid.TryParseExact(value, "D", out var id) && id != Guid.Empty && value == id.ToString("D");
 
     private static bool IsTimestamp(Timestamp timestamp) =>

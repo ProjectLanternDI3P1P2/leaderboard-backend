@@ -38,20 +38,42 @@ public sealed partial class HeroRankingQueries(
         bool IsEventProjection,
         RankingCatalogue Catalogue,
         List<RankedHero>? Comparison = null,
-        RankingSeason? DemoSeason = null
-    );
+        RankingSeason? DemoSeason = null,
+        RankingPeriodInfo? Period = null
+    )
+    {
+        public IReadOnlyList<RankingStatistic> Statistics =>
+            Period?.Complete == true
+                ? Catalogue
+                    .Statistics.Select(s =>
+                        s.Key
+                            is RankingCatalogue.Score
+                                or HeroCounterDefinition.BossesKilled
+                                or HeroCounterDefinition.SecondaryBossesKilled
+                            ? s with
+                            {
+                                Covered = true,
+                            }
+                            : s
+                    )
+                    .ToArray()
+                : Catalogue.Statistics;
+    }
 
     public async Task<HeroRankingPage> GetPageAsync(
-        string? playerId,
-        string? heroClass,
-        string period,
-        string? search,
-        string sort,
-        int page,
-        int pageSize,
+        HeroRankingRequest request,
         CancellationToken cancellationToken
     )
     {
+        (
+            string? playerId,
+            string? heroClass,
+            string period,
+            string? search,
+            string sort,
+            int page,
+            int pageSize
+        ) = request;
         RankingData data = await ReadRankingAsync(period, cancellationToken);
 
         // The authenticated player's identity is represented by the Player route alias.
@@ -78,7 +100,8 @@ public sealed partial class HeroRankingQueries(
             matching.Where(entry => entry.PlayerId == "me").ToList()
         )
         {
-            Catalogue = data.Catalogue.Statistics,
+            Catalogue = data.Statistics,
+            PeriodInfo = data.Period ?? new RankingPeriodInfo(period, null, null, false),
         };
     }
 
@@ -112,7 +135,8 @@ public sealed partial class HeroRankingQueries(
             Paginate(entries, page, pageSize)
         )
         {
-            Catalogue = data.Catalogue.Statistics,
+            Catalogue = data.Statistics,
+            PeriodInfo = data.Period ?? new RankingPeriodInfo(period, null, null, false),
         };
     }
 
@@ -148,7 +172,7 @@ public sealed partial class HeroRankingQueries(
             hero.HeroClass,
             hero.Level,
             hero.Level / 30,
-            hero.CreatedAt,
+            isLive ? await ReadCreationAsync(heroId, cancellationToken) : hero.CreatedAt,
             progress.IntoLevel,
             progress.ForNextLevel,
             history.Runs,
@@ -156,7 +180,10 @@ public sealed partial class HeroRankingQueries(
             history.DeepestFloor,
             hero.PlayerId,
             !isLive
-        );
+        )
+        {
+            BossesCovered = !isLive || await HasBossCoverageAsync(cancellationToken),
+        };
     }
 
     public async Task<IReadOnlyList<HeroLiveProgress>> GetProgressAsync(
@@ -347,6 +374,8 @@ public sealed partial class HeroRankingQueries(
         CancellationToken cancellationToken
     )
     {
+        if (await ReadPublicationAsync(period, cancellationToken) is { } published)
+            return published;
         var live = await ActiveHeroes(
                 // Live snapshots contain cumulative values only. Keep the active state
                 // even for periods without rows so they cannot fall back to demo data.
@@ -385,7 +414,7 @@ public sealed partial class HeroRankingQueries(
         CancellationToken cancellationToken
     )
     {
-        DateTimeOffset? consolidatedAt = ConsolidatedAt(heroes);
+        DateTimeOffset? consolidatedAt = LatestConsolidation(heroes);
         List<RankingPeriod> periods = await dbContext
             .RankingPeriods.AsNoTracking()
             .Where(item => item.Id.StartsWith("demo-"))
@@ -578,14 +607,15 @@ public sealed partial class HeroRankingQueries(
             SeededAt = activatedAt ?? DateTimeOffset.UnixEpoch,
         };
 
-    private static DateTimeOffset? ConsolidatedAt(List<HeroRanking> heroes) =>
+    private static DateTimeOffset? LatestConsolidation(List<HeroRanking> heroes) =>
         heroes.Count == 0 ? null : heroes.Max(hero => hero.SeededAt);
 
     private static RankingSeason Season(RankingData data) =>
         data.DemoSeason
         ?? (
             data.IsEventProjection
-                ? new("all-time", "All time", DateTimeOffset.UnixEpoch, null)
+                ? SeasonFor(data.ConsolidatedAt)
+                    ?? new("season", "This season", DateTimeOffset.UnixEpoch, null)
                 : new(
                     "season-3",
                     "Season 3",
@@ -624,11 +654,11 @@ public sealed partial class HeroRankingQueries(
         string sort
     )
     {
-        var current = Rank(data.Heroes, heroClass, sort);
+        var current = RankHeroes(data.Heroes, heroClass, sort);
         if (data.Comparison is null)
             return current;
 
-        var previous = Rank(data.Comparison, heroClass, sort)
+        var previous = RankHeroes(data.Comparison, heroClass, sort)
             .ToDictionary(entry => entry.HeroId, entry => entry.Rank, StringComparer.Ordinal);
         return current.Select(entry =>
             previous.TryGetValue(entry.HeroId, out int rank)
@@ -643,7 +673,7 @@ public sealed partial class HeroRankingQueries(
         );
     }
 
-    private static IEnumerable<HeroRankingEntry> Rank(
+    private static IEnumerable<HeroRankingEntry> RankHeroes(
         IEnumerable<RankedHero> heroes,
         string? heroClass,
         string sort

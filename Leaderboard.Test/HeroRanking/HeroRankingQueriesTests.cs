@@ -118,13 +118,7 @@ public sealed class HeroRankingQueriesTests
         Assert.Equal(previousSeason.Id, result.Season.PreviousSeasonId);
 
         var authenticated = await queries.GetPageAsync(
-            "me",
-            heroClass,
-            period,
-            name,
-            sort,
-            1,
-            1,
+            new HeroRankingRequest("me", heroClass, period, name, sort, 1, 1),
             cancellationToken
         );
         Assert.Equal(delta, Assert.Single(authenticated.Entries).RankDelta);
@@ -335,43 +329,25 @@ public sealed class HeroRankingQueriesTests
 
         var queries = new HeroRankingQueries(database);
         var result = await queries.GetPageAsync(
-            "demo-sub",
-            "mage",
-            "all-time",
-            null,
-            "level",
-            1,
-            10,
+            new HeroRankingRequest("demo-sub", "mage", "all-time", null, "level", 1, 10),
             TestContext.Current.CancellationToken
         );
 
         Assert.Equal(2, result.TotalCount);
         Assert.Equal([1, 2], result.Entries.Select(entry => entry.Rank));
-        Assert.Single(result.Me);
-        Assert.Equal(1, result.Me[0].Rank);
-        Assert.Equal("me", result.Me[0].PlayerId);
-        Assert.Equal("second", result.Me[0].HeroId);
+        HeroRankingEntry mine = Assert.Single(result.Me);
+        Assert.Equal(1, mine.Rank);
+        Assert.Equal("me", mine.PlayerId);
+        Assert.Equal("second", mine.HeroId);
 
         var anotherAccount = await queries.GetPageAsync(
-            "another-sub",
-            "mage",
-            "all-time",
-            null,
-            "level",
-            1,
-            10,
+            new HeroRankingRequest("another-sub", "mage", "all-time", null, "level", 1, 10),
             TestContext.Current.CancellationToken
         );
         Assert.Empty(anotherAccount.Me);
 
         var season = await queries.GetPageAsync(
-            "demo-sub",
-            null,
-            "season",
-            null,
-            "total-xp",
-            1,
-            10,
+            new HeroRankingRequest("demo-sub", null, "season", null, "total-xp", 1, 10),
             TestContext.Current.CancellationToken
         );
         Assert.Equal(2, season.TotalCount);
@@ -407,7 +383,10 @@ public sealed class HeroRankingQueriesTests
 
         var queries = new HeroRankingQueries(database);
         Task<HeroRankingPage> Rank(string? owner, string? heroClass) =>
-            queries.GetPageAsync(owner, heroClass, "all-time", null, "score", 1, 1, token);
+            queries.GetPageAsync(
+                new HeroRankingRequest(owner, heroClass, "all-time", null, "score", 1, 1),
+                token
+            );
 
         var overall = await Rank(playerId, null);
         Assert.Equal(4, overall.TotalCount);

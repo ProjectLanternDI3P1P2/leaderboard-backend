@@ -2,6 +2,8 @@ using Leaderboard.Contracts.Collection.V1;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Domain.ValueObjects;
+using Leaderboard.Infrastructure.Messaging;
+using Leaderboard.Infrastructure.Persistence;
 using Leaderboard.Infrastructure.Persistence.Repositories;
 using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Leaderboard.Infrastructure.Warehouse;
@@ -37,6 +39,7 @@ public sealed class BossContributionTests
         ended.CombatEnded = result.Clone();
         var dungeon = EventFixtures.Load("run-ended-won.json");
         dungeon.DungeonRunEnded.Participants[1].PlayerId = heroes[0].PlayerId;
+        await AcceptAsync(harness, win, token);
         var accepted = FromEnvelope(win, Origin);
         await harness.RawEventStore.AppendAsync(
             [
@@ -56,10 +59,11 @@ public sealed class BossContributionTests
         await harness.RunAsync(1, token);
         await CheckScoresAsync(harness, baseline.GenerationId, 2, token);
 
-        // A mini-boss was defeated in a lost combat. Its surviving boss is worth zero.
+        // A lost combat never pays out, even with a defeated mini-boss.
         var loss = EventFixtures.Load("combat-completed-lost.json");
         loss.CombatCompleted.Result.Participants[1].PlayerId = heroes[0].PlayerId;
         loss.CombatCompleted.Result.MonsterResults[0].Monster.Rank = MonsterRank.MiniBoss;
+        await AcceptAsync(harness, loss, token);
         await harness.RawEventStore.AppendAsync(
             [Redelivery(accepted, Cutoff.AddSeconds(1)), FromEnvelope(loss, Cutoff.AddSeconds(2))],
             token
@@ -74,7 +78,7 @@ public sealed class BossContributionTests
             .SingleAsync(rebuild => rebuild.Status == WarehouseRebuildStatus.Pending, token);
         Assert.Equal(baseline.GenerationId, increment.BaseGenerationId);
         await harness.RunAsync(10, token);
-        await CheckScoresAsync(harness, increment.GenerationId, 3, token);
+        await CheckScoresAsync(harness, increment.GenerationId, 2, token);
         var detail = await new HeroRankingQueries(db).GetDetailAsync(heroes[0].HeroId, token);
         Assert.NotNull(detail);
         Assert.Equal(1, detail.BossesDefeated);
@@ -143,6 +147,120 @@ public sealed class BossContributionTests
         Assert.Null(next.BaseGenerationId);
     }
 
+    internal static async Task AcceptAsync(
+        WarehouseTestHarness harness,
+        GameEventEnvelope message,
+        CancellationToken token,
+        int? ko = null,
+        int? left = null
+    )
+    {
+        var c = message.CombatCompleted;
+        var result = c.Result;
+        c.EncounterId = Guid.NewGuid().ToString();
+        var proof = new AcceptedCombat
+        {
+            CombatId = result.CombatId,
+            MessageId = c.DungeonAcceptanceId,
+            GameSessionId = result.GameSessionId,
+            RunId = result.DungeonId,
+            EncounterId = c.EncounterId,
+            Floor = 1,
+            Won = result.Outcome == CombatOutcome.Won,
+            OccurredAt = result.EndedAt,
+            CombatEndedAt = result.EndedAt,
+            TimeOrigin = "combat",
+            ResolutionSeq = 1,
+        };
+        var departures = new Dictionary<Guid, DateTimeOffset>();
+        for (int i = 0; i < result.Participants.Count; i++)
+        {
+            var h = result.Participants[i];
+            proof.Participants.Add(
+                new AcceptedFighter
+                {
+                    HeroId = h.HeroId,
+                    PlayerId = h.PlayerId,
+                    KnockedOut = ko == i,
+                    StateKnown = true,
+                }
+            );
+            c.Heroes.Add(
+                new HeroCombatResult
+                {
+                    HeroId = h.HeroId,
+                    KnockedOut = ko == i,
+                    HpEnd = ko == i ? 0u : 1u,
+                    HpMaxEnd = 100,
+                    ManaEnd = 0,
+                    Eligible = ko != i && proof.Won,
+                    Reason =
+                        ko == i ? "knocked_out"
+                        : proof.Won ? "standing"
+                        : "lost",
+                }
+            );
+            departures[Guid.Parse(h.HeroId)] = result
+                .EndedAt.ToDateTimeOffset()
+                .AddSeconds(left == i ? -1 : 0);
+        }
+        Assert.Empty(GameEventContract.Validate(message));
+        await using var db = harness.CreateDbContext();
+        var ledger = new CombatAcceptanceLedger(db);
+        await ledger.RecordAsync(proof, departures, Origin, token);
+        await ledger.RecordAsync(proof, new Dictionary<Guid, DateTimeOffset>(), Cutoff, token);
+    }
+
+    [Fact]
+    public async Task Exclude_departures_and_knockouts_and_never_promote_missing_reward_proofs()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var harness = await WarehouseTestHarness.CreateAsync(token);
+        var win = EventFixtures.Load("combat-completed-won.json");
+        var actors = win.CombatCompleted.Result.Participants;
+        actors.Add(
+            new Actor { HeroId = Guid.NewGuid().ToString(), PlayerId = Guid.NewGuid().ToString() }
+        );
+        var mini = win.CombatCompleted.Result.MonsterResults[0];
+        mini.Monster.Rank = MonsterRank.MiniBoss;
+        await AcceptAsync(harness, win, token, 1, 2);
+        var invalid = win.Clone();
+        invalid.CombatCompleted.ClearRewardsConfirmationId();
+        Assert.NotEmpty(GameEventContract.Validate(invalid));
+        await harness.RawEventStore.AppendAsync(
+            [
+                .. actors.Select(a => XpAwarded(a.PlayerId, a.HeroId, 10, Origin)),
+                FromEnvelope(invalid, Origin),
+            ],
+            token
+        );
+        await harness.StartAsync(token);
+        await harness.RunAsync(4, token);
+        await using var db = harness.CreateDbContext();
+        var q = new HeroRankingQueries(db);
+        var page = await q.GetPublicAsync(null, "all-time", null, "score", 1, 50, token);
+        Assert.All(page.Entries, e => Assert.Equal(10, e.Score));
+        Assert.False(page.PeriodInfo!.Complete);
+        await harness.RawEventStore.AppendAsync([FromEnvelope(win, Origin.AddHours(1))], token);
+        await harness.StartAsync(token);
+        await harness.RunAsync(4, token);
+        page = await q.GetPublicAsync(null, "all-time", null, "score", 1, 50, token);
+        Assert.Equal(17, page.Entries[0].Score);
+        Assert.Equal(actors[0].HeroId, page.Entries[0].HeroId);
+        Assert.All(page.Entries.Skip(1), e => Assert.Equal(10, e.Score));
+        Assert.True(page.PeriodInfo!.Complete);
+        Assert.NotNull(
+            (await q.GetAchievementsAsync(actors[0].HeroId, token))
+                .Items.Single(a => a.StatKey == "one_hp_wins")
+                .GrantedAt
+        );
+        Assert.Null(
+            (await q.GetAchievementsAsync(actors[1].HeroId, token))
+                .Items.Single(a => a.StatKey == "one_hp_wins")
+                .GrantedAt
+        );
+    }
+
     private static async Task CheckScoresAsync(
         WarehouseTestHarness harness,
         Guid generation,
@@ -182,6 +300,7 @@ public sealed class BossContributionTests
         var token = TestContext.Current.CancellationToken;
         await using var harness = await WarehouseTestHarness.CreateAsync(token);
         var combat = EventFixtures.Load("combat-completed-won.json");
+        await AcceptAsync(harness, combat, token);
         await harness.RawEventStore.AppendAsync([FromEnvelope(combat, Origin)], token);
         await using var db = harness.CreateDbContext();
         var legacy = WarehouseRebuild.Increment(

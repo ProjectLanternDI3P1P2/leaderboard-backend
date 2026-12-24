@@ -1,6 +1,7 @@
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Application.Ports;
 using Leaderboard.Presentation.Controllers;
+using Leaderboard.Presentation.DTO;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
@@ -127,7 +128,10 @@ public sealed class HeroRankingControllerTests
     {
         var controller = CreateController(Mock.Of<IHeroRankingQueries>());
 
-        IActionResult result = await controller.GetHeroes(TestContext.Current.CancellationToken);
+        IActionResult result = await controller.GetHeroes(
+            new RankingPaging(),
+            TestContext.Current.CancellationToken
+        );
 
         Assert.IsType<UnauthorizedResult>(result);
     }
@@ -145,15 +149,16 @@ public sealed class HeroRankingControllerTests
         int page
     )
     {
-        var controller = CreateController(Mock.Of<IHeroRankingQueries>(), "player-1");
+        var controller = CreateController(Mock.Of<IHeroRankingQueries>());
 
         IActionResult result = await controller.GetHeroes(
+            new RankingPaging { Page = page },
             TestContext.Current.CancellationToken,
             heroClass,
             period,
             null,
             sort,
-            page
+            authenticatedPlayer: "player-1"
         );
 
         Assert.IsType<BadRequestObjectResult>(result);
@@ -179,24 +184,18 @@ public sealed class HeroRankingControllerTests
         queries
             .Setup(query =>
                 query.GetPageAsync(
-                    owner,
-                    null,
-                    "all-time",
-                    null,
-                    "score",
-                    1,
-                    50,
+                    new HeroRankingRequest(owner, null, "all-time", null, "score", 1, 50),
                     It.IsAny<CancellationToken>()
                 )
             )
             .ReturnsAsync(page);
-        var controller = CreateController(
-            queries.Object,
-            "keycloak-subject",
-            identities: Lookup(owner)
-        );
+        var controller = CreateController(queries.Object, identities: Lookup(owner));
 
-        IActionResult result = await controller.GetHeroes(TestContext.Current.CancellationToken);
+        IActionResult result = await controller.GetHeroes(
+            new RankingPaging(),
+            TestContext.Current.CancellationToken,
+            authenticatedPlayer: "keycloak-subject"
+        );
 
         Assert.Same(page, Assert.IsType<OkObjectResult>(result).Value);
     }
@@ -211,14 +210,11 @@ public sealed class HeroRankingControllerTests
     )
     {
         var queries = QueriesWithHero();
-        var controller = CreateController(
-            queries.Object,
-            "keycloak-subject",
-            identities: Lookup(resolved)
-        );
+        var controller = CreateController(queries.Object, identities: Lookup(resolved));
 
         IActionResult result = await controller.GetHero(
             "hero-1",
+            "keycloak-subject",
             TestContext.Current.CancellationToken
         );
 
@@ -231,10 +227,11 @@ public sealed class HeroRankingControllerTests
     [Fact]
     public async Task Hero_detail_unknown_id_answers_not_found()
     {
-        var controller = CreateController(Mock.Of<IHeroRankingQueries>(), "player-1");
+        var controller = CreateController(Mock.Of<IHeroRankingQueries>());
 
         IActionResult result = await controller.GetHero(
             "missing",
+            "player-1",
             TestContext.Current.CancellationToken
         );
 
@@ -268,15 +265,33 @@ public sealed class HeroRankingControllerTests
         queries
             .Setup(query => query.GetStatisticsAsync(StatisticsHeroId, cancellationToken))
             .ReturnsAsync(statistics);
-        var controller = CreateController(queries.Object, "keycloak-subject", ownership.Object);
+        var controller = CreateController(queries.Object, ownership.Object);
 
         IActionResult result = await controller.GetHeroStatistics(
             playerId,
             StatisticsHeroId,
+            "keycloak-subject",
             cancellationToken
         );
 
         Assert.Same(statistics, Assert.IsType<OkObjectResult>(result).Value);
+        var achievements = new HeroAchievements([], null);
+        queries
+            .Setup(q => q.GetAchievementsAsync(StatisticsHeroId, cancellationToken))
+            .ReturnsAsync(achievements);
+        Assert.Same(
+            achievements,
+            Assert
+                .IsType<OkObjectResult>(
+                    await controller.GetHeroAchievements(
+                        playerId,
+                        StatisticsHeroId,
+                        "keycloak-subject",
+                        cancellationToken
+                    )
+                )
+                .Value
+        );
     }
 
     [Theory]
@@ -300,16 +315,23 @@ public sealed class HeroRankingControllerTests
             .ReturnsAsync(result);
         var controller = CreateController(
             Mock.Of<IHeroRankingQueries>(MockBehavior.Strict),
-            "keycloak-subject",
             ownership.Object
         );
 
         IActionResult response = await controller.GetHeroStatistics(
             "me",
             StatisticsHeroId,
+            "keycloak-subject",
             cancellationToken
         );
 
+        var denied = await controller.GetHeroAchievements(
+            "me",
+            StatisticsHeroId,
+            "keycloak-subject",
+            cancellationToken
+        );
+        Assert.Equal(statusCode, Assert.IsType<StatusCodeResult>(denied).StatusCode);
         Assert.Equal(statusCode, Assert.IsType<StatusCodeResult>(response).StatusCode);
     }
 
@@ -329,18 +351,19 @@ public sealed class HeroRankingControllerTests
         int statusCode
     )
     {
-        var controller = CreateController(
-            Mock.Of<IHeroRankingQueries>(MockBehavior.Strict),
-            identity
-        );
+        var controller = CreateController(Mock.Of<IHeroRankingQueries>(MockBehavior.Strict));
 
         IActionResult result = await controller.GetHeroStatistics(
             playerId,
             heroId,
+            identity,
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(statusCode, Assert.IsAssignableFrom<StatusCodeResult>(result).StatusCode);
+        Assert.Equal(
+            statusCode,
+            Assert.IsType<StatusCodeResult>(result, exactMatch: false).StatusCode
+        );
     }
 
     [Fact]
@@ -350,17 +373,21 @@ public sealed class HeroRankingControllerTests
         identity
             .Setup(client => client.ResolveAsync(OwnerId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlayerIdentity(false, null));
-        var controller = CreateController(
-            QueriesWithHero().Object,
-            OwnerId,
-            identities: identity.Object
+        var controller = CreateController(QueriesWithHero().Object, identities: identity.Object);
+        var result = await controller.GetHeroes(
+            new RankingPaging(),
+            TestContext.Current.CancellationToken,
+            authenticatedPlayer: OwnerId
         );
-        var result = await controller.GetHeroes(TestContext.Current.CancellationToken);
         Assert.Equal(
             StatusCodes.Status503ServiceUnavailable,
             Assert.IsType<StatusCodeResult>(result).StatusCode
         );
-        var detail = await controller.GetHero("hero-1", TestContext.Current.CancellationToken);
+        var detail = await controller.GetHero(
+            "hero-1",
+            OwnerId,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(
             StatusCodes.Status503ServiceUnavailable,
             Assert.IsType<StatusCodeResult>(detail).StatusCode
@@ -374,21 +401,29 @@ public sealed class HeroRankingControllerTests
         var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
         var anonymous = CreateController(queries.Object);
         Assert.IsType<UnauthorizedResult>(await anonymous.GetPlayerProfile(OwnerId, token));
-        var controller = CreateController(
-            queries.Object,
-            "keycloak-subject",
-            identities: Lookup(OwnerId)
+        var controller = CreateController(queries.Object, identities: Lookup(OwnerId));
+        Assert.IsType<BadRequestObjectResult>(
+            await controller.GetPlayerProfile(
+                "me",
+                token,
+                page: 0,
+                authenticatedPlayer: "keycloak-subject"
+            )
         );
         Assert.IsType<BadRequestObjectResult>(
-            await controller.GetPlayerProfile("me", token, page: 0)
-        );
-        Assert.IsType<BadRequestObjectResult>(
-            await controller.GetPlayerProfile("me", token, outcome: "unknown")
+            await controller.GetPlayerProfile(
+                "me",
+                token,
+                outcome: "unknown",
+                authenticatedPlayer: "keycloak-subject"
+            )
         );
         queries
             .Setup(q => q.GetProfileAsync(new ProfileRequest(OwnerId, null, null, 1), token))
             .ReturnsAsync(new ProfileResult(null));
-        Assert.IsType<NotFoundResult>(await controller.GetPlayerProfile("me", token));
+        Assert.IsType<NotFoundResult>(
+            await controller.GetPlayerProfile("me", token, authenticatedPlayer: "keycloak-subject")
+        );
     }
 
     [Fact]
@@ -468,6 +503,55 @@ public sealed class HeroRankingControllerTests
         return queries;
     }
 
+    [Fact]
+    public async Task Wallet_statistics_resolve_the_authenticated_player_and_do_not_accept_a_requested_owner()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
+        queries
+            .Setup(q => q.GetWalletStatisticsAsync(Guid.Parse(OwnerId), ct))
+            .ReturnsAsync(Array.Empty<WalletStatistics>());
+        var controller = CreateController(queries.Object, identities: Lookup(OwnerId));
+        controller.Request.Headers["X-User-Id"] = "keycloak-subject";
+        Assert.IsType<OkObjectResult>(await controller.GetWalletStatistics(ct));
+        queries.VerifyAll();
+        var method = typeof(HeroRankingController).GetMethod(
+            nameof(HeroRankingController.GetWalletStatistics)
+        )!;
+        var cache = Assert.Single(
+            method.GetCustomAttributes(typeof(ResponseCacheAttribute), false)
+        );
+        Assert.True(((ResponseCacheAttribute)cache).NoStore);
+    }
+
+    [Theory]
+    [InlineData(true, 403)]
+    [InlineData(false, 503)]
+    public async Task Wallet_statistics_fail_closed_when_identity_is_unknown(
+        bool available,
+        int status
+    )
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
+        var client = new Mock<IPlayerIdentityClient>(MockBehavior.Strict);
+        client
+            .Setup(i => i.ResolveAsync("subject", ct))
+            .ReturnsAsync(new PlayerIdentity(available, null));
+        var controller = CreateController(queries.Object, identities: client.Object);
+        controller.Request.Headers["X-User-Id"] = "subject";
+        Assert.Equal(
+            status,
+            Assert.IsType<StatusCodeResult>(await controller.GetWalletStatistics(ct)).StatusCode
+        );
+        controller.Request.Headers.Clear();
+        Assert.IsType<UnauthorizedResult>(await controller.GetWalletStatistics(ct));
+        controller.Request.Headers["X-User-Id"] = new Microsoft.Extensions.Primitives.StringValues(
+            new[] { "first", "second" }
+        );
+        Assert.IsType<UnauthorizedResult>(await controller.GetWalletStatistics(ct));
+    }
+
     private static IPlayerIdentityClient Lookup(string? owner)
     {
         var client = new Mock<IPlayerIdentityClient>(MockBehavior.Strict);
@@ -481,12 +565,11 @@ public sealed class HeroRankingControllerTests
 
     private static HeroRankingController CreateController(
         IHeroRankingQueries queries,
-        string? playerId = null,
         IPlayerHeroOwnershipClient? ownership = null,
         IPlayerIdentityClient? identities = null
     )
     {
-        var controller = new HeroRankingController(
+        return new HeroRankingController(
             queries,
             ownership ?? Mock.Of<IPlayerHeroOwnershipClient>(MockBehavior.Strict),
             identities ?? Mock.Of<IPlayerIdentityClient>(MockBehavior.Strict)
@@ -494,8 +577,5 @@ public sealed class HeroRankingControllerTests
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
-        if (playerId is not null)
-            controller.Request.Headers["X-User-Id"] = playerId;
-        return controller;
     }
 }

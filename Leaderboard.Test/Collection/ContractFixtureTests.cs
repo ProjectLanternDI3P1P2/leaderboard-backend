@@ -11,19 +11,18 @@ public class ContractFixtureTests
         AppContext.BaseDirectory,
         "CollectionFixtures"
     );
+    private static readonly string[] ReceiptFields = ["received_at", "receipt_id"];
     private static readonly JsonElement Manifest = ReadManifest();
 
-    public static IEnumerable<object[]> FixtureCases() =>
-        Manifest
-            .GetProperty("fixtures")
-            .EnumerateArray()
-            .Select(x =>
-                new object[]
-                {
-                    x.GetProperty("id").GetString()!,
-                    x.GetProperty("expected").GetString()!,
-                }
-            );
+    public static TheoryData<string, string> FixtureCases() =>
+        new(
+            Manifest
+                .GetProperty("fixtures")
+                .EnumerateArray()
+                .Select(x =>
+                    (x.GetProperty("id").GetString()!, x.GetProperty("expected").GetString()!)
+                )
+        );
 
     [Theory]
     [MemberData(nameof(FixtureCases))]
@@ -78,6 +77,16 @@ public class ContractFixtureTests
             "combat.consumable-used.v1",
             "combat.combat-completed.v1",
             "player.hero-created.v1",
+            "dungeon.evidence-batch.v1",
+            "combat.evidence-batch.v1",
+            "player.lobby-closed.v1",
+            "player.matchmaking-entry-resolved.v1",
+            "player.lobby-hero-changed.v1",
+            "combat.bestiary-published.v1",
+            "rewards.item-catalog-published.v1",
+            "rewards.wallet-entry-posted.v1",
+            "rewards.evidence-batch.v1",
+            "player.dungeon-progress-recorded.v1",
             "player.account-deleted.v1",
             "player.game-session-participant-joined.v1",
             "player.game-session-participant-left.v1",
@@ -221,6 +230,23 @@ public class ContractFixtureTests
     }
 
     [Fact]
+    public void LevelUp_AcceptsLegacyOrPositiveCurveVersion()
+    {
+        var message = Message("level-up");
+        message.LevelUp.HasCurveVersion.Should().BeFalse();
+        GameEventContract.Validate(message).Should().BeEmpty();
+
+        message.LevelUp.CurveVersion = 1;
+        GameEventContract.Validate(message).Should().BeEmpty();
+
+        message.LevelUp.CurveVersion = 0;
+        GameEventContract
+            .Validate(message)
+            .Should()
+            .Contain(error => error.Contains("curve_version"));
+    }
+
+    [Fact]
     public void RewardsAndProgression_AreTypedAndCarryPersistedAmountsAndSources()
     {
         // Arrange / Act
@@ -301,7 +327,7 @@ public class ContractFixtureTests
             .Descriptor.Fields.InFieldNumberOrder()
             .Select(x => x.Name)
             .Should()
-            .NotContain(new[] { "received_at", "receipt_id" });
+            .NotContain(ReceiptFields);
     }
 
     [Fact]

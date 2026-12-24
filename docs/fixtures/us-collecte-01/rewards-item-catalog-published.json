@@ -1,0 +1,13 @@
+{
+  "envelopeVersion": 1,
+  "messageId": "00000000-0000-4000-8000-000000008504",
+  "transactionId": "00000000-0000-4000-8000-000000008604",
+  "producerSquad": "PRODUCER_SQUAD_REWARDS",
+  "eventType": "rewards.item-catalog-published",
+  "eventVersion": 1,
+  "occurredAt": "2026-10-19T12:01:01Z",
+  "correlationId": "00000000-0000-4000-8000-000000000011",
+  "contextRecord": {
+    "recordJson": "{\"event\":\"R09\",\"version\":\"2\",\"valid_from\":\"2026-10-19T12:01:01Z\",\"items\":[{\"item_definition_id\":\"00000000-0000-4000-8000-000000000052\",\"class_codes\":[\"mage\"],\"rarity\":\"rare\",\"rarity_order\":3,\"category\":\"staff\",\"effect_codes\":[],\"accessible\":true}]}"
+  }
+}

@@ -92,6 +92,18 @@ public sealed class IncrementalWarehouseTests
         Assert.Equal(completed.GenerationId, state.ActiveGenerationId);
         Assert.Equal(pending.BaseGenerationId, state.HistoryGenerationId);
         Assert.Equal(10, await db.WarehouseProcessedMessages.CountAsync(token));
+        async Task<string[]> FactsAsync() =>
+            await db
+                .Database.SqlQueryRaw<string>(
+                    """
+                    SELECT concat_ws('|', message_id, hero_id, player_id, action_type, action_unit,
+                                     game_session_id, dungeon_id, value, occurred_at, received_at)
+                    FROM warehouse_active_facts ORDER BY message_id, hero_id
+                    """
+                )
+                .ToArrayAsync(token);
+        var facts = await FactsAsync();
+        Assert.Equal(11, facts.Length); // one message per action plus the second starting hero
         var incremental = await ReadAsync(harness, token);
         Assert.Equal(2, incremental.Entries.Count);
         Assert.All(incremental.Entries, entry => Assert.Equal(1, entry.Runs));
@@ -106,6 +118,7 @@ public sealed class IncrementalWarehouseTests
         var refreshed = await db.WarehouseState.AsNoTracking().SingleAsync(token);
         Assert.Equal(replay.GenerationId, refreshed.HistoryGenerationId);
         (await ReadAsync(harness, token)).Should().BeEquivalentTo(incremental);
+        Assert.Equal(facts, await FactsAsync());
     }
 
     [Fact]

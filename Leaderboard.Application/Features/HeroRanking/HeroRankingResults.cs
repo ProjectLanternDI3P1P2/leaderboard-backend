@@ -39,6 +39,28 @@ public sealed record RankingSeason(
     string? PreviousSeasonId
 );
 
+public sealed record RankingPeriodInfo(
+    string Kind,
+    DateTimeOffset? StartAt,
+    DateTimeOffset? EndAt,
+    bool Complete
+);
+
+public sealed record HeroAchievement(
+    string AchievementId,
+    int Version,
+    string Label,
+    string StatKey,
+    long Target,
+    long? Value,
+    bool Complete,
+    DateTimeOffset? GrantedAt,
+    bool Retired,
+    double? UnlockRate
+);
+
+public sealed record HeroAchievements(IReadOnlyList<HeroAchievement> Items, DateTimeOffset? AsOf);
+
 public sealed record HeroRankingPage(
     DateTimeOffset? ConsolidatedAt,
     string Status,
@@ -51,6 +73,7 @@ public sealed record HeroRankingPage(
     IReadOnlyList<HeroRankingEntry> Me
 )
 {
+    public RankingPeriodInfo? PeriodInfo { get; init; }
     public IReadOnlyList<RankingStatistic> Catalogue { get; init; } =
         RankingCatalogue.Default.Statistics;
 }
@@ -69,6 +92,7 @@ public sealed record PublicHeroRanking(
     IReadOnlyList<HeroRankingEntry> Entries
 )
 {
+    public RankingPeriodInfo? PeriodInfo { get; init; }
     public IReadOnlyList<RankingStatistic> Catalogue { get; init; } =
         RankingCatalogue.Default.Statistics;
 }
@@ -98,7 +122,7 @@ public sealed record HeroRankingDetail(
     string HeroClass,
     int Level,
     int NgTier,
-    DateTimeOffset CreatedAt,
+    DateTimeOffset? CreatedAt,
     long XpIntoLevel,
     long XpForNextLevel,
     IReadOnlyList<HeroRun> LastRuns,
@@ -106,7 +130,10 @@ public sealed record HeroRankingDetail(
     long DeepestFloor,
     string? PlayerId,
     bool IsDemo = false
-);
+)
+{
+    public bool BossesCovered { get; init; } = IsDemo;
+}
 
 /// <summary>Progression read from the XP ledger, exact as soon as a combat is credited.</summary>
 public sealed record HeroLiveProgress(
@@ -128,16 +155,34 @@ public sealed record HeroStatistics(
     IReadOnlyList<HeroStatistic> Statistics
 );
 
+/// <summary>Exact minor units encoded as strings, including balances beyond JavaScript's safe integer range.</summary>
+public sealed record WalletStatistics(
+    string Currency,
+    int Scale,
+    DateTimeOffset CoverageStart,
+    long LedgerSequence,
+    string GoldEarned,
+    string GoldSpent,
+    string GoldBalance,
+    string LargestGoldGain,
+    string PeakGoldBalance
+);
+
+/// <summary>The filters and the page asked of the authenticated ranking.</summary>
+public sealed record HeroRankingRequest(
+    string? PlayerId,
+    string? HeroClass,
+    string Period,
+    string? Search,
+    string Sort,
+    int Page,
+    int PageSize
+);
+
 public interface IHeroRankingQueries
 {
     Task<HeroRankingPage> GetPageAsync(
-        string? playerId,
-        string? heroClass,
-        string period,
-        string? search,
-        string sort,
-        int page,
-        int pageSize,
+        HeroRankingRequest request,
         CancellationToken cancellationToken
     );
 
@@ -161,6 +206,12 @@ public interface IHeroRankingQueries
         IReadOnlyCollection<Guid> heroIds,
         CancellationToken cancellationToken
     );
+    Task<IReadOnlyList<WalletStatistics>> GetWalletStatisticsAsync(
+        Guid playerId,
+        CancellationToken token
+    );
+
+    Task<HeroAchievements> GetAchievementsAsync(string heroId, CancellationToken token);
     Task<HeroStatistics> GetStatisticsAsync(string heroId, CancellationToken cancellationToken);
 
     /// <summary>

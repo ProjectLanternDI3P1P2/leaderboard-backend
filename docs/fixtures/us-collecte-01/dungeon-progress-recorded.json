@@ -1,0 +1,21 @@
+{
+  "envelopeVersion": 1,
+  "messageId": "00000000-0000-4000-8000-000000008101",
+  "transactionId": "00000000-0000-4000-8000-000000000900",
+  "producerSquad": "PRODUCER_SQUAD_PLAYER",
+  "eventType": "player.dungeon-progress-recorded",
+  "eventVersion": 1,
+  "occurredAt": "2026-10-19T12:01:01Z",
+  "correlationId": "00000000-0000-4000-8000-000000000011",
+  "causationId": "00000000-0000-4000-8000-000000000800",
+  "dungeonProgressRecorded": {
+    "runId": "00000000-0000-4000-8000-000000000011",
+    "gameSessionId": "00000000-0000-4000-8000-000000000800",
+    "heroId": "00000000-0000-4000-8000-000000000002",
+    "playerId": "00000000-0000-4000-8000-000000000001",
+    "eligible": true,
+    "reason": "victory",
+    "dungeonLevelBefore": 1,
+    "dungeonLevelAfter": 2
+  }
+}

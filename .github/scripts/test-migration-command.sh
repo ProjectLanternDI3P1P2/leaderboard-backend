@@ -13,29 +13,34 @@ dotnet publish Leaderboard.Presentation/Leaderboard.Presentation.csproj \
   --configuration Debug --no-build --no-restore --output "${output}"
 
 export ASPNETCORE_ENVIRONMENT=Production
-export ConnectionStrings__DefaultConnection="Host=localhost;Port=5432;Database=${database};Username=leaderboard;Search Path=leaderboard"
+export CONNECTIONSTRINGS__DEFAULTCONNECTION="Host=localhost;Port=5432;Database=${database};Username=leaderboard;Search Path=leaderboard"
 printf 'ci-only-password' > "${output}/password"
-export ConnectionStrings__PasswordFile="${output}/password"
+export CONNECTIONSTRINGS__PASSWORDFILE="${output}/password"
 
 timeout 120s dotnet "${output}/Leaderboard.Presentation.dll" --migrate
 
 expected=$(find Leaderboard.Infrastructure/Migrations -name '*.cs' ! -name '*.Designer.cs' ! -name '*Snapshot.cs' | wc -l)
 applied=$(psql -At -c 'SELECT count(*) FROM leaderboard."__EFMigrationsHistory"')
-test "${expected}" -gt 0
-test "${applied}" -eq "${expected}"
+[[ "${expected}" -gt 0 ]]
+[[ "${applied}" -eq "${expected}" ]]
 
 # A repeat migration must exit successfully and preserve the same history.
 timeout 120s dotnet "${output}/Leaderboard.Presentation.dll" --migrate
-test "$(psql -At -c 'SELECT count(*) FROM leaderboard."__EFMigrationsHistory"')" -eq "${applied}"
+[[ "$(psql -At -c 'SELECT count(*) FROM leaderboard."__EFMigrationsHistory"')" -eq "${applied}" ]]
 
 # The migration creates the warehouse state singleton before any events exist.
-test "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_state')" -eq 1
-test "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_state WHERE id = 1 AND active_generation_id IS NULL AND previous_generation_id IS NULL AND activated_at IS NULL AND consolidated_until IS NULL')" -eq 1
+[[ "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_state')" -eq 1 ]]
+[[ "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_state WHERE id = 1 AND active_generation_id IS NULL AND previous_generation_id IS NULL AND activated_at IS NULL AND consolidated_until IS NULL')" -eq 1 ]]
 
-# Migrate-only must not execute Development seeders or insert other application data.
+# The production achievement definitions are versioned reference data. A fresh
+# install and a repeated migration must leave exactly one active v1 per rule.
+[[ "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_ranking_rules')" -eq 36 ]]
+[[ "$(psql -At -c 'SELECT count(DISTINCT achievement_id) FROM leaderboard.warehouse_ranking_rules WHERE version = 1 AND retired_at IS NULL AND target > 0')" -eq 36 ]]
+
+# Migrate-only must not create heroes, grants, evaluations or any development data.
 counts=$(psql -At -v ON_ERROR_STOP=1 <<'SQL'
 SELECT format('SELECT count(*) FROM %I.%I;', schemaname, tablename)
-FROM pg_tables WHERE schemaname = 'leaderboard' AND tablename NOT IN ('__EFMigrationsHistory', 'warehouse_state')
+FROM pg_tables WHERE schemaname = 'leaderboard' AND tablename NOT IN ('__EFMigrationsHistory', 'warehouse_state', 'warehouse_ranking_rules')
 \gexec
 SQL
 )
@@ -46,7 +51,7 @@ fi
 
 # Missing mounted credentials must fail instead of reporting success or starting HTTP.
 set +e
-timeout 15s env ConnectionStrings__PasswordFile="${output}/missing-password" \
+timeout 15s env CONNECTIONSTRINGS__PASSWORDFILE="${output}/missing-password" \
   dotnet "${output}/Leaderboard.Presentation.dll" --migrate > "${output}/failure.log" 2>&1
 status=$?
 set -e

@@ -96,6 +96,7 @@ public sealed class PostgresWarehouseStore(
             cancellationToken
         );
         Guid generation = rebuild.GenerationId;
+        var previous = state.ActiveGenerationId;
         if (rebuild.BaseGenerationId is { } source)
         {
             if (source != state.ActiveGenerationId || state.HistoryGenerationId is not { } history)
@@ -115,6 +116,17 @@ public sealed class PostgresWarehouseStore(
         if (profiles is not null)
             await ApplyProfilesAsync(generation, profiles, cancellationToken);
 
+        bool reconcile =
+            rebuild.EffectiveHeroStatisticsVersion >= HeroCounterDefinition.EvidenceVersion;
+        bool covered = false;
+        if (reconcile)
+        {
+            // The new pointer is visible only to this transaction until all projections commit.
+            state.ActiveGenerationId = generation;
+            await dbContext.SaveChangesAsync(cancellationToken);
+            covered = await ReconcileFightersAsync(generation, cancellationToken);
+        }
+
         // A pre-upgrade checkpoint resumed after its first batch still lacks
         // monster counts. Keep its original XP ranking until the full v5 backfill.
         state.RankingRules = null;
@@ -122,15 +134,84 @@ public sealed class PostgresWarehouseStore(
         {
             var rules = catalogue ?? RankingCatalogue.Default;
             await UpdateScoresAsync(generation, rules, cancellationToken);
+            await SaveScoreRulesAsync(generation, rules, covered, cancellationToken);
             state.RankingRules = rules.Rules;
         }
-        state.PreviousGenerationId = state.ActiveGenerationId;
+        state.PreviousGenerationId = previous;
         state.ActiveGenerationId = rebuild.GenerationId;
         state.ActivatedAt = rebuild.CompletedAt;
         state.ConsolidatedUntil = rebuild.ConsolidatedUntil;
 
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (reconcile)
+        {
+            await dbContext.Database.ExecuteSqlAsync(
+                $"""
+                SELECT warehouse_ranking_capture({generation},{rebuild.ConsolidatedUntil},{rebuild.CompletedAt},{state.RankingRules},{covered});
+                SELECT warehouse_refresh_evidence();
+                SELECT warehouse_ranking_evaluate({generation},{rebuild.ConsolidatedUntil},{rebuild.CompletedAt});
+                """,
+                cancellationToken
+            );
+        }
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task<bool> ReconcileFightersAsync(Guid generation, CancellationToken token)
+    {
+        await dbContext.Database.ExecuteSqlAsync(
+            $"""
+            UPDATE combat_acceptances SET published=true WHERE NOT published;
+            UPDATE warehouse_hero_dungeon_statistics SET bosses_killed=0,secondary_bosses_killed=0
+            WHERE generation_id={generation} AND (bosses_killed<>0 OR secondary_bosses_killed<>0);
+            INSERT INTO warehouse_hero_dungeon_statistics(generation_id,hero_id,bosses_killed,secondary_bosses_killed)
+            SELECT {generation},hero_id,sum(bosses_killed),sum(secondary_bosses_killed)
+            FROM warehouse_ranking_kills GROUP BY hero_id
+            ON CONFLICT(generation_id,hero_id) DO UPDATE SET bosses_killed=excluded.bosses_killed,
+                secondary_bosses_killed=excluded.secondary_bosses_killed;
+            """,
+            token
+        );
+        return await dbContext
+            .Database.SqlQueryRaw<bool>(
+                """
+                SELECT coalesce(bool_and(confirmed),false) AND NOT EXISTS (
+                    SELECT FROM warehouse_action_facts f JOIN warehouse_state s ON s.history_generation_id=f.generation_id
+                    WHERE f.action_type='combat.combat-completed' AND NOT EXISTS(
+                        SELECT FROM combat_acceptances a WHERE a.acceptance_id::text=f.evidence->>'dungeonAcceptanceId'
+                            AND a.hero_id::text=f.hero_id AND published))
+                AS "Value" FROM warehouse_ranking_fighters
+                """
+            )
+            .SingleAsync(token);
+    }
+
+    private Task<int> SaveScoreRulesAsync(
+        Guid generation,
+        RankingCatalogue rules,
+        bool covered,
+        CancellationToken token
+    )
+    {
+        var inputs = rules.Statistics.Where(item => item.Counted).ToArray();
+        return dbContext.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO warehouse_score_rules (generation_id, key, weight, covered, rule_version)
+            SELECT {generation}, r.*, {rules.Rules} FROM unnest(
+                {inputs.Select(item => item.Key).ToArray()},
+                {inputs.Select(item => item.Multiplier).ToArray()},
+                {inputs.Select(item =>
+                item.Covered
+                || (
+                    covered
+                    && item.Key
+                        is HeroCounterDefinition.BossesKilled
+                            or HeroCounterDefinition.SecondaryBossesKilled
+                )
+            ).ToArray()}) AS r
+            """,
+            token
+        );
     }
 
     // A rules-only generation also goes through here, even when no events were received.
@@ -220,6 +301,7 @@ public sealed class PostgresWarehouseStore(
         dbContext.Database.ExecuteSqlAsync(
             $"""
             UPDATE warehouse_processed_messages SET generation_id = {history} WHERE generation_id = {generation};
+            UPDATE warehouse_action_facts SET generation_id = {history} WHERE generation_id = {generation};
             UPDATE warehouse_run_participants SET generation_id = {history} WHERE generation_id = {generation};
             """,
             token
@@ -371,6 +453,10 @@ public sealed class PostgresWarehouseStore(
             $"DELETE FROM {HeroRankingSnapshotConfiguration.TableName} WHERE generation_id NOT IN ({keptGenerations})",
             cancellationToken
         );
+        await dbContext.Database.ExecuteSqlRawAsync(
+            $"DELETE FROM warehouse_score_rules WHERE generation_id NOT IN ({keptGenerations})",
+            cancellationToken
+        );
         var counterDeletes = HeroCounterStorage
             .ByKey.Values.Select(column => column.Table)
             .Distinct(StringComparer.Ordinal)
@@ -388,6 +474,10 @@ public sealed class PostgresWarehouseStore(
         {
             await dbContext.Database.ExecuteSqlRawAsync(
                 $"DELETE FROM {WarehouseProcessedMessageConfiguration.TableName} WHERE generation_id NOT IN ({deduplicationGenerations})",
+                cancellationToken
+            );
+            await dbContext.Database.ExecuteSqlRawAsync(
+                $"DELETE FROM warehouse_action_facts WHERE generation_id NOT IN ({deduplicationGenerations})",
                 cancellationToken
             );
             await dbContext.Database.ExecuteSqlRawAsync(

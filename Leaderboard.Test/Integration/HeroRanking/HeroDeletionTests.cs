@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
+using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Enums;
 using Leaderboard.Infrastructure.ExternalServices;
@@ -249,13 +250,7 @@ public sealed class HeroDeletionTests
             token
         );
         var personal = await queries.GetPageAsync(
-            RawEventBuilder.Ari,
-            null,
-            "all-time",
-            null,
-            "total-xp",
-            1,
-            50,
+            new HeroRankingRequest(RawEventBuilder.Ari, null, "all-time", null, "total-xp", 1, 50),
             token
         );
         Assert.All(ranking.Entries, row =>
