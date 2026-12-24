@@ -26,7 +26,7 @@ public sealed record PlayerProfile(
     string? ProfileRef = null
 )
 {
-    public bool BossesCovered => IsDemo;
+    public bool BossesCovered { get; init; } = IsDemo;
 }
 
 /// <param name="Party">

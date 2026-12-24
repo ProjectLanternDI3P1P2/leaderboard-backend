@@ -37,10 +37,20 @@ public sealed class WarehouseRebuildScheduler(
         RebuildProgress progress = await ReadProgressAsync(cancellationToken);
         if (
             !progress.RequiresHeroStatisticsBackfill
+            && !progress.RequiresEvidencePublication
             && (
                 progress.ActiveGenerationId is null
                 || progress.RankingRules == (catalogue ?? RankingCatalogue.Default).Rules
             )
+            && !(
+                progress.ActiveGenerationId != null
+                && progress.Cutoff.UtcDateTime.Date < now.UtcDateTime.Date
+            )
+            && !await dbContext
+                .Database.SqlQueryRaw<bool>(
+                    "SELECT EXISTS(SELECT FROM combat_acceptances WHERE NOT published) AS \"Value\""
+                )
+                .SingleAsync(cancellationToken)
             && !await HasNewEventsAsync(progress, now, cancellationToken)
             && !await HasProfileChangesAsync(cancellationToken)
         )
@@ -215,7 +225,12 @@ public sealed class WarehouseRebuildScheduler(
                 state.ActiveGenerationId != null
                     && !dbContext.WarehouseRebuilds.Any(rebuild =>
                         rebuild.GenerationId == state.ActiveGenerationId
-                        && rebuild.HeroStatisticsVersion >= HeroCounterDefinition.CurrentVersion
+                        && rebuild.HeroStatisticsVersion >= HeroCounterDefinition.FactVersion
+                    ),
+                state.ActiveGenerationId != null
+                    && !dbContext.WarehouseRebuilds.Any(rebuild =>
+                        rebuild.GenerationId == state.ActiveGenerationId
+                        && rebuild.HeroStatisticsVersion >= HeroCounterDefinition.EvidenceVersion
                     )
             ))
             .SingleAsync(cancellationToken);
@@ -227,7 +242,8 @@ public sealed class WarehouseRebuildScheduler(
         Guid? ActiveGenerationId,
         Guid? HistoryGenerationId,
         string? RankingRules,
-        bool RequiresHeroStatisticsBackfill
+        bool RequiresHeroStatisticsBackfill,
+        bool RequiresEvidencePublication
     )
     {
         // Cover collection batches that straddle the previous publication. A longer

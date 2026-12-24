@@ -63,6 +63,11 @@ public static class GameEventContract
                 GameEventEnvelope.PayloadOneofCase.CombatCompleted
             ),
             new(
+                "player.dungeon-progress-recorded",
+                ProducerSquad.Player,
+                GameEventEnvelope.PayloadOneofCase.DungeonProgressRecorded
+            ),
+            new(
                 "player.hero-created",
                 ProducerSquad.Player,
                 GameEventEnvelope.PayloadOneofCase.HeroCreated
@@ -170,7 +175,7 @@ public static class GameEventContract
             if (field.IsRepeated)
             {
                 var children = ((System.Collections.IEnumerable)value).Cast<IMessage>().ToArray();
-                if (children.Length == 0)
+                if (children.Length == 0 && field.Name is not ("heroes" or "roster" or "evidence"))
                     errors.Add($"{fieldPath} must not be empty.");
                 for (var index = 0; index < children.Length; index++)
                     ValidateMessage(children[index], $"{fieldPath}[{index}]", errors);
@@ -182,14 +187,24 @@ public static class GameEventContract
             {
                 if (value is IMessage child)
                     ValidateMessage(child, fieldPath, errors);
-                else
+                else if (field.Name is not ("coverage_start" or "presence_until"))
                     errors.Add($"{fieldPath} is required.");
             }
             else if (field.FieldType == FieldType.String)
             {
                 if (field.HasPresence && !field.Accessor.HasValue(message))
                     continue;
-                if (field.Name == "event_type")
+                if (
+                    field.Name
+                    is "event_type"
+                        or "class_code"
+                        or "origin"
+                        or "ruleset_version"
+                        or "phase"
+                        or "reason"
+                        or "final_state"
+                        or "exit_reason"
+                )
                 {
                     if (string.IsNullOrEmpty((string)value))
                         errors.Add($"{fieldPath} is required.");
@@ -206,8 +221,17 @@ public static class GameEventContract
             else if (field.FieldType is FieldType.UInt32 or FieldType.UInt64 or FieldType.Bool)
             {
                 if (
-                    message is LevelUp
-                    && field.FieldNumber == LevelUp.CurveVersionFieldNumber
+                    field.Name
+                        is (
+                            "curve_version"
+                            or "initial_dungeon_level"
+                            or "transition_seq"
+                            or "dungeon_level"
+                            or "generator_version"
+                            or "completion_revision"
+                            or "complete"
+                            or "bestiary_version"
+                        )
                     && !field.Accessor.HasValue(message)
                 )
                     continue;
@@ -218,7 +242,14 @@ public static class GameEventContract
                 else if (
                     field.FieldType != FieldType.Bool
                     && Convert.ToUInt64(value) == 0
-                    && field.Name is not ("mana_spent" or "turn_count" or "total_xp_after")
+                    && field.Name
+                        is not (
+                            "mana_spent"
+                            or "turn_count"
+                            or "total_xp_after"
+                            or "hp_end"
+                            or "mana_end"
+                        )
                 )
                     errors.Add($"{fieldPath} must be positive.");
             }
@@ -226,6 +257,46 @@ public static class GameEventContract
 
         switch (message)
         {
+            case DungeonProgressRecorded progress
+                when !progress.HasHeroId
+                    || !progress.HasPlayerId
+                    || !progress.HasReason
+                    || (
+                        progress.Reason == "baseline"
+                            ? progress.HasRunId
+                                || progress.HasGameSessionId
+                                || progress.Eligible
+                                || progress.DungeonLevelBefore != progress.DungeonLevelAfter
+                            : !progress.HasRunId || !progress.HasGameSessionId
+                    ):
+                errors.Add($"{path} requires a hero, owner and a coherent baseline or run.");
+                break;
+            case ParticipantLeft left
+                when left.HasPhase
+                    && (
+                        left.Phase is not ("lobby" or "run")
+                        || left.HasRunId != (left.Phase == "run")
+                    ):
+                errors.Add($"{path} has inconsistent departure context.");
+                break;
+            case StartingHero hero when !hero.HasHeroId || !hero.HasClassCode:
+            case FinalHero final
+                when !final.HasHeroId
+                    || final.FinalState is not ("standing" or "ko" or "left" or "unknown"):
+            case HeroCombatResult outcome
+                when !outcome.HasHeroId
+                    || outcome.HpEnd > outcome.HpMaxEnd
+                    || (outcome.KnockedOut && outcome.Eligible):
+                errors.Add($"{path} has invalid hero evidence.");
+                break;
+            case DungeonRunStarted start
+                when start.Roster.Count > 0
+                    && !start
+                        .Roster.Select(h => h.HeroId)
+                        .ToHashSet()
+                        .SetEquals(start.Participants.Select(a => a.HeroId)):
+                errors.Add($"{path} roster must match initial participants.");
+                break;
             case FloorEntered floor when floor.FromFloorNumber == floor.ToFloorNumber:
                 errors.Add($"{path}.to_floor_number must differ from from_floor_number.");
                 break;
@@ -241,6 +312,14 @@ public static class GameEventContract
                 errors.Add($"{path}.ended_at must not precede started_at.");
                 break;
             case CombatCompleted completed when completed.Result is not null:
+                if (
+                    completed.Heroes.Count > 0
+                    && !completed
+                        .Heroes.Select(h => h.HeroId)
+                        .ToHashSet()
+                        .SetEquals(completed.Result.Participants.Select(a => a.HeroId))
+                )
+                    errors.Add($"{path} hero results must match actual fighters.");
                 if (
                     completed.Result.Outcome == CombatOutcome.Won
                     && !completed.HasRewardsConfirmationId
@@ -284,6 +363,9 @@ public static class GameEventContract
                 child switch
                 {
                     Actor actor => actor.HeroId,
+                    HeroCombatResult hero => hero.HeroId,
+                    StartingHero hero => hero.HeroId,
+                    FinalHero hero => hero.HeroId,
                     MonsterSnapshot monster => monster.MonsterInstanceId,
                     MonsterResult result => result.Monster?.MonsterInstanceId,
                     SkillTarget target =>

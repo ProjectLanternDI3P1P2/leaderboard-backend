@@ -43,6 +43,14 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
                 .Participants,
             GameEventEnvelope.PayloadOneofCase.SkillUsed => [message.SkillUsed.Actor],
             GameEventEnvelope.PayloadOneofCase.ConsumableUsed => [message.ConsumableUsed.Actor],
+            GameEventEnvelope.PayloadOneofCase.DungeonProgressRecorded =>
+            [
+                new Actor
+                {
+                    HeroId = message.DungeonProgressRecorded.HeroId,
+                    PlayerId = message.DungeonProgressRecorded.PlayerId,
+                },
+            ],
             GameEventEnvelope.PayloadOneofCase.HeroCreated => [message.HeroCreated.Actor],
             GameEventEnvelope.PayloadOneofCase.ParticipantJoined =>
             [
@@ -82,6 +90,12 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
             ?? message.DungeonRunStarted?.GameSessionId
             ?? message.DungeonRunEnded?.GameSessionId;
         var award = message.XpAwarded?.XpAwardId ?? message.LevelUp?.XpAwardId;
+        // Preserve the typed business payload without transport metadata. SQL projections
+        // can add dimensions later without replaying the raw archive.
+        var payloadField = GameEventEnvelope.Descriptor.FindFieldByNumber((int)message.PayloadCase);
+        var evidenceJson = JsonFormatter.Default.Format(
+            (IMessage)payloadField.Accessor.GetValue(message)
+        );
         var context = new ActionContext(
             rawEvent.ReceivedAt,
             Guid.Parse(message.TransactionId),
@@ -118,6 +132,7 @@ public sealed class GameEventPlayerActionDecoder : IPlayerActionDecoder
             )
             {
                 Context = context,
+                EvidenceJson = evidenceJson,
                 HeroId = actor.HeroId,
                 BossesKilled = bosses,
                 SecondaryBossesKilled = secondaryBosses,

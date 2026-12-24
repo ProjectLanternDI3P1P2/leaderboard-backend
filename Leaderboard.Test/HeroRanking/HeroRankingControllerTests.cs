@@ -277,6 +277,22 @@ public sealed class HeroRankingControllerTests
         );
 
         Assert.Same(statistics, Assert.IsType<OkObjectResult>(result).Value);
+        var achievements = new HeroAchievements([], null);
+        queries
+            .Setup(q => q.GetAchievementsAsync(StatisticsHeroId, cancellationToken))
+            .ReturnsAsync(achievements);
+        Assert.Same(
+            achievements,
+            Assert
+                .IsType<OkObjectResult>(
+                    await controller.GetHeroAchievements(
+                        playerId,
+                        StatisticsHeroId,
+                        cancellationToken
+                    )
+                )
+                .Value
+        );
     }
 
     [Theory]
@@ -310,6 +326,12 @@ public sealed class HeroRankingControllerTests
             cancellationToken
         );
 
+        var denied = await controller.GetHeroAchievements(
+            "me",
+            StatisticsHeroId,
+            cancellationToken
+        );
+        Assert.Equal(statusCode, Assert.IsType<StatusCodeResult>(denied).StatusCode);
         Assert.Equal(statusCode, Assert.IsType<StatusCodeResult>(response).StatusCode);
     }
 

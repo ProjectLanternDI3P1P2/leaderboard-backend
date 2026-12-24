@@ -79,6 +79,7 @@ public sealed partial class HeroRankingQueries
             ProfileRequest.PageSize,
             cancellationToken
         );
+        bool covered = await HasBossCoverageAsync(cancellationToken);
         await snapshot.CommitAsync(cancellationToken);
 
         return new(
@@ -95,6 +96,9 @@ public sealed partial class HeroRankingQueries
                 false,
                 player.PublicHandle
             )
+            {
+                BossesCovered = covered,
+            }
         );
     }
 

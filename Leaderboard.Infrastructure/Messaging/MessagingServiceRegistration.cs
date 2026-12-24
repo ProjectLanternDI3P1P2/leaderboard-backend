@@ -33,8 +33,11 @@ public static class MessagingServiceRegistration
                 .AddHostedService<RabbitMqRawEventConsumer>();
         }
 
-        if (options.ConsumeCombatXp)
-            services.AddScoped<CombatXpLedger>().AddHostedService<RabbitMqCombatXpConsumer>();
+        if (options.ConsumeCombatXp || options.ConsumeCombatAcceptances)
+            services
+                .AddScoped<CombatAcceptanceLedger>()
+                .AddScoped<CombatXpLedger>()
+                .AddHostedService<RabbitMqCombatXpConsumer>();
         if (options.PublishXpAwards)
             services.AddHostedService<RabbitMqXpAwardPublisher>();
 
@@ -50,6 +53,11 @@ public static class MessagingServiceRegistration
             throw new InvalidOperationException(
                 "Combat XP consumption requires the XP publisher and a queue."
             );
+        if (
+            options.ConsumeCombatAcceptances
+            && (!options.Enabled || string.IsNullOrWhiteSpace(options.AcceptanceQueueName))
+        )
+            throw new InvalidOperationException("Combat acceptance requires RabbitMQ and a queue.");
         if (options.PublishXpAwards && !options.Enabled)
             throw new InvalidOperationException(
                 "RabbitMq:PublishXpAwards requires RabbitMq:Enabled."

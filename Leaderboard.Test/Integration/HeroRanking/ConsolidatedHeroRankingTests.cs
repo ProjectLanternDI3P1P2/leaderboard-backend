@@ -107,9 +107,12 @@ public sealed class ConsolidatedHeroRankingTests : IAsyncLifetime
             ],
             token
         );
-        await harness.StartAsync(token);
-        await harness.RunAsync(1, token);
+        // Publish in the next calendar quarter, independent of the test runner clock.
         await using var db = harness.CreateDbContext();
+        db.WarehouseRebuilds.Add(WarehouseRebuild.Request(RawEventBuilder.Origin.AddMonths(3)));
+        await db.SaveChangesAsync(token);
+        await harness.RunAsync(1, token);
+        db.ChangeTracker.Clear();
         db.HeroRankings.Add(
             new HeroRankingEntity
             {

@@ -39,6 +39,28 @@ public sealed record RankingSeason(
     string? PreviousSeasonId
 );
 
+public sealed record RankingPeriodInfo(
+    string Kind,
+    DateTimeOffset? StartAt,
+    DateTimeOffset? EndAt,
+    bool Complete
+);
+
+public sealed record HeroAchievement(
+    string AchievementId,
+    int Version,
+    string Label,
+    string StatKey,
+    long Target,
+    long? Value,
+    bool Complete,
+    DateTimeOffset? GrantedAt,
+    bool Retired,
+    double? UnlockRate
+);
+
+public sealed record HeroAchievements(IReadOnlyList<HeroAchievement> Items, DateTimeOffset? AsOf);
+
 public sealed record HeroRankingPage(
     DateTimeOffset? ConsolidatedAt,
     string Status,
@@ -51,6 +73,7 @@ public sealed record HeroRankingPage(
     IReadOnlyList<HeroRankingEntry> Me
 )
 {
+    public RankingPeriodInfo? PeriodInfo { get; init; }
     public IReadOnlyList<RankingStatistic> Catalogue { get; init; } =
         RankingCatalogue.Default.Statistics;
 }
@@ -69,6 +92,7 @@ public sealed record PublicHeroRanking(
     IReadOnlyList<HeroRankingEntry> Entries
 )
 {
+    public RankingPeriodInfo? PeriodInfo { get; init; }
     public IReadOnlyList<RankingStatistic> Catalogue { get; init; } =
         RankingCatalogue.Default.Statistics;
 }
@@ -108,7 +132,7 @@ public sealed record HeroRankingDetail(
     bool IsDemo = false
 )
 {
-    public bool BossesCovered => IsDemo;
+    public bool BossesCovered { get; init; } = IsDemo;
 }
 
 /// <summary>Progression read from the XP ledger, exact as soon as a combat is credited.</summary>
@@ -164,6 +188,7 @@ public interface IHeroRankingQueries
         IReadOnlyCollection<Guid> heroIds,
         CancellationToken cancellationToken
     );
+    Task<HeroAchievements> GetAchievementsAsync(string heroId, CancellationToken token);
     Task<HeroStatistics> GetStatisticsAsync(string heroId, CancellationToken cancellationToken);
 
     /// <summary>

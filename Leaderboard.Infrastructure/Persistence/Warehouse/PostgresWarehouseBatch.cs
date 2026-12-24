@@ -236,6 +236,9 @@ public sealed class PostgresWarehouseBatch(
                 won = a.Participation?.Won,
                 abandoned = a.Participation?.Abandoned,
                 final_floor = a.Participation?.FinalFloor,
+                evidence = a.EvidenceJson is null
+                    ? null
+                    : System.Text.Json.JsonSerializer.Deserialize<object>(a.EvidenceJson),
             });
         string json = System.Text.Json.JsonSerializer.Serialize(facts);
         return dbContext.Database.ExecuteSqlAsync(
@@ -243,13 +246,13 @@ public sealed class PostgresWarehouseBatch(
             INSERT INTO warehouse_action_facts
                 (generation_id, message_id, transaction_id, schema_version, received_at, occurred_at,
                  player_id, hero_id, action_type, action_unit, value, game_session_id, dungeon_id,
-                 initial_floor, party_size, is_creator, leave_reason, award_id, won, abandoned, final_floor)
+                 initial_floor, party_size, is_creator, leave_reason, award_id, won, abandoned, final_floor, evidence)
             SELECT {generationId}, f.* FROM jsonb_to_recordset({json}::jsonb) AS f(
                 message_id uuid, transaction_id uuid, schema_version int, received_at timestamptz,
                 occurred_at timestamptz, player_id text, hero_id text, action_type text,
                 action_unit text, value numeric, game_session_id uuid, dungeon_id uuid,
                 initial_floor bigint, party_size int, is_creator boolean, leave_reason int,
-                award_id uuid, won boolean, abandoned boolean, final_floor bigint)
+                award_id uuid, won boolean, abandoned boolean, final_floor bigint, evidence jsonb)
             """,
             token
         );
