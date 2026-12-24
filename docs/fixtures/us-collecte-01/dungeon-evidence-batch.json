@@ -1,0 +1,17 @@
+{
+  "envelopeVersion": 1,
+  "messageId": "00000000-0000-4000-8000-000000008400",
+  "transactionId": "00000000-0000-4000-8000-000000000900",
+  "producerSquad": "PRODUCER_SQUAD_DUNGEON",
+  "eventType": "dungeon.evidence-batch",
+  "eventVersion": 1,
+  "occurredAt": "2026-10-19T12:01:01Z",
+  "correlationId": "00000000-0000-4000-8000-000000000011",
+  "causationId": "00000000-0000-4000-8000-000000000800",
+  "evidenceBatch": {
+    "runId": "00000000-0000-4000-8000-000000000010",
+    "heroId": "00000000-0000-4000-8000-000000000002",
+    "playerId": "00000000-0000-4000-8000-000000000001",
+    "recordsJson": "[{\"event\":\"D07\",\"stream_seq\":1,\"hero_id\":\"00000000-0000-4000-8000-000000000002\",\"floor_number\":1,\"room_key\":\"f1/r0\",\"movement_seq\":0,\"is_ghost\":false,\"entry_kind\":\"spawn\",\"run_id\":\"00000000-0000-4000-8000-000000000010\",\"occurred_at\":\"2026-10-19T12:01:01Z\"}]"
+  }
+}

@@ -14,6 +14,33 @@
   ],
   "fixtures": [
     {
+      "id": "combat-evidence-batch",
+      "status": "proposed",
+      "description": "A batch with one attributed record.",
+      "file": "combat-evidence-batch.json",
+      "routingKey": "combat.evidence-batch.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "rewards-evidence-batch",
+      "status": "proposed",
+      "description": "A batch with one attributed record.",
+      "file": "rewards-evidence-batch.json",
+      "routingKey": "rewards.evidence-batch.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
+      "id": "dungeon-evidence-batch",
+      "status": "proposed",
+      "description": "A batch with one attributed record.",
+      "file": "dungeon-evidence-batch.json",
+      "routingKey": "dungeon.evidence-batch.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
       "id": "dungeon-progress-recorded",
       "status": "proposed",
       "description": "Individual dungeon level after a victory.",

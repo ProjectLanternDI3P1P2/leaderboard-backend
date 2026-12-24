@@ -23,6 +23,21 @@ public static class GameEventContract
     public static IReadOnlyList<EventDefinition> Events { get; } =
         Array.AsReadOnly<EventDefinition>([
             new(
+                "combat.evidence-batch",
+                ProducerSquad.Combat,
+                GameEventEnvelope.PayloadOneofCase.EvidenceBatch
+            ),
+            new(
+                "dungeon.evidence-batch",
+                ProducerSquad.Dungeon,
+                GameEventEnvelope.PayloadOneofCase.EvidenceBatch
+            ),
+            new(
+                "rewards.evidence-batch",
+                ProducerSquad.Rewards,
+                GameEventEnvelope.PayloadOneofCase.EvidenceBatch
+            ),
+            new(
                 "dungeon.dungeon-run-started",
                 ProducerSquad.Dungeon,
                 GameEventEnvelope.PayloadOneofCase.DungeonRunStarted
@@ -139,6 +154,12 @@ public static class GameEventContract
         if (message.PayloadCase == GameEventEnvelope.PayloadOneofCase.None)
             errors.Add("event.payload is required.");
 
+        if (
+            message.EvidenceBatch is { } batch
+            && !EvidenceContract.IsValid(batch, message.ProducerSquad)
+        )
+            errors.Add("event.evidence_batch contains an invalid scope or record.");
+
         var result = message.CombatEnded ?? message.CombatCompleted?.Result;
         if (
             result?.EndedAt is not null
@@ -163,6 +184,11 @@ public static class GameEventContract
 
         foreach (var field in message.Descriptor.Fields.InFieldNumberOrder())
         {
+            if (
+                message is EvidenceBatch
+                && field.FieldNumber == EvidenceBatch.RecordsJsonFieldNumber
+            )
+                continue;
             var fieldPath = $"{path}.{field.Name}";
             // Real oneofs select one field; synthetic oneofs represent scalar presence.
             if (
@@ -228,6 +254,8 @@ public static class GameEventContract
                             or "transition_seq"
                             or "dungeon_level"
                             or "generator_version"
+                            or "floor_count"
+                            or "room_count"
                             or "completion_revision"
                             or "complete"
                             or "bestiary_version"

@@ -34,8 +34,8 @@ test "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_state WHERE id =
 
 # The production achievement definitions are versioned reference data. A fresh
 # install and a repeated migration must leave exactly one active v1 per rule.
-test "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_ranking_rules')" -eq 23
-test "$(psql -At -c 'SELECT count(DISTINCT achievement_id) FROM leaderboard.warehouse_ranking_rules WHERE version = 1 AND retired_at IS NULL AND target > 0')" -eq 23
+test "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_ranking_rules')" -eq 36
+test "$(psql -At -c 'SELECT count(DISTINCT achievement_id) FROM leaderboard.warehouse_ranking_rules WHERE version = 1 AND retired_at IS NULL AND target > 0')" -eq 36
 
 # Migrate-only must not create heroes, grants, evaluations or any development data.
 counts=$(psql -At -v ON_ERROR_STOP=1 <<'SQL'

@@ -13,6 +13,7 @@ public sealed record PlayerAction(
     DateTimeOffset OccurredAt
 )
 {
+    public bool IsEvidenceBatch { get; init; }
     public string? EvidenceJson { get; init; }
     public ActionContext? Context { get; init; }
     public string? HeroId { get; init; }

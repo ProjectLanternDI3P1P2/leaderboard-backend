@@ -1,0 +1,18 @@
+{
+  "envelopeVersion": 1,
+  "messageId": "00000000-0000-4000-8000-000000008402",
+  "transactionId": "00000000-0000-4000-8000-000000000900",
+  "producerSquad": "PRODUCER_SQUAD_COMBAT",
+  "eventType": "combat.evidence-batch",
+  "eventVersion": 1,
+  "occurredAt": "2026-10-19T12:01:01Z",
+  "correlationId": "00000000-0000-4000-8000-000000000011",
+  "causationId": "00000000-0000-4000-8000-000000000800",
+  "evidenceBatch": {
+    "runId": "00000000-0000-4000-8000-000000000010",
+    "heroId": "00000000-0000-4000-8000-000000000002",
+    "playerId": "00000000-0000-4000-8000-000000000001",
+    "combatId": "00000000-0000-4000-8000-000000000030",
+    "recordsJson": "[{\"event\":\"C07\",\"combat_id\":\"00000000-0000-4000-8000-000000000030\",\"stream_seq\":1,\"action_seq\":1,\"turn_seq\":1,\"actor_fighter_id\":\"00000000-0000-4000-8000-000000000040\",\"command_id\":\"00000000-0000-4000-8000-000000000050\",\"kind\":\"pass\",\"origin\":\"human\",\"applied\":true,\"mana_spent\":0,\"run_id\":\"00000000-0000-4000-8000-000000000010\",\"occurred_at\":\"2026-10-19T12:01:01Z\"}]"
+  }
+}
