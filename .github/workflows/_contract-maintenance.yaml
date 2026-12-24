@@ -38,7 +38,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Review each pin and propose eligible changes on dev
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@6774714f5b358f5c8ddf1c96d88d96739d3620c3
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@0c097452933e7e483b1e600afead6aba24665bc9
         with:
           operation: sync
         env:
@@ -61,7 +61,7 @@ jobs:
       packages: write
     steps:
       - name: Check every repository before retiring previews
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@6774714f5b358f5c8ddf1c96d88d96739d3620c3
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@0c097452933e7e483b1e600afead6aba24665bc9
         with:
           operation: ${{ inputs.operation }}
         env:

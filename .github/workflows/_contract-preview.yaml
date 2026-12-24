@@ -21,7 +21,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify the contract lifecycle on this consumer
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@6774714f5b358f5c8ddf1c96d88d96739d3620c3
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@0c097452933e7e483b1e600afead6aba24665bc9
         with:
           operation: test
 
@@ -54,7 +54,7 @@ jobs:
         id: plan
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@6774714f5b358f5c8ddf1c96d88d96739d3620c3
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@0c097452933e7e483b1e600afead6aba24665bc9
         with:
           operation: plan
 
@@ -110,7 +110,7 @@ jobs:
         id: publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@6774714f5b358f5c8ddf1c96d88d96739d3620c3
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@0c097452933e7e483b1e600afead6aba24665bc9
         with:
           operation: publish
 
@@ -133,6 +133,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ needs.publish.outputs.version }}
           COMMIT: ${{ needs.publish.outputs.commit }}
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@6774714f5b358f5c8ddf1c96d88d96739d3620c3
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@0c097452933e7e483b1e600afead6aba24665bc9
         with:
           operation: comment
