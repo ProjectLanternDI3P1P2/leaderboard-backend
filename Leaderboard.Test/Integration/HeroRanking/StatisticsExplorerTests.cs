@@ -1,9 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using Leaderboard.Application.Features.HeroRanking;
+using Leaderboard.Application.Ports;
 using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence.Repositories;
 using Leaderboard.Test.Integration.Warehouse;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using static Leaderboard.Test.Warehouse.RawEventBuilder;
 
 namespace Leaderboard.Test.Integration.HeroRanking;
@@ -19,8 +23,35 @@ public sealed class StatisticsExplorerTests
         var token = TestContext.Current.CancellationToken;
         await using var harness = await WarehouseTestHarness.CreateAsync(token);
         await using var db = harness.CreateDbContext();
-        var queries = new HeroRankingQueries(db);
-        var catalogue = await queries.GetExplorerAsync(new(Player, Hero, 1, "en"), token);
+        await using var factory = new LeaderboardWebApplicationFactory(
+            db.Database.GetConnectionString()!
+        );
+        var ownership = new Mock<IPlayerHeroOwnershipClient>(MockBehavior.Strict);
+        ownership
+            .Setup(client => client.CheckAsync("subject", Hero, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(HeroOwnership.Owned);
+        var identity = new Mock<IPlayerIdentityClient>(MockBehavior.Strict);
+        identity
+            .Setup(client => client.ResolveAsync("subject", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlayerIdentity(true, Player));
+        await using var app = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+            {
+                services.AddSingleton(ownership.Object);
+                services.AddSingleton(identity.Object);
+            })
+        );
+        using var client = app.CreateClient();
+        string root = $"/api/leaderboard/v1/players/me/heroes/{Hero:D}";
+        using var anonymous = await client.GetAsync($"{root}/statistics/explorer", token);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        client.DefaultRequestHeaders.Add("X-User-Id", "subject");
+        using var response = await client.GetAsync($"{root}/statistics/explorer", token);
+        response.EnsureSuccessStatusCode();
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var catalogue = await response.Content.ReadFromJsonAsync<StatisticsExplorer>(token);
+        Assert.NotNull(catalogue);
+        Assert.Equal(312, catalogue.Items.Count);
         Assert.Null(catalogue.AsOf);
         Assert.Equal("Published score", catalogue.Items.First().Label);
         Assert.All(catalogue.Items, item =>
@@ -29,7 +60,12 @@ public sealed class StatisticsExplorerTests
             Assert.Equal(item.Category == 1 ? "unavailable" : "notRequested", item.Status);
         });
 
-        var achievements = await queries.GetAchievementsAsync(Hero.ToString(), token);
+        using var targets = await client.GetAsync($"{root}/achievements", token);
+        targets.EnsureSuccessStatusCode();
+        Assert.True(targets.Headers.CacheControl?.NoStore);
+        var achievements = await targets.Content.ReadFromJsonAsync<HeroAchievements>(token);
+        Assert.NotNull(achievements);
+        Assert.Equal(36, achievements.Items.Count);
         Assert.Equal(36, achievements.Items.Select(a => a.AchievementId).Distinct().Count());
         Assert.All(achievements.Items, item =>
         {
