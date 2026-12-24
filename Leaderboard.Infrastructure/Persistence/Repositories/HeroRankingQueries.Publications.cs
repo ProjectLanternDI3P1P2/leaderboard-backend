@@ -146,13 +146,22 @@ public sealed partial class HeroRankingQueries
         var items = await dbContext
             .Database.SqlQuery<HeroAchievement>(
                 $"""
+                WITH published AS (
                 SELECT a.achievement_id AS "AchievementId",a.version AS "Version",a.label AS "Label",
                        a.stat_key AS "StatKey",a.target AS "Target",a.value AS "Value",a.complete AS "Complete",
                        a.achievement_unlocked_at AS "GrantedAt",a.retired AS "Retired",a.achievement_unlock_rate AS "UnlockRate"
                 FROM warehouse_ranking_achievements a JOIN warehouse_hero_rankings h ON a.hero_id=h.hero_id
                 JOIN warehouse_state s ON s.active_generation_id=h.generation_id
                 WHERE h.hero_id={heroId}
-                ORDER BY a.achievement_unlocked_at DESC NULLS LAST,a.achievement_id
+                )
+                SELECT * FROM published
+                UNION ALL
+                SELECT r.achievement_id,r.version,r.label,r.stat_key,r.target,NULL::bigint,false,
+                       NULL::timestamptz,false,NULL::double precision
+                FROM warehouse_ranking_rules r
+                WHERE r.active_from<=CURRENT_TIMESTAMP AND (r.retired_at IS NULL OR r.retired_at>CURRENT_TIMESTAMP)
+                  AND NOT EXISTS (SELECT FROM published a WHERE a."AchievementId"=r.achievement_id)
+                ORDER BY "GrantedAt" DESC NULLS LAST,"AchievementId"
                 """
             )
             .ToListAsync(token);

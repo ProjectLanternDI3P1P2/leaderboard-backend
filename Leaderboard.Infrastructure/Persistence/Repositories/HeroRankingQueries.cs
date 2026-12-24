@@ -164,28 +164,10 @@ public sealed partial class HeroRankingQueries(
                 hero.AllTimeXp % HeroRanking.XpPerLevel,
                 HeroRanking.XpPerLevel
             );
-        PublicPlayer? owner = null;
-        if (isLive && profiles?.IsConfigured == true && hero.PlayerId is { } playerId)
-        {
-            try
-            {
-                owner = await profiles.ReadPublicPlayerAsync(playerId, cancellationToken);
-                if (owner is not null && !owner.Heroes.Any(h => h.HeroId.ToString("D") == heroId))
-                    owner = null;
-            }
-            catch (Exception ex)
-                when (ex
-                        is HttpRequestException
-                            or System.Text.Json.JsonException
-                            or InvalidDataException
-                    || ex is OperationCanceledException
-                        && !cancellationToken.IsCancellationRequested
-                )
-            {
-                // A missing public profile cannot expose a private account reference or a guessed tier.
-                owner = null;
-            }
-        }
+        PublicPlayer? owner =
+            isLive && hero.PlayerId is { } playerId
+                ? await ReadOwnerAsync(playerId, heroId, cancellationToken)
+                : null;
         return new HeroRankingDetail(
             hero.HeroId,
             hero.HeroName,
@@ -205,6 +187,32 @@ public sealed partial class HeroRankingQueries(
             ProfileRef = owner?.PublicHandle,
             BossesCovered = !isLive || await HasBossCoverageAsync([heroId], cancellationToken),
         };
+    }
+
+    private async Task<PublicPlayer?> ReadOwnerAsync(
+        string playerId,
+        string heroId,
+        CancellationToken cancellationToken
+    )
+    {
+        if (profiles?.IsConfigured != true)
+            return null;
+        try
+        {
+            var owner = await profiles.ReadPublicPlayerAsync(playerId, cancellationToken);
+            return owner?.Heroes.Any(h => h.HeroId.ToString("D") == heroId) == true ? owner : null;
+        }
+        catch (Exception ex)
+            when (ex
+                    is HttpRequestException
+                        or System.Text.Json.JsonException
+                        or InvalidDataException
+                || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested
+            )
+        {
+            // An unavailable or inconsistent profile cannot supply account statistics.
+            return null;
+        }
     }
 
     public async Task<IReadOnlyList<HeroLiveProgress>> GetProgressAsync(

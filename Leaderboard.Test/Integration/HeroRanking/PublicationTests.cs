@@ -304,6 +304,27 @@ public sealed class PublicationTests
             (await queries.GetDetailAsync(winner.HeroId, token))!.CreatedAt
         );
         var items = (await queries.GetAchievementsAsync(winner.HeroId, token)).Items;
+        async Task<string> Scalar(int category, int number)
+        {
+            var result = await queries.GetExplorerAsync(
+                new(Guid.Parse(winner.PlayerId), Guid.Parse(winner.HeroId), category, "en"),
+                token
+            );
+            return Assert.Single(result.Items.Single(item => item.Number == number).Values).Value;
+        }
+        Assert.Equal("1", await Scalar(2, 29));
+        Assert.Equal("5", await Scalar(4, 80));
+        Assert.Equal("1", await Scalar(5, 96));
+        var journal = await queries.GetExplorerAsync(
+            new(Guid.Parse(winner.PlayerId), Guid.Parse(winner.HeroId), 17, "en"),
+            token
+        );
+        var dates = journal.Items.Single(i => i.Number == 325).Values;
+        var victory = Assert.Single(dates, reading => reading.Label == "Victorious return · v1");
+        Assert.Equal(
+            items.Single(i => i.StatKey == "dungeons_completed").GrantedAt,
+            DateTimeOffset.Parse(victory.Value)
+        );
         Assert.Equal(36, items.Count);
         Assert.Equal(
             unlocked,

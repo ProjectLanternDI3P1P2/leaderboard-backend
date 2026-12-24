@@ -214,6 +214,7 @@ public interface IHeroRankingQueries
     );
 
     Task<HeroAchievements> GetAchievementsAsync(string heroId, CancellationToken token);
+    Task<StatisticsExplorer> GetExplorerAsync(StatisticsRequest request, CancellationToken token);
     Task<HeroStatistics> GetStatisticsAsync(string heroId, CancellationToken cancellationToken);
 
     /// <summary>

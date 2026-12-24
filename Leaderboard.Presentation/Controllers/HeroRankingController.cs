@@ -202,6 +202,46 @@ public sealed class HeroRankingController(
         );
     }
 
+    [HttpGet("players/me/heroes/{heroId:guid}/statistics/explorer")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetExplorer(
+        Guid heroId,
+        CancellationToken token,
+        [FromQuery] int category = 1,
+        [FromQuery] string locale = "en"
+    )
+    {
+        var subjects = Request.Headers[UserIdHeader];
+        if (subjects.Count != 1 || string.IsNullOrWhiteSpace(subjects[0]))
+            return Unauthorized();
+        if (
+            heroId == Guid.Empty
+            || category is < 1 or > StatisticsRequest.CategoryCount
+            || locale is not ("en" or "fr")
+        )
+            return BadRequest();
+
+        string subject = subjects[0]!;
+        var access = await ownership.CheckAsync(subject, heroId, token);
+        if (access != HeroOwnership.Owned)
+            return StatusCode(
+                access == HeroOwnership.Denied
+                    ? StatusCodes.Status403Forbidden
+                    : StatusCodes.Status503ServiceUnavailable
+            );
+        var identity = await identities.ResolveAsync(subject, token);
+        if (!identity.IsAvailable)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (identity.PlayerId is not Guid owner || owner == Guid.Empty)
+            return StatusCode(StatusCodes.Status403Forbidden);
+        return Ok(
+            await queries.GetExplorerAsync(
+                new StatisticsRequest(owner, heroId, category, locale),
+                token
+            )
+        );
+    }
+
     [HttpGet("players/me/wallet-statistics")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetWalletStatistics(CancellationToken token)
