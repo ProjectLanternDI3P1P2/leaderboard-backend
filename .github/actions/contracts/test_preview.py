@@ -2,6 +2,7 @@
 
 import json
 import os
+import runpy
 import unittest
 from contextlib import chdir
 from pathlib import Path
@@ -130,16 +131,22 @@ class PreviewTest(unittest.TestCase):
         self.publish("6.0.0-pr940.99")
         self.assertEqual(self.plan(), preview.Plan(VERSION, self.digest))
 
-    @patch("preview.api")
-    @patch("preview.subprocess.call")
-    def test_publish_checks_artifact_then_skips_rerun_stale_head_and_untrusted_pr(self, push, api):
+    def test_refuse_to_guess_next_major_from_an_invalid_stable_version(self):
+        (PROJECT / f"{PACKAGE}.csproj").write_text("<Project><Version>preview</Version></Project>")
+        self.pr["base"]["sha"] = self.commit()
+        self.proto.write_bytes(b"changed")
+        self.head = self.commit()
+        with self.assertRaisesRegex(ValueError, "Missing stable"):
+            self.plan()
+
+    def workflow(self):
         self.pr.update(
             head={"sha": self.head, "repo": {"full_name": REPOSITORY}},
             user={"type": "User"},
             state="open",
         )
-        event = {"pull_request": self.pr, "sender": {"type": "User"}}
-        Path("event").write_text(json.dumps(event))
+        self.event = {"pull_request": self.pr, "sender": {"type": "User"}}
+        Path("event").write_text(json.dumps(self.event))
         env = {
             "GITHUB_REPOSITORY": REPOSITORY,
             "GITHUB_EVENT_PATH": "event",
@@ -149,35 +156,125 @@ class PreviewTest(unittest.TestCase):
             "GITHUB_OUTPUT": "out",
             "GITHUB_TOKEN": "offline",
         }
+        self.enterContext(patch.dict(os.environ, env))
+        self.enterContext(patch("preview.Registry", side_effect=self.registry))
+
+    def test_manual_tag_cli_and_wrong_checkout(self):
+        self.workflow()
+        Path("event").write_text("{}")
+        os.environ.update(
+            GITHUB_EVENT_NAME="push", GITHUB_REF_NAME=preview.TAG + PREVIEW, GITHUB_SHA=self.base
+        )
+        self.assertRaises(ValueError, preview.main, "plan")
+        os.environ["GITHUB_SHA"] = self.head
+        self.assertRaises(ValueError, preview.main, "comment")
+        with (
+            patch("contract_versions.Registry", side_effect=self.registry),
+            patch("sys.argv", [preview.__file__, "plan"]),
+        ):
+            runpy.run_path(preview.__file__, run_name="__main__")
+        self.assertIn(f"version={PREVIEW}", Path("out").read_text())
+
+    @patch("preview.api")
+    def test_plan_propagates_published_commit_and_skips_superseded_workflows(self, api):
+        original = self.head
+        self.publish(VERSION)
+        Path("ci.yaml").touch()
+        self.head = self.commit()
+        self.workflow()
         api.return_value = self.pr
-        push.return_value = 0
+        os.environ["GITHUB_RUN_NUMBER"] = "11"
+        preview.main("plan")
+        self.assertFalse(Path("out").exists())
+        os.environ["GITHUB_RUN_NUMBER"] = "13"
+        preview.main("plan")
+        self.assertEqual(
+            Path("out").read_text().splitlines(),
+            [
+                f"project={PACKAGE}",
+                f"version={VERSION}",
+                f"digest={self.digest}",
+                "build=false",
+                f"commit={original}",
+            ],
+        )
+
+    @patch("preview.api")
+    @patch("preview.subprocess.call")
+    def test_publish_refuses_bad_artifacts_and_writes_outputs_only_on_success(self, push, api):
+        self.workflow()
+        api.return_value = self.pr
         Path("preview").mkdir()
         path = Path("preview", f"{PACKAGE}.{VERSION}.nupkg")
         valid = {"version": VERSION, "commit": self.head, "notes": "sources-sha256:" + self.digest}
-        with patch.dict(os.environ, env), patch("preview.Registry", side_effect=self.registry):
-            for bad in [
-                {"sources": {"proto/score.proto": b"wrong"}},
-                {"notes": ""},
-                {"commit": self.base},
-            ]:
-                path.write_bytes(archive(**(valid | bad)))
-                self.assertRaises(ValueError, preview.main, "publish")
-            push.assert_not_called()
-            path.write_bytes(archive(**valid))
-            preview.main("publish")
-            self.publish(VERSION)
-            preview.main("publish")
-            self.pr["head"]["sha"] = self.base
-            preview.main("publish")
-            for field in [self.pr["user"], event["sender"]]:
-                field["type"] = "Bot"
-                Path("event").write_text(json.dumps(event))
-                self.assertRaises(ValueError, preview.main, "publish")
-                field["type"] = "User"
-            self.pr["head"]["repo"]["full_name"] = "fork/leaderboard-backend"
-            Path("event").write_text(json.dumps(event))
+        for bad in [
+            {"sources": {"proto/score.proto": b"wrong"}},
+            {"notes": ""},
+            {"commit": self.base},
+        ]:
+            path.write_bytes(archive(**(valid | bad)))
             self.assertRaises(ValueError, preview.main, "publish")
-            push.assert_called_once()
+        push.assert_not_called()
+        path.write_bytes(archive(**valid))
+        push.return_value = 1
+        self.assertRaises(SystemExit, preview.main, "publish")
+        self.assertFalse(Path("out").exists())
+        push.reset_mock()
+        push.return_value = 0
+        preview.main("publish")
+        self.assertIn(f"commit={self.head}", Path("out").read_text())
+        self.publish(VERSION)
+        preview.main("publish")
+        push.assert_called_once_with(
+            [
+                "dotnet",
+                "nuget",
+                "push",
+                str(path),
+                "--source",
+                preview.FEED,
+                "--api-key",
+                "offline",
+            ],
+            cwd=".",
+        )
+
+    @patch("preview.api")
+    @patch("preview.plan")
+    def test_stale_closed_retargeted_or_untrusted_pr_never_reaches_plan(self, plan, api):
+        self.workflow()
+        for change in [
+            {"state": "closed"},
+            {"base": {"ref": "main"}},
+            {"head": {"sha": self.base}},
+        ]:
+            api.return_value = self.pr | change
+            preview.main("publish")
+        for field in [self.pr["user"], self.event["sender"]]:
+            field["type"] = "Bot"
+            Path("event").write_text(json.dumps(self.event))
+            self.assertRaises(ValueError, preview.main, "publish")
+            field["type"] = "User"
+        self.pr["head"]["repo"]["full_name"] = "fork/leaderboard-backend"
+        Path("event").write_text(json.dumps(self.event))
+        self.assertRaises(ValueError, preview.main, "publish")
+        plan.assert_not_called()
+
+    @patch("preview.subprocess.check_output")
+    @patch("preview.git")
+    def test_comment_cli_posts_only_on_current_pr_and_links_original_source(self, git, gh):
+        self.workflow()
+        os.environ.update(VERSION=VERSION, COMMIT=self.base)
+        git.return_value = self.head.encode()
+        gh.side_effect = [json.dumps(self.pr), "[[]]", "{}"]
+        preview.main("comment")
+        command = gh.call_args.args[0]
+        self.assertEqual(
+            command[:5], ["gh", "api", f"repos/{REPOSITORY}/issues/94/comments", "-X", "POST"]
+        )
+        self.assertIn(f"/commit/{self.base}", command[-1])
+        self.assertIn(f'Include="{PACKAGE}" Version="[{VERSION}]"', command[-1])
+        self.assertNotIn(self.head, command[-1])
 
     @patch("preview.api")
     def test_comment_only_updates_our_own_marker_across_pages(self, api):

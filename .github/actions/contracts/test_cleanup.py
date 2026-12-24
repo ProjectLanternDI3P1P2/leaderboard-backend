@@ -2,8 +2,11 @@
 
 import datetime as dt
 import io
+import json
 import os
+import runpy
 import subprocess
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -41,16 +44,19 @@ class PolicyTests(unittest.TestCase):
             "5.1.0",
         ):
             versions = {**VERSIONS, other: (110, OLD)}
-            self.assertEqual(dict(c.candidates(versions, FRESH)), {AUTO: 72, LOT: None})
+            self.assertEqual({AUTO: 72, LOT: None}, dict(c.candidates(versions, FRESH)))
         for altered in ({STABLE: (103, FRESH)}, {STABLE: (103, FRESH + dt.timedelta(seconds=1))}):
             self.assertFalse(
                 dict(c.candidates({**VERSIONS, **altered}, NOW - dt.timedelta(days=60)))
             )
         self.assertFalse(dict(c.candidates({LOT: (101, OLD), "5.1.0": (102, OLD)}, NOW)))
-        self.assertEqual(dict(c.candidates({**VERSIONS, LOT: (102, NOW)}, OLD)), {AUTO: 72})
+        self.assertEqual({AUTO: 72}, dict(c.candidates({**VERSIONS, LOT: (102, NOW)}, OLD)))
 
     def test_private_project_and_script_references_are_preserved(self):
-        manifest = b'<Project><PackageReference Include="Leaderboard.Contracts" PrivateAssets="all" Version="[5.1.0-e.&#52;]"/></Project>'
+        manifest = (
+            b'<Project><PackageReference Include="Leaderboard.Contracts" '
+            b'PrivateAssets="all" Version="[5.1.0-e.&#52;]"/></Project>'
+        )
         for file in (
             b"dotnet pack /p:PackageVersion=" + AUTO.encode(),
             AUTO.upper().encode("utf-16"),
@@ -60,26 +66,60 @@ class PolicyTests(unittest.TestCase):
                 c, "blobs", return_value=[({"manifest"}, manifest), ({"file"}, file)]
             ):
                 c.protect(Path("."), REPO, REFS, "Leaderboard.Contracts", unused)
-            self.assertEqual(unused, {"7.0.0-pr1.1"})
+            self.assertEqual({"7.0.0-pr1.1"}, unused)
 
     def test_indirect_references_block_except_the_isolated_local_pack_check(self):
         template = (
             '<Project><PackageReference Include="Leaderboard.Contracts" Version="{}" /></Project>'
         )
         local = template.format("[$(ContractsVersion)]").encode()
+        dependency = c.check_manifest(local, "Leaderboard.Contracts", False)
         with self.assertRaises(c.Incomplete):
-            list(c.check_manifest(local, "Leaderboard.Contracts", False))
+            list(dependency)
         self.assertEqual([], list(c.check_manifest(local, "Leaderboard.Contracts", True)))
         for unresolved in ("$(OtherVersion)", "6.*", "[5.0.0,7.0.0)", ""):
+            manifest = template.format(unresolved).encode()
+            dependency = c.check_manifest(manifest, "Leaderboard.Contracts", True)
             with self.assertRaises(c.Incomplete):
-                list(
-                    c.check_manifest(
-                        template.format(unresolved).encode(), "Leaderboard.Contracts", True
-                    )
-                )
+                list(dependency)
         path = b"scripts/contracts/Consumer/Consumer.csproj"
         self.assertEqual("local-check", c.manifest_kind(REPO, path))
         self.assertEqual("manifest", c.manifest_kind(f"{c.ORG}/player-backend", path))
+
+    def test_namespaced_central_versions_overrides_and_nuspec_dependencies(self):
+        project = b"""<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+          <ItemGroup>
+            <PackageReference Include="Other.Contracts" Version="$(OtherVersion)" />
+            <PackageVersion Update="Leaderboard.Contracts">
+              <Version>[6.0.0]</Version>
+            </PackageVersion>
+            <PackageReference Include="leaderboard.contracts" VersionOverride="[5.1.0-e.4]" />
+            <PackageDownload Include="Leaderboard.Contracts" Version="[6.0.0-pr72.245]" />
+          </ItemGroup>
+        </Project>"""
+        nuspec = b'<package><dependency id="Leaderboard.Contracts" version="5.1.0-e.4" /></package>'
+        self.assertEqual(
+            [STABLE, LOT, AUTO], list(c.check_manifest(project, "Leaderboard.Contracts", False))
+        )
+        self.assertEqual([LOT], list(c.check_manifest(nuspec, "Leaderboard.Contracts", False)))
+
+    def test_real_bare_git_inventory_protects_first_party_and_fork_content_without_checkout(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            c.git(directory, "init", "--bare", "--template=")
+
+            def tree(filename, content):
+                oid = c.git(directory, "hash-object", "-w", "--stdin", data=content).strip()
+                entry = b"100644 blob " + oid + b"\t" + filename + b"\n"
+                return c.git(directory, "mktree", data=entry).strip()
+
+            release = tree(b"packages.lock.json", json.dumps({"resolved": LOT}).encode())
+            fork = tree(b"build.ps1", b"dotnet pack -p:PackageVersion=" + AUTO.encode())
+            refs = {"refs/tags/v1.0.0": release, "refs/pull/42/head": fork}
+            unused = {LOT, AUTO, "7.0.0-pr1.1"}
+            c.protect(directory, REPO, refs, "Leaderboard.Contracts", unused)
+            self.assertEqual({"7.0.0-pr1.1"}, unused)
+            self.assertFalse((directory / "build.ps1").exists())
 
     def test_neither_missing_tokens_nor_unknown_owner_can_authorize_changes(self):
         for env in (
@@ -273,6 +313,84 @@ class RunTests(unittest.TestCase):
         with self.assertRaises(c.Incomplete):
             c.cleanup(self.api, NOW, apply=True)
         self.request.assert_not_called()
+
+    def test_pr_read_budget_retains_unchecked_open_previews(self):
+        self.retired.return_value = False
+        previews = {f"6.0.0-pr{i}.1": i for i in range(1, c.MAX_PR_CHECKS + 2)}
+        self.assertEqual([], c.select(self.api, previews, set(previews), NOW))
+        self.assertEqual(c.MAX_PR_CHECKS, self.retired.call_count)
+        self.request.assert_not_called()
+
+    def test_unresolved_lfs_references_prevent_all_deletions(self):
+        self.blobs.return_value = [({"file"}, b"version https://git-lfs.github.com/spec/v1\n")]
+        with self.assertRaises(c.Incomplete):
+            c.cleanup(self.api, NOW, apply=True)
+        self.request.assert_not_called()
+
+    def test_lot_e_uses_verified_successor_without_looking_up_a_pr(self):
+        self.blobs.return_value = [({"file"}, AUTO.encode())]
+        c.cleanup(self.api, NOW, apply=True)
+        self.retired.assert_not_called()
+        self.request.assert_called_once_with(self.api.path + "/versions/102", delete=True)
+
+
+class CommandLineTests(unittest.TestCase):
+    def setUp(self):
+        env = {
+            "GITHUB_REPOSITORY": REPO,
+            "GITHUB_TOKEN": "fixture-pkg",
+            "BOT_TOKEN": "fixture-read",
+        }
+        self.enterContext(patch.dict(os.environ, env, clear=True))
+        self.output = self.enterContext(redirect_stdout(io.StringIO()))
+        connection = self.enterContext(patch.object(c.http.client, "HTTPSConnection"))
+        self.transport = connection.return_value
+
+    @staticmethod
+    def response(body):
+        response = io.BytesIO(json.dumps(body).encode())
+        response.status = 200
+        return response
+
+    def test_entry_point_keeps_a_preview_without_a_stable_successor(self):
+        package = {
+            "name": "Leaderboard.Contracts",
+            "package_type": "nuget",
+            "repository": {"full_name": REPO},
+        }
+        previews = [
+            {
+                "id": 101,
+                "name": AUTO,
+                "created_at": "2024-01-01T00:00:00Z",
+                "updated_at": "2024-01-01T00:00:00Z",
+            }
+        ]
+        self.transport.getresponse.side_effect = [self.response(package), self.response(previews)]
+        with (
+            patch("sys.argv", ["cleanup.py", "--apply"]),
+            patch.object(c.subprocess, "run") as process,
+            self.assertRaises(SystemExit) as result,
+        ):
+            runpy.run_path(c.__file__, run_name="__main__")
+        self.assertEqual(0, result.exception.code)
+        self.assertIn("No mature previews", self.output.getvalue())
+        methods = [call.args[0] for call in self.transport.request.call_args_list]
+        self.assertEqual(["GET", "GET"], methods)
+        self.assertEqual(2, self.transport.close.call_count)
+        process.assert_not_called()
+
+    def test_failed_inventory_is_reported_without_echoing_credentials(self):
+        self.transport.getresponse.side_effect = OSError("fixture-read")
+        for args, expected in (([], 0), (["--apply"], 2)):
+            with patch("sys.argv", ["cleanup.py", *args]):
+                self.assertEqual(expected, c.main())
+        log = self.output.getvalue()
+        self.assertIn("Incomplete verification", log)
+        self.assertNotIn("fixture-read", log)
+        self.assertNotIn("fixture-pkg", log)
+        methods = [call.args[0] for call in self.transport.request.call_args_list]
+        self.assertEqual(["GET", "GET"], methods)
 
 
 if __name__ == "__main__":

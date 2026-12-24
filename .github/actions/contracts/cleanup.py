@@ -18,9 +18,9 @@ PACKAGES = {
     f"{ORG}/{app.lower()}-backend": f"{app}.Contracts"
     for app in ("Leaderboard", "Player", "Dungeon", "Combat", "Reward")
 }
-AUTO = re.compile(r"([1-9][0-9]*)\.0\.0-pr([1-9][0-9]*)\.[1-9][0-9]*")
-LOT_E = re.compile(r"([1-9][0-9]*)\.1\.0-e\.[1-9][0-9]*")
-REFERENCE = re.compile(rb"(?<![0-9])[1-9][0-9]*\.(?:0\.0-pr[1-9][0-9]*|1\.0-e)\.[1-9][0-9]*")
+AUTO = re.compile(r"([1-9]\d*)\.0\.0-pr([1-9]\d*)\.[1-9]\d*", re.ASCII)
+LOT_E = re.compile(r"([1-9]\d*)\.1\.0-e\.[1-9]\d*", re.ASCII)
+REFERENCE = re.compile(rb"(?<!\d)[1-9]\d*\.(?:0\.0-pr[1-9]\d*|1\.0-e)\.[1-9]\d*")
 SHA = re.compile(rb"[0-9a-f]{40}")
 MAX_DELETIONS = 5
 MAX_PR_CHECKS = 20
@@ -67,7 +67,7 @@ class GitHub:
         package = path == self.path or path.startswith(self.path + "/versions")
         if delete:
             require(
-                re.fullmatch(re.escape(self.path) + r"/versions/[1-9][0-9]*", path),
+                re.fullmatch(re.escape(self.path) + r"/versions/[1-9]\d*", path, re.ASCII),
                 "Unexpected deletion target",
             )
         token = self.package_token if package else self.read_token
@@ -298,7 +298,7 @@ def check_manifest(data, package, local_check):
         ):
             continue
         require(
-            re.fullmatch(r"\[?[0-9]+(?:\.[0-9]+){1,3}(?:-[a-zA-Z0-9.-]+)?\]?", version),
+            re.fullmatch(r"\[?\d+(?:\.\d+){1,3}(?:-[a-zA-Z0-9.-]+)?\]?", version, re.ASCII),
             "Unresolved, floating or ranged NuGet dependency",
         )
         yield version.strip("[]").lower()

@@ -18,10 +18,12 @@ from contract_versions import (
     SchemaMismatch,
 )
 
+DOCKERFILE = "Dockerfile.dev"
+
 # Change one literal attribute, preserving aliases, comments and project layout.
 REFERENCE = re.compile(r"<!--.*?-->|<PackageReference\b[^>]*>", re.DOTALL)
 PACK = re.compile(r"dotnet pack[ \t]+(\S+\.csproj)\b(?:\\\r?\n|[^&\\\r\n])*")
-OVERRIDE = re.compile(r"[ \t]+-p:PackageVersion=([^\s&]+)")
+OVERRIDE = re.compile(r"[ \t]-p:PackageVersion=([^\s&]+)")
 
 
 def api(path, method="GET", **fields):
@@ -56,44 +58,46 @@ def dependencies(files):
     return pins
 
 
+def edit(match, package, current, target):
+    tag = match[0]
+    if tag.startswith("<!--") or not re.search(rf'\bInclude="{re.escape(package)}"', tag):
+        return tag
+    return re.sub(
+        rf'\bVersion="(?:{re.escape(current)}|\[{re.escape(current)}\])"',
+        f'Version="[{target}]"',
+        tag,
+    )
+
+
+def pack(match, package, current, target):
+    if Path(match[1]).name != f"{package}.csproj":
+        return match[0]
+    command = match[0]
+    if old := OVERRIDE.search(command):
+        if old[1] != current:
+            raise ValueError(f"Dockerfile.dev is out of sync for {package}")
+        command = OVERRIDE.sub("", command)
+    # Stable builds inherit the version from the producer's release commit.
+    if not STABLE.fullmatch(target):
+        command = command.replace(match[1], f"{match[1]} -p:PackageVersion={target}", 1)
+    return command
+
+
 def update(files, package, current, target):
     """Update all consumer projects and the same project's local Compose pack step."""
 
-    def edit(match):
-        tag = match[0]
-        if tag.startswith("<!--") or not re.search(rf'\bInclude="{re.escape(package)}"', tag):
-            return tag
-        return re.sub(
-            rf'\bVersion="(?:{re.escape(current)}|\[{re.escape(current)}\])"',
-            f'Version="[{target}]"',
-            tag,
-        )
-
-    def pack(match):
-        if Path(match[1]).name != f"{package}.csproj":
-            return match[0]
-        command = match[0]
-        if old := OVERRIDE.search(command):
-            if old[1] != current:
-                raise ValueError(f"Dockerfile.dev is out of sync for {package}")
-            command = OVERRIDE.sub("", command)
-        # Stable builds inherit the version from the producer's release commit.
-        if not STABLE.fullmatch(target):
-            command = command.replace(match[1], f"{match[1]} -p:PackageVersion={target}", 1)
-        return command
-
     result = {}
     for path, text in files.items():
-        if path == "Dockerfile.dev":
-            updated = PACK.sub(pack, text)
+        if path == DOCKERFILE:
+            updated = PACK.sub(lambda m: pack(m, package, current, target), text)
         else:
-            updated = REFERENCE.sub(edit, text)
+            updated = REFERENCE.sub(lambda m: edit(m, package, current, target), text)
         if updated != text:
             result[path] = updated
     if (
-        "Dockerfile.dev" in files
-        and "Dockerfile.dev" not in result
-        and (not STABLE.fullmatch(target) or current in files["Dockerfile.dev"])
+        DOCKERFILE in files
+        and DOCKERFILE not in result
+        and (not STABLE.fullmatch(target) or current in files[DOCKERFILE])
     ):
         raise ValueError(f"Cannot identify the local pack command for {package}")
     if dependencies(files | result).get(package) != target:
@@ -162,23 +166,8 @@ def candidate(registry, package, current, requested_pr=None):
     return None
 
 
-def propose(repo, base, package, current, target, changes):
-    """One bot-owned branch per original pin. Never force-push or reopen a declined PR."""
-    if not os.environ.get("GH_TOKEN"):
-        raise ValueError("BOT_TOKEN is required to trigger CI on dependency PRs")
+def sync_branch(repo, base, branch, title, changes, pulls):
     root = f"repos/{repo}"
-    branch = f"automation/contracts/{package.lower()}-from-{current}"
-    title = f"build(deps): update {package} from {current} to {target}"
-    body = (
-        f"Passage de `{package}` de `{current}` à `{target}` depuis GitHub Packages.\n\n"
-        "Vérifier la CI et les changements du contrat avant fusion dans `dev`. "
-        "Les règles de revue habituelles s’appliquent."
-    )
-    pulls = api(f"{root}/pulls?state=all&base=dev&head={OWNER}:{branch}")
-    if pulls and pulls[0]["state"] != "open":
-        print(f"{branch}: proposal already closed")
-        return
-
     heads = api(f"{root}/git/matching-refs/heads/{branch}")
     previous = next((h["object"]["sha"] for h in heads if h["ref"] == f"refs/heads/{branch}"), None)
     if pulls and (
@@ -196,28 +185,50 @@ def propose(repo, base, package, current, target, changes):
     if api(f"{root}/git/ref/heads/dev")["object"]["sha"] != base:
         raise ValueError("dev moved during resolution, retry on the next run")
     if not previous or commit["commit"]["message"] != title or commit["parents"][0]["sha"] != base:
-        tree = api(
-            f"{root}/git/trees",
-            "POST",
-            base_tree=subprocess.check_output(
-                ["git", "rev-parse", "HEAD^{tree}"], text=True
-            ).strip(),
-            tree=[
-                {"path": path, "mode": "100644", "type": "blob", "content": text}
-                for path, text in changes.items()
-            ],
-        )
-        tip = api(
-            f"{root}/git/commits",
-            "POST",
-            tree=tree["sha"],
-            message=title,
-            parents=[base, previous] if previous else [base],
-        )["sha"]
-        if previous:
-            api(f"{root}/git/refs/heads/{branch}", "PATCH", sha=tip, force=False)
-        else:
-            api(f"{root}/git/refs", "POST", ref=f"refs/heads/{branch}", sha=tip)
+        publish_commit(root, branch, base, previous, title, changes)
+
+
+def publish_commit(root, branch, base, previous, title, changes):
+    tree = api(
+        f"{root}/git/trees",
+        "POST",
+        base_tree=subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
+        tree=[
+            {"path": path, "mode": "100644", "type": "blob", "content": text}
+            for path, text in changes.items()
+        ],
+    )
+    tip = api(
+        f"{root}/git/commits",
+        "POST",
+        tree=tree["sha"],
+        message=title,
+        parents=[base, previous] if previous else [base],
+    )["sha"]
+    if previous:
+        api(f"{root}/git/refs/heads/{branch}", "PATCH", sha=tip, force=False)
+    else:
+        api(f"{root}/git/refs", "POST", ref=f"refs/heads/{branch}", sha=tip)
+
+
+def propose(repo, base, package, current, target, changes):
+    """One bot-owned branch per original pin. Never force-push or reopen a declined PR."""
+    if not os.environ.get("GH_TOKEN"):
+        raise ValueError("BOT_TOKEN is required to trigger CI on dependency PRs")
+    root = f"repos/{repo}"
+    branch = f"automation/contracts/{package.lower()}-from-{current}"
+    title = f"build(deps): update {package} from {current} to {target}"
+    body = (
+        f"Passage de `{package}` de `{current}` à `{target}` depuis GitHub Packages.\n\n"
+        "Vérifier la CI et les changements du contrat avant fusion dans `dev`. "
+        "Les règles de revue habituelles s’appliquent."
+    )
+    pulls = api(f"{root}/pulls?state=all&base=dev&head={OWNER}:{branch}")
+    if pulls and pulls[0]["state"] != "open":
+        print(f"{branch}: proposal already closed")
+        return
+
+    sync_branch(repo, base, branch, title, changes, pulls)
     if not pulls:
         print(
             api(f"{root}/pulls", "POST", title=title, body=body, head=branch, base="dev")[
@@ -228,6 +239,12 @@ def propose(repo, base, package, current, target, changes):
         api(f"{root}/pulls/{pulls[0]['number']}", "PATCH", title=title, body=body)
 
 
+def consumer_files():
+    return {
+        str(p): p.read_bytes().decode() for p in [*Path(".").glob("*/*.csproj"), Path(DOCKERFILE)]
+    }
+
+
 def main():
     repo = os.environ["GITHUB_REPOSITORY"]
     if (
@@ -235,24 +252,26 @@ def main():
         or os.environ["GITHUB_REF"] != "refs/heads/dev"
     ):
         raise ValueError("Run from the owning repository's dev branch")
-    files = {
-        str(p): p.read_bytes().decode()
-        for p in [*Path(".").glob("*/*.csproj"), Path("Dockerfile.dev")]
-    }
+    files = consumer_files()
     pins = dependencies(files)
     request = os.environ.get("PREVIEW", "").strip()
     package, _, number = request.partition("#")
-    if request and (package not in pins or not re.fullmatch(r"[1-9][0-9]*", number)):
+    if request and (package not in pins or not re.fullmatch(r"[1-9]\d*", number, re.ASCII)):
         raise ValueError(
             "Use an existing dependency and producer PR number, e.g. Combat.Contracts#114"
         )
+    requested_pr = int(number) if request else None
+    if requested_pr:
+        pins = {package: pins[package]}
+    reconcile(repo, files, pins, requested_pr)
+
+
+def reconcile(repo, files, pins, requested_pr):
     registry = Registry()
     failures = []
     for name, current in pins.items():
-        if request and package != name:
-            continue
         try:
-            target = candidate(registry, name, current, int(number) if request else None)
+            target = candidate(registry, name, current, requested_pr)
             if target and target != current:
                 edits = update(files, name, current, target)
                 print(f"{name} {current} -> {target}: {sorted(edits)}")

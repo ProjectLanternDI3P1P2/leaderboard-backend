@@ -22,15 +22,17 @@ PRODUCERS = {
     for service in ("Combat", "Dungeon", "Leaderboard", "Player", "Reward")
 }
 
-MANAGED_TAG = re.compile(r"([1-9][0-9]*)\.(1\.0-(?:e|preview)|0\.0-preview)\.[1-9][0-9]*")
-PR = re.compile(r"([1-9][0-9]*)\.0\.0-pr([1-9][0-9]*)\.([1-9][0-9]*)")
+# NuGet version numbers and GitHub identifiers contain only ASCII digits.
+MANAGED_TAG = re.compile(r"([1-9]\d*)\.(1\.0-(?:e|preview)|0\.0-preview)\.[1-9]\d*", re.ASCII)
+PR = re.compile(r"([1-9]\d*)\.0\.0-pr([1-9]\d*)\.([1-9]\d*)", re.ASCII)
 # Explicit preview tags accept the existing non-PR labels. Only the documented preview conventions and
 # generated PR labels participate in automatic promotion.
 MANUAL = re.compile(
-    r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-"
-    r"(?!pr[0-9]+\.)[a-z][a-z0-9-]*\.[1-9][0-9]*"
+    r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)-"
+    r"(?!pr\d+\.)[a-z][a-z0-9-]*\.[1-9]\d*",
+    re.ASCII,
 )
-STABLE = re.compile(r"[1-9][0-9]*\.0\.0")
+STABLE = re.compile(r"[1-9]\d*\.0\.0", re.ASCII)
 MAX_BYTES = 16 * 1024 * 1024
 
 

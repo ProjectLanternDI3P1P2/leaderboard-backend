@@ -88,6 +88,19 @@ jobs:
       - name: Restore .NET tools
         run: dotnet tool restore
 
+      - name: Measure coverage of the shared contract action
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          COVERAGE_FILE: ${{ runner.temp }}/contracts.coverage
+        run: |
+          python3 -m venv "$RUNNER_TEMP/contract-tests"
+          python="$RUNNER_TEMP/contract-tests/bin/python"
+          "$python" -m pip install --only-binary=:all: coverage==7.10.7
+          "$python" -m coverage run --branch --include='.github/actions/contracts/*.py' \
+            -m unittest discover -s .github/actions/contracts
+          "$python" -m coverage report --omit='*/test_*.py' --fail-under=80
+          "$python" -m coverage xml -o coverage/contracts.xml
+
       # The SonarScanner for .NET ignores sonar-project.properties entirely — every
       # setting is passed here. Change /k: and /o: when cloning this template.
       #
@@ -107,6 +120,7 @@ jobs:
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.host.url="https://sonarcloud.io" \
             /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml \
+            /d:sonar.python.coverage.reportPaths=coverage/contracts.xml \
             /d:sonar.qualitygate.wait=true \
             /d:sonar.exclusions="**/Migrations/**" \
             /d:sonar.coverage.exclusions="**/DTO/**,scripts/**"

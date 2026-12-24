@@ -1,6 +1,6 @@
 import os
+import runpy
 import unittest
-from pathlib import Path
 from unittest.mock import Mock, patch
 
 import sync_contracts as sync
@@ -178,10 +178,7 @@ class Proposals(unittest.TestCase):
 class LocalCheckoutTests(unittest.TestCase):
     def test_promote_every_actual_consumer_in_memory(self):
         # The shared action executes in each caller's working tree.
-        files = {
-            str(p): p.read_bytes().decode()
-            for p in [*Path(".").glob("*/*.csproj"), Path("Dockerfile.dev")]
-        }
+        files = sync.consumer_files()
         pins = sync.dependencies(files)
         self.assertTrue(pins)
         for package, version in pins.items():
@@ -200,3 +197,136 @@ class LocalCheckoutTests(unittest.TestCase):
                 files.update(sync.update(files, package, version, target))
                 self.assertEqual(sync.dependencies(files)[package], target)
                 self.assertNotIn(f"PackageVersion={version}", files["Dockerfile.dev"])
+
+
+@patch.dict(
+    os.environ,
+    {
+        "GITHUB_REPOSITORY": REPO,
+        "GITHUB_REF": "refs/heads/dev",
+        "GITHUB_SHA": "devsha",
+        "DRY_RUN": "false",
+        "PREVIEW": "",
+    },
+)
+class AutomationTests(unittest.TestCase):
+    @patch.object(sync.subprocess, "check_output", return_value='{"sha":"abc"}')
+    def test_api_sends_json_without_credentials_in_argv(self, process):
+        self.assertEqual(sync.api("ref", "PATCH", force=False), {"sha": "abc"})
+        self.assertEqual(process.call_args.kwargs["input"], '{"force": false}')
+        self.assertEqual(
+            process.call_args.args[0], ["gh", "api", "--method", "PATCH", "ref", "--input", "-"]
+        )
+
+    @patch.object(sync, "consumer_files", return_value=files(PREVIEW))
+    @patch.object(sync, "Registry")
+    @patch.object(sync, "propose")
+    def test_dispatch_updates_only_the_requested_dependency(self, propose, registry, _):
+        os.environ["PREVIEW"] = PACKAGE + "#114"
+        registry.return_value.preview.return_value = "8.0.0-pr114.1"
+        sync.main()
+        propose.assert_called_once()
+        self.assertEqual(
+            propose.call_args.args[:5], (REPO, "devsha", PACKAGE, PREVIEW, "8.0.0-pr114.1")
+        )
+        self.assertEqual(
+            sync.dependencies(propose.call_args.args[-1])["Dungeon.Contracts"], PREVIEW
+        )
+
+    @patch.object(sync, "consumer_files", return_value=files(PREVIEW))
+    @patch.object(sync, "candidate", side_effect=[STABLE, None])
+    @patch.object(sync, "propose")
+    def test_dry_run_never_writes(self, propose, candidate, _):
+        os.environ["DRY_RUN"] = "true"
+        sync.main()
+        propose.assert_not_called()
+        self.assertEqual(candidate.call_count, 2)
+
+    @patch.object(sync, "consumer_files", return_value=files(PREVIEW))
+    @patch.object(sync, "candidate", side_effect=[ValueError("pending"), "8.0.0"])
+    @patch.object(sync, "propose")
+    def test_missing_package_does_not_block_independent_proposal(self, propose, candidate, _):
+        with self.assertRaisesRegex(SystemExit, "Combat.Contracts"):
+            sync.main()
+        self.assertEqual(candidate.call_count, 2)
+        self.assertEqual(propose.call_args.args[2], "Dungeon.Contracts")
+
+    @patch.object(sync, "consumer_files", return_value=files(PREVIEW))
+    def test_cannot_dispatch_on_other_branches_or_install_new_dependencies(self, _):
+        os.environ["PREVIEW"] = "Other.Contracts#123"
+        with self.assertRaisesRegex(ValueError, "existing dependency"):
+            sync.main()
+        os.environ["GITHUB_REF"] = "refs/heads/feature"
+        with self.assertRaisesRegex(ValueError, "dev branch"):
+            sync.main()
+
+    @patch.object(sync, "api")
+    def test_update_refreshes_the_bot_branch_without_force_or_duplicate_pr(self, api):
+        os.environ["GH_TOKEN"] = "test"
+        title = f"build(deps): update {PACKAGE} from {PREVIEW} to 8.0.0-pr12.7"
+        pull = {
+            "number": 21,
+            "state": "open",
+            "title": title,
+            "head": {"sha": "last", "repo": {"full_name": REPO}},
+        }
+        ref = {"ref": "refs/heads/" + BRANCH, "object": {"sha": "last"}}
+        commit = {
+            "author": {"login": "bot"},
+            "commit": {"message": title},
+            "parents": [{"sha": "old"}],
+        }
+        api.side_effect = [
+            [pull],
+            [ref],
+            commit,
+            {"login": "bot"},
+            {"object": {"sha": "devsha"}},
+            {"sha": "tree"},
+            {"sha": "tip"},
+            {},
+            {},
+        ]
+        sync.propose(REPO, "devsha", PACKAGE, PREVIEW, STABLE, {PROJECT: "edited"})
+        writes = [c for c in api.call_args_list if len(c.args) > 1]
+        self.assertEqual(writes[1].kwargs["parents"], ["devsha", "last"])
+        self.assertEqual(writes[2].kwargs, {"sha": "tip", "force": False})
+        self.assertEqual(writes[3].args, (f"repos/{REPO}/pulls/21", "PATCH"))
+
+    def test_unsupported_project_versions_and_pack_drift_fail_closed(self):
+        data = files(PREVIEW)
+        data["Dockerfile.dev"] = "RUN dotnet pack Unrelated.csproj"
+        with self.assertRaises(ValueError):
+            sync.update(data, PACKAGE, PREVIEW, "8.0.0-pr42.1")
+        broken = files("*")
+        with self.assertRaises(ValueError):
+            sync.dependencies(broken)
+
+    @patch.object(sync.subprocess, "check_output", return_value='{"truncated": true}')
+    def test_incomplete_git_tree_cannot_validate_an_upgrade(self, process):
+        with self.assertRaisesRegex(ValueError, "Incomplete contract tree"):
+            sync.contract_tree(REPO, PACKAGE, "revision")
+        self.assertIsNone(process.call_args.kwargs["input"])
+
+    def test_malformed_proposal_cannot_replace_a_pin_or_downgrade(self):
+        registry = Mock()
+        registry.preview.return_value = "7.0.0-pr15.3"
+        with self.assertRaisesRegex(ValueError, "No newer"):
+            sync.candidate(registry, PACKAGE, STABLE, 15)
+        with self.assertRaisesRegex(ValueError, "update all references"):
+            sync.update({}, PACKAGE, PREVIEW, STABLE)
+
+    @patch.object(sync, "api")
+    def test_no_bot_token_and_stale_pull_head_block_writes(self, api):
+        os.environ["GH_TOKEN"] = ""
+        with self.assertRaisesRegex(ValueError, "BOT_TOKEN"):
+            sync.propose(REPO, "devsha", PACKAGE, PREVIEW, STABLE, {})
+        api.assert_not_called()
+        api.return_value = []
+        with self.assertRaisesRegex(ValueError, "Unexpected PR head"):
+            sync.sync_branch(REPO, "base", BRANCH, "title", {}, [{"head": {"sha": "moved"}}])
+
+    def test_cli_rejects_an_untrusted_fork(self):
+        os.environ["GITHUB_REPOSITORY"] = "elsewhere/dungeon-backend"
+        with self.assertRaisesRegex(ValueError, "owning repository"):
+            runpy.run_path(sync.__file__, run_name="__main__")

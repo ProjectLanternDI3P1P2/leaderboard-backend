@@ -139,34 +139,64 @@ Elle a été publiée depuis le commit [`{commit[:10]}`](https://github.com/{rep
         api(f"{path}/comments/{old['id']}", "-X", "PATCH", "-f", "body=" + body)
 
 
+def current_checkout(event, repository, head):
+    """Reject untrusted inputs and quietly skip superseded workflow runs."""
+    pr = event.get("pull_request")
+    if not pr:
+        if os.environ["GITHUB_EVENT_NAME"] != "push" or os.environ["GITHUB_SHA"] != head:
+            raise ValueError("Expected checkout of the pushed tag")
+        return True
+    if (
+        pr["head"]["repo"]["full_name"] != repository
+        or pr["base"]["ref"] != "dev"
+        or pr["user"]["type"] != "User"
+        or event["sender"]["type"] != "User"
+    ):
+        raise ValueError("Expected a human-authored internal PR to dev")
+    current = api(f"repos/{repository}/pulls/{pr['number']}")
+    return (
+        current["state"] == "open"
+        and current["base"]["ref"] == "dev"
+        and current["head"]["sha"] == head == pr["head"]["sha"]
+    )
+
+
+def publish(project, head, result):
+    env = os.environ
+    package = Path(env["RUNNER_TEMP"], "preview", f"{project}.{result.version}.nupkg")
+    verified = inspect_package(package.read_bytes(), project, result.version)
+    verify(verified, project, head, result.digest)
+    status = subprocess.call(
+        [
+            "dotnet",
+            "nuget",
+            "push",
+            str(package),
+            "--source",
+            FEED,
+            "--api-key",
+            env["GITHUB_TOKEN"],
+        ],
+        cwd=env["RUNNER_TEMP"],
+    )
+    if status:
+        raise SystemExit("Failed to publish the contracts preview")
+
+
 def main(action):
     env = os.environ
     repository = env["GITHUB_REPOSITORY"]
     project = project_for(repository)
     event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
-    pr = event.get("pull_request")
     head = git("rev-parse", "HEAD").decode().strip()
-    if pr:
-        if (
-            pr["head"]["repo"]["full_name"] != repository
-            or pr["base"]["ref"] != "dev"
-            or pr["user"]["type"] != "User"
-            or event["sender"]["type"] != "User"
-        ):
-            raise ValueError("Expected a human-authored internal PR to dev")
-        current = api(f"repos/{repository}/pulls/{pr['number']}")
-        if (
-            current["state"] != "open"
-            or current["base"]["ref"] != "dev"
-            or current["head"]["sha"] != head
-            or head != pr["head"]["sha"]
-        ):
-            return
-        if action == "comment":
-            comment(repository, project, pr["number"], env["VERSION"], env["COMMIT"])
-            return
-    elif env["GITHUB_EVENT_NAME"] != "push" or env["GITHUB_SHA"] != head:
-        raise ValueError("Expected checkout of the pushed tag")
+    if not current_checkout(event, repository, head):
+        return
+    pr = event.get("pull_request")
+    if action == "comment":
+        if not pr:
+            raise ValueError("Cannot comment without a PR")
+        comment(repository, project, pr["number"], env["VERSION"], env["COMMIT"])
+        return
 
     result = plan(
         Registry(), project, head, pr, int(env["GITHUB_RUN_NUMBER"]), env["GITHUB_REF_NAME"]
@@ -175,24 +205,7 @@ def main(action):
         print("No contracts preview needed.")
         return
     if action == "publish" and not result.published:
-        package = Path(env["RUNNER_TEMP"], "preview", f"{project}.{result.version}.nupkg")
-        verified = inspect_package(package.read_bytes(), project, result.version)
-        verify(verified, project, head, result.digest)
-        status = subprocess.call(
-            [
-                "dotnet",
-                "nuget",
-                "push",
-                str(package),
-                "--source",
-                FEED,
-                "--api-key",
-                env["GITHUB_TOKEN"],
-            ],
-            cwd=env["RUNNER_TEMP"],
-        )
-        if status:
-            raise SystemExit("Failed to publish the contracts preview")
+        publish(project, head, result)
 
     with open(env["GITHUB_OUTPUT"], "a") as output:
         print(

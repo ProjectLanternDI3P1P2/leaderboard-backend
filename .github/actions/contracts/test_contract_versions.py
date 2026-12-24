@@ -1,4 +1,4 @@
-"""Offline NuGet fixtures. Run python3 -B -m unittest discover -s .github/scripts."""
+"""Offline NuGet fixtures. Run python3 -B -m unittest discover -s .github/actions/contracts."""
 
 import io
 import json
@@ -9,10 +9,13 @@ import zipfile
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
+import contract_versions
 from contract_versions import (
     BASE,
+    MANAGED_TAG,
     MANUAL,
     OWNER,
+    PR,
     PRODUCERS,
     Registry,
     RegistryError,
@@ -42,8 +45,11 @@ def archive(package=PACKAGE, version=PREVIEW, **overrides):
       </metadata>
     </package>"""
     result = io.BytesIO()
-    with zipfile.ZipFile(result, "w") as data:
-        data.writestr(package + ".nuspec", manifest)
+    with zipfile.ZipFile(result, "w", compression=zipfile.ZIP_DEFLATED) as data:
+        data.writestr(
+            overrides.get("filename", package + ".nuspec"),
+            overrides.get("xml", manifest),
+        )
         if overrides.get("library", True):
             data.writestr(f"lib/net10.0/{package}.dll", overrides.get("dll", b"MZfixture"))
         for path, body in overrides.get("sources", {"proto/score.proto": SOURCE}).items():
@@ -82,6 +88,52 @@ class VersionsTest(unittest.TestCase):
             self.registry._indexes.clear()
             self.assertEqual(self.registry.stable(PACKAGE, version), STABLE)
 
+    def test_only_ascii_digits_are_accepted_in_nuget_versions_and_github_numbers(self):
+        for pattern, version in (
+            (MANAGED_TAG, "5.1.0-e.1\u0660"),
+            (MANAGED_TAG, "6.0.0-preview.2\uff11"),
+            (MANUAL, "2.3\u0664.1-review.8"),
+            (PR, "6.0.0-pr9\u0664.4"),
+            (PR, "6.0.0-pr94.4\uff10"),
+            (contract_versions.STABLE, "6\u0660.0.0"),
+        ):
+            with self.subTest(version=version):
+                self.assertIsNone(pattern.fullmatch(version))
+                self.assertIsNone(self.registry.stable(PACKAGE, version))
+                with self.assertRaises(RegistryError):
+                    self.registry.package(PACKAGE, version)
+        self.registry._get.assert_not_called()
+
+    def test_oversized_pin_is_rejected_before_fetching_the_registry(self):
+        pin = "6.0.0-pr94." + "9" * 128
+        with self.assertRaises(RegistryError):
+            self.registry.stable(PACKAGE, pin)
+        self.registry._get.assert_not_called()
+
+    def test_archive_and_uncompressed_content_have_independent_size_limits(self):
+        packed = archive(sources={"proto/large.proto": b"x" * 4096})
+        with (
+            patch.object(contract_versions, "MAX_BYTES", len(packed) - 1),
+            self.assertRaisesRegex(RegistryError, "Oversized NuGet package"),
+        ):
+            inspect_package(packed, PACKAGE, PREVIEW)
+        with (
+            patch.object(contract_versions, "MAX_BYTES", len(packed)),
+            self.assertRaisesRegex(RegistryError, "oversized NuGet archive"),
+        ):
+            inspect_package(packed, PACKAGE, PREVIEW)
+
+    def test_manifest_and_repository_must_be_present_and_unambiguous(self):
+        identity = f"<id>{PACKAGE}</id><version>{PREVIEW}</version>"
+        for manifest in (
+            "<package/>",
+            "<package><metadata/><metadata/></package>",
+            f"<package><metadata>{identity}</metadata></package>",
+            f"<package><metadata>{identity}<repository/><repository/></metadata></package>",
+        ):
+            with self.subTest(xml=manifest), self.assertRaises(RegistryError):
+                inspect_package(archive(xml=manifest), PACKAGE, PREVIEW)
+
     def test_existing_lot_and_pr_previews_target_the_same_stable_major(self):
         pr = "6.0.0-pr94.4"
         self.publish(["5.0.0", "7.0.0", pr, STABLE, PREVIEW])
@@ -96,7 +148,9 @@ class VersionsTest(unittest.TestCase):
             with self.subTest(package=package):
                 self.publish([PREVIEW, STABLE], package)
                 self.feed[package_path(package, STABLE)] = archive(
-                    package, STABLE, url=f"https://github.com/{OWNER}/{PRODUCERS[package]}"
+                    package,
+                    STABLE,
+                    url=f"https://github.com/{OWNER}/{PRODUCERS[package]}",
                 )
                 self.assertEqual(self.registry.stable(package, PREVIEW), STABLE)
 
@@ -108,7 +162,13 @@ class VersionsTest(unittest.TestCase):
         self.registry._get.assert_called_once_with("leaderboard.contracts/index.json")
 
     def test_stable_and_unrelated_versions_are_not_promotion_requests(self):
-        for version in (STABLE, "5.0.0-e.1", "6.0.0-beta.3", "6.0.0-pr94.0", "6.0.0-pr94.2+local"):
+        for version in (
+            STABLE,
+            "5.0.0-e.1",
+            "6.0.0-beta.3",
+            "6.0.0-pr94.0",
+            "6.0.0-pr94.2+local",
+        ):
             self.assertIsNone(self.registry.stable(PACKAGE, version))
         for invalid in (0, -1, True):
             with self.assertRaises(RegistryError):
@@ -153,6 +213,7 @@ class VersionsTest(unittest.TestCase):
         self.publish([PREVIEW, STABLE])
         for invalid in (
             b"not a package",
+            archive(filename="Other.Contracts.nuspec"),
             archive(id="Other.Contracts"),
             archive(version_id="5.1.0-e.1"),
             archive(url="https://github.com/other/leaderboard-backend.git"),
@@ -164,6 +225,7 @@ class VersionsTest(unittest.TestCase):
             archive(sources={}),
             archive(sources={"proto/score.proto": b""}),
             archive(sources={"../score.proto": SOURCE}),
+            archive(sources={"other/score.proto": SOURCE}),
             archive(sources={"proto/a.proto": SOURCE, "proto/A.proto": SOURCE}),
         ):
             self.feed[package_path(PACKAGE, PREVIEW)] = invalid
@@ -172,13 +234,38 @@ class VersionsTest(unittest.TestCase):
             self.assertNotIsInstance(failure.exception, SchemaMismatch)
 
     def test_invalid_index_is_distinct_from_an_unreleased_version(self):
-        for payload in (b"{}", b"html", b'{"versions":"6.0.0"}', b'{"versions":[null]}'):
+        for payload in (
+            b"{}",
+            b"html",
+            b'{"versions":"6.0.0"}',
+            b'{"versions":[null]}',
+        ):
             self.feed["leaderboard.contracts/index.json"] = payload
             with self.assertRaises(RegistryError):
                 self.registry.stable(PACKAGE, PREVIEW)
 
 
 class TransportTest(unittest.TestCase):
+    def test_network_failure_does_not_disclose_the_signed_redirect(self):
+        registry = Registry()
+        registry._opener.open = Mock(side_effect=TimeoutError("temporary signed download URL"))
+        with (
+            patch.dict(os.environ, GITHUB_TOKEN=secrets.token_urlsafe()),
+            self.assertRaises(RegistryError) as failure,
+        ):
+            registry.versions(PACKAGE)
+        self.assertEqual(str(failure.exception), "NuGet request failed.")
+
+    def test_response_size_limit_is_enforced_before_decoding(self):
+        registry = Registry()
+        registry._opener.open = Mock(return_value=io.BytesIO(b'{"versions":[]}'))
+        with (
+            patch.dict(os.environ, GITHUB_TOKEN=secrets.token_urlsafe()),
+            patch.object(contract_versions, "MAX_BYTES", 10),
+            self.assertRaisesRegex(RegistryError, "response exceeds"),
+        ):
+            registry.versions(PACKAGE)
+
     def test_only_the_initial_request_is_authenticated(self):
         registry = Registry()
         registry._opener.open = Mock(return_value=io.BytesIO(b'{"versions":[]}'))
