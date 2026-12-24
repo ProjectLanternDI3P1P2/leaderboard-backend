@@ -18,5 +18,9 @@ public sealed class HeroXpAward
     public long Amount { get; set; }
     public long TotalXpAfter { get; set; }
     public DateTimeOffset OccurredAt { get; set; }
+
+    // Historical credits lack the original write time and curve version.
+    public DateTimeOffset? CreditedAt { get; set; }
+    public int? CurveVersion { get; set; }
     public DateTimeOffset? PublishedAt { get; set; }
 }

@@ -1,5 +1,7 @@
 # Leaderboard Backend
 
+[Classement, périodes et succès du lot B](docs/statistics-ranking.md)
+
 **Démarrage local : [guide rapide en français](docs/demarrage-local.md).**
 
 **Collecte d'événements et contrats producteurs : [index collection](docs/collection/README.md).**
@@ -404,3 +406,7 @@ Le consommateur et le stockage MongoDB proviennent de la PR #10 ; la projection
 PostgreSQL et sa reconstruction proviennent de la PR #14.
 Voir [décisions de fusion](docs/collection/integration-pr-10-14.md) et
 [configuration](docs/deployment-configuration.md).
+
+## Statistics foundation (projection v8)
+
+See the [rollout, fact views, coverage and reconciliation checks](docs/statistics-foundation.md) before applying the StatisticsFoundation migration. Plan for one full replay of the retained event history.

@@ -14,6 +14,15 @@
   ],
   "fixtures": [
     {
+      "id": "dungeon-progress-recorded",
+      "status": "proposed",
+      "description": "Individual dungeon level after a victory.",
+      "file": "dungeon-progress-recorded.json",
+      "routingKey": "player.dungeon-progress-recorded.v1",
+      "expected": "valid",
+      "tags": []
+    },
+    {
       "id": "player-account-deleted",
       "status": "proposed",
       "description": "Account anonymized; the historical player ID is retained.",

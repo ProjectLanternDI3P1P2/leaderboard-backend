@@ -25,6 +25,8 @@ public sealed class HeroXpAwardConfiguration : IEntityTypeConfiguration<HeroXpAw
         builder.Property(award => award.Amount).HasColumnName("amount");
         builder.Property(award => award.TotalXpAfter).HasColumnName("total_xp_after");
         builder.Property(award => award.OccurredAt).HasColumnName("occurred_at");
+        builder.Property(award => award.CreditedAt).HasColumnName("credited_at");
+        builder.Property(award => award.CurveVersion).HasColumnName("curve_version");
         builder.Property(award => award.PublishedAt).HasColumnName("published_at");
         builder.HasIndex(award => new
         {

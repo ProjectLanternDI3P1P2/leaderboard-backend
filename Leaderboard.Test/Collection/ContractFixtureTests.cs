@@ -77,6 +77,7 @@ public class ContractFixtureTests
             "combat.consumable-used.v1",
             "combat.combat-completed.v1",
             "player.hero-created.v1",
+            "player.dungeon-progress-recorded.v1",
             "player.account-deleted.v1",
             "player.game-session-participant-joined.v1",
             "player.game-session-participant-left.v1",
@@ -217,6 +218,23 @@ public class ContractFixtureTests
             .Validate(Message("missing-mana"))
             .Should()
             .Contain(x => x.Contains("mana_spent"));
+    }
+
+    [Fact]
+    public void LevelUp_AcceptsLegacyOrPositiveCurveVersion()
+    {
+        var message = Message("level-up");
+        message.LevelUp.HasCurveVersion.Should().BeFalse();
+        GameEventContract.Validate(message).Should().BeEmpty();
+
+        message.LevelUp.CurveVersion = 1;
+        GameEventContract.Validate(message).Should().BeEmpty();
+
+        message.LevelUp.CurveVersion = 0;
+        GameEventContract
+            .Validate(message)
+            .Should()
+            .Contain(error => error.Contains("curve_version"));
     }
 
     [Fact]

@@ -68,6 +68,7 @@ public static class PlayerActionAggregator
 
         return new WarehouseDelta(players, perAction)
         {
+            Facts = heroStatisticsVersion >= HeroCounterDefinition.FactVersion ? all : [],
             HeroCounters = heroCounters,
             Participations =
                 heroStatisticsVersion >= HeroCounterDefinition.MatchVersion

@@ -159,6 +159,8 @@ public sealed class RabbitMqXpAwardPublisher(
             NewLevel = (uint)award.NewLevel!.Value,
             XpAwardId = xp.MessageId,
         };
+        if (award.CurveVersion is int version)
+            level.LevelUp.CurveVersion = checked((uint)version);
         yield return level;
     }
 }

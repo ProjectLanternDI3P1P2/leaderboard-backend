@@ -202,10 +202,41 @@ public sealed class HeroRankingController(
     }
 
     [HttpGet("players/{playerId}/heroes/{heroId}/statistics")]
-    public async Task<IActionResult> GetHeroStatistics(
+    public Task<IActionResult> GetHeroStatistics(
         string playerId,
         string heroId,
         [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer,
+        CancellationToken cancellationToken
+    ) =>
+        ReadOwnedAsync(
+            playerId,
+            heroId,
+            authenticatedPlayer,
+            queries.GetStatisticsAsync,
+            cancellationToken
+        );
+
+    [HttpGet("players/{playerId}/heroes/{heroId}/achievements")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> GetHeroAchievements(
+        string playerId,
+        string heroId,
+        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer,
+        CancellationToken cancellationToken
+    ) =>
+        ReadOwnedAsync(
+            playerId,
+            heroId,
+            authenticatedPlayer,
+            queries.GetAchievementsAsync,
+            cancellationToken
+        );
+
+    private async Task<IActionResult> ReadOwnedAsync<T>(
+        string playerId,
+        string heroId,
+        string? authenticatedPlayer,
+        Func<string, CancellationToken, Task<T>> read,
         CancellationToken cancellationToken
     )
     {
@@ -222,9 +253,7 @@ public sealed class HeroRankingController(
             cancellationToken
         ) switch
         {
-            HeroOwnership.Owned => Ok(
-                await queries.GetStatisticsAsync(playerHeroId.ToString("D"), cancellationToken)
-            ),
+            HeroOwnership.Owned => Ok(await read(playerHeroId.ToString("D"), cancellationToken)),
             HeroOwnership.Denied => StatusCode(StatusCodes.Status403Forbidden),
             _ => StatusCode(StatusCodes.Status503ServiceUnavailable),
         };

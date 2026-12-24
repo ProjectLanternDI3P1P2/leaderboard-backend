@@ -108,6 +108,9 @@ public sealed class PostgresWarehouseBatch(
 
     public async Task ApplyAsync(WarehouseDelta delta, CancellationToken cancellationToken)
     {
+        if (delta.Facts.Count > 0)
+            await StageActionFactsAsync(delta.Facts, cancellationToken);
+
         if (delta.Players.Count > 0)
         {
             await using NpgsqlCommand players = CreateCommand(ApplyPlayersSql);
@@ -202,6 +205,59 @@ public sealed class PostgresWarehouseBatch(
             );
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
+    }
+
+    // One fact per hero and message, independent of the player-level deduplication.
+    // Send a single parameter for the batch, including nullable columns on mixed events.
+    private Task<int> StageActionFactsAsync(
+        IReadOnlyList<PlayerAction> actions,
+        CancellationToken token
+    )
+    {
+        var facts = actions
+            .Where(a => a.Context != null && a.HeroId != null)
+            .Select(a => new
+            {
+                message_id = a.MessageId,
+                transaction_id = a.Context!.TransactionId,
+                schema_version = a.Context.SchemaVersion,
+                received_at = a.Context.ReceivedAt,
+                occurred_at = a.OccurredAt,
+                player_id = a.PlayerId,
+                hero_id = a.HeroId,
+                action_type = a.ActionType,
+                action_unit = a.Context.Unit,
+                value = a.Value,
+                game_session_id = a.Context.SessionId,
+                dungeon_id = a.Participation?.DungeonId,
+                initial_floor = a.Context.InitialFloor,
+                party_size = a.PartySize > 0 ? (int?)a.PartySize : null,
+                is_creator = a.Context.IsCreator,
+                leave_reason = a.Context.LeaveReason,
+                award_id = a.Context.AwardId,
+                won = a.Participation?.Won,
+                abandoned = a.Participation?.Abandoned,
+                final_floor = a.Participation?.FinalFloor,
+                evidence = a.EvidenceJson is null
+                    ? null
+                    : System.Text.Json.JsonSerializer.Deserialize<object>(a.EvidenceJson),
+            });
+        string json = System.Text.Json.JsonSerializer.Serialize(facts);
+        return dbContext.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO warehouse_action_facts
+                (generation_id, message_id, transaction_id, schema_version, received_at, occurred_at,
+                 player_id, hero_id, action_type, action_unit, value, game_session_id, dungeon_id,
+                 initial_floor, party_size, is_creator, leave_reason, award_id, won, abandoned, final_floor, evidence)
+            SELECT {generationId}, f.* FROM jsonb_to_recordset({json}::jsonb) AS f(
+                message_id uuid, transaction_id uuid, schema_version int, received_at timestamptz,
+                occurred_at timestamptz, player_id text, hero_id text, action_type text,
+                action_unit text, value numeric, game_session_id uuid, dungeon_id uuid,
+                initial_floor bigint, party_size int, is_creator boolean, leave_reason int,
+                award_id uuid, won boolean, abandoned boolean, final_floor bigint, evidence jsonb)
+            """,
+            token
+        );
     }
 
     private Task<int> StageParticipationsAsync(
