@@ -1,0 +1,41 @@
+name: Lantern contract lifecycle
+description: Verify, publish and consume the official NuGet contracts of a Lantern service.
+inputs:
+  operation:
+    description: One of plan, publish, comment, sync, audit, cleanup or test.
+    required: true
+outputs:
+  build:
+    description: Whether the preview needs a new package.
+    value: ${{ steps.run.outputs.build }}
+  version:
+    description: Published or planned NuGet version.
+    value: ${{ steps.run.outputs.version }}
+  project:
+    description: Project owned by the calling repository.
+    value: ${{ steps.run.outputs.project }}
+  digest:
+    description: Fingerprint of the versioned contract sources.
+    value: ${{ steps.run.outputs.digest }}
+  commit:
+    description: Source commit recorded by NuGet.
+    value: ${{ steps.run.outputs.commit }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        OPERATION: ${{ inputs.operation }}
+      run: |
+        set -euo pipefail
+        case "$OPERATION" in
+          plan|publish|comment) python3 -B "$GITHUB_ACTION_PATH/preview.py" "$OPERATION" ;;
+          sync) python3 -B "$GITHUB_ACTION_PATH/sync_contracts.py" ;;
+          audit) python3 -B "$GITHUB_ACTION_PATH/cleanup.py" ;;
+          cleanup)
+            [[ "$GITHUB_REF" == refs/heads/dev && "$GITHUB_EVENT_NAME" == schedule ]]
+            python3 -B "$GITHUB_ACTION_PATH/cleanup.py" --apply ;;
+          test) python3 -B -m unittest discover -s "$GITHUB_ACTION_PATH" ;;
+          *) echo "Unsupported contract operation" >&2; exit 1 ;;
+        esac
