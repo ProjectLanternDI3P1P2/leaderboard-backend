@@ -79,12 +79,10 @@ public sealed partial class HeroRankingQueries(
         // The authenticated player's identity is represented by the Player route alias.
         List<HeroRankingEntry> matching = Search(RankWithTrend(data, heroClass, sort), search)
             .Select(entry =>
-                playerId is not null && entry.PlayerId == playerId
-                    ? entry with
-                    {
-                        PlayerId = "me",
-                    }
-                    : entry
+                entry with
+                {
+                    PlayerId = playerId is not null && entry.PlayerId == playerId ? "me" : null,
+                }
             )
             .ToList();
 
