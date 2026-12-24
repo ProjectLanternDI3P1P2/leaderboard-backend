@@ -12,12 +12,28 @@ internal static class ContextContract
     private const string Outcome = "outcome";
     private const string Transition = "transition_seq";
 
-    internal static bool IsValid(ContextRecord record, string route)
+    internal static bool IsValid(TypedContext context, string eventType)
+    {
+        try
+        {
+            return IsValid(CollectionRecords.WriteContext(context), eventType);
+        }
+        catch (Exception ex)
+            when (ex is InvalidOperationException or ArgumentException or FormatException)
+        {
+            return false;
+        }
+    }
+
+    internal static bool IsValid(ContextRecord record, string route) =>
+        IsValid(record.RecordJson, route);
+
+    private static bool IsValid(string jsonText, string route)
     {
         try
         {
             using var json = JsonDocument.Parse(
-                record.RecordJson,
+                jsonText,
                 new JsonDocumentOptions { MaxDepth = 10, AllowDuplicateProperties = false }
             );
             var row = json.RootElement;

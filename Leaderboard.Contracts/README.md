@@ -144,3 +144,9 @@ déployer le support d'un nouveau type côté Leaderboard avant que les producte
 Les fiches des cinq services, leurs routes et les fixtures sont dans le
 [catalogue de collecte](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/tree/main/docs/collection).
 Les règles d'accès suivent la [documentation GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry).
+
+## Événements détaillés
+
+Les producteurs renseignent directement `GameEventEnvelope.TypedEvidence` (champ 40) et `TypedContext` (champ 41). Les variantes des `oneof` déterminent le code de l’événement. Les effets d’objet utilisent des centièmes signés et les montants comptables conservent leurs unités mineures entières. R06 peut omettre la partie si l’équipement change hors donjon.
+
+`CollectionRecords` assure la conversion à la frontière du stockage JSONB. Un champ inconnu dans l’outbox provoque un échec de conversion pour éviter une perte silencieuse. Les champs historiques 38 et 39 restent lisibles pour le rejeu des messages archivés. Déployer le consommateur avant les producteurs. Vérifier `GameEventContract.Validate` après toute construction et conserver le corps AMQP original.

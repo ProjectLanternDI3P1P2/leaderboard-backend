@@ -105,6 +105,41 @@ internal static class EvidenceContract
         ["R15"] = ["refill_id", "stacks"],
     };
 
+    internal static bool IsValid(TypedEvidenceBatch batch, ProducerSquad squad)
+    {
+        if ((squad == ProducerSquad.Combat) != batch.HasCombatId || batch.Records.Count == 0)
+            return false;
+        try
+        {
+            foreach (var record in batch.Records)
+            {
+                using var doc = JsonDocument.Parse(CollectionRecords.WriteEvidence(record));
+                if (
+                    !ValidRow(
+                        doc.RootElement,
+                        batch.RunId,
+                        batch.HeroId,
+                        batch.PlayerId,
+                        batch.CombatId,
+                        squad
+                    )
+                )
+                    return false;
+            }
+            return true;
+        }
+        catch (Exception e)
+            when (e
+                    is JsonException
+                        or InvalidOperationException
+                        or FormatException
+                        or ArgumentException
+            )
+        {
+            return false;
+        }
+    }
+
     internal static bool IsValid(EvidenceBatch batch, ProducerSquad squad)
     {
         if ((squad == ProducerSquad.Combat) != batch.HasCombatId)
@@ -118,7 +153,17 @@ internal static class EvidenceContract
             var rows = document.RootElement;
             return rows.ValueKind == JsonValueKind.Array
                 && rows.GetArrayLength() > 0
-                && rows.EnumerateArray().All(row => ValidRow(row, batch, squad));
+                && rows.EnumerateArray()
+                    .All(row =>
+                        ValidRow(
+                            row,
+                            batch.RunId,
+                            batch.HeroId,
+                            batch.PlayerId,
+                            batch.CombatId,
+                            squad
+                        )
+                    );
         }
         catch (Exception e)
             when (e is JsonException or InvalidOperationException or FormatException)
@@ -127,7 +172,14 @@ internal static class EvidenceContract
         }
     }
 
-    private static bool ValidRow(JsonElement row, EvidenceBatch batch, ProducerSquad squad)
+    private static bool ValidRow(
+        JsonElement row,
+        string runId,
+        string heroId,
+        string playerId,
+        string combatId,
+        ProducerSquad squad
+    )
     {
         if (
             row.ValueKind != JsonValueKind.Object
@@ -140,8 +192,11 @@ internal static class EvidenceContract
             !fields.All(name =>
                 row.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null
             )
-            || !row.TryGetProperty("run_id", out var run)
-            || run.GetString() != batch.RunId
+            || (
+                row.TryGetProperty("run_id", out var run)
+                    ? run.GetString() != runId
+                    : kind != "R06" || runId.Length != 0
+            )
             || !row.TryGetProperty("occurred_at", out var time)
             || time.ValueKind != JsonValueKind.String
             || !ValidValues(row)
@@ -151,12 +206,14 @@ internal static class EvidenceContract
             return false;
         if (kind is "C04" or "R02" or "R07" && row.GetProperty(Quantity).GetInt64() < 1)
             return false;
-        return MatchesScope(row, batch, squad, kind[0]);
+        return MatchesScope(row, heroId, playerId, combatId, squad, kind[0]);
     }
 
     private static bool MatchesScope(
         JsonElement row,
-        EvidenceBatch batch,
+        string heroId,
+        string playerId,
+        string combatId,
         ProducerSquad squad,
         char group
     )
@@ -164,10 +221,9 @@ internal static class EvidenceContract
         if (squad == ProducerSquad.Rewards)
             return group == 'R'
                 && row.TryGetProperty(HeroId, out var hero)
-                && hero.GetString() == batch.HeroId
+                && hero.GetString() == heroId
                 && (
-                    !row.TryGetProperty("player_id", out var owner)
-                    || owner.GetString() == batch.PlayerId
+                    !row.TryGetProperty("player_id", out var owner) || owner.GetString() == playerId
                 );
         if (!row.TryGetProperty("stream_seq", out var seq) || seq.GetInt64() < 1)
             return false;
@@ -175,7 +231,7 @@ internal static class EvidenceContract
             return group == 'D';
         return group == 'C'
             && row.TryGetProperty("combat_id", out var combat)
-            && combat.GetString() == batch.CombatId;
+            && combat.GetString() == combatId;
     }
 
     internal static bool ValidValues(JsonElement obj)
@@ -226,6 +282,9 @@ internal static class EvidenceContract
         if (
             name
             is Complete
+                or "is_simulated"
+                or "rank_known"
+                or "effects_verified"
                 or "applied"
                 or "caused_ko"
                 or "critical"
