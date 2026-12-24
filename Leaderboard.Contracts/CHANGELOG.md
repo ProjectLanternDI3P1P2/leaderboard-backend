@@ -1,5 +1,30 @@
 # Changelog
 
+## [5.0.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/leaderboard-contracts-v4.0.0...leaderboard-contracts-v5.0.0) (2026-12-24)
+
+
+### Added
+
+* **leaderboard:** project session, catalogue and private wallet statistics ([d20dd4f](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/d20dd4fd5629b2cd041f4137b7a944e1941e9643))
+* **leaderboard:** project session, catalogue and private wallet statistics ([7c70e63](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/7c70e63df8f90b8a551007cd1e7da9ac00b63a2c))
+* **leaderboard:** publier les scores confirmés, les périodes et 23 succès par héros ([d1a0a52](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/d1a0a52bb9e929a45b3f1b88420ca12143b601c8))
+* **leaderboard:** publish verified combat scores, periods and hero achievements ([8887861](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/888786130672da871aba66bf72b668f78c6353a6))
+* **leaderboard:** rapprocher les preuves des 126 statistiques et 13 succès du lot C ([6e4e227](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/6e4e2272c1c4527b142553e051d7b26c0f8594c9))
+* **leaderboard:** reconcile combat, exploration and inventory evidence for advanced achievements ([10a4f82](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/10a4f825e6d617164e01389229a54ef282fc98da))
+* **progression:** retain combat XP receipts, decisions and curve versions ([84bc66f](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/84bc66f7025a24b9c40063851e6b6e5b4f10bda5))
+* **warehouse:** retain statistics facts and XP evidence (lot A) ([85ac883](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/85ac88318cbbf32a8c79db21340c73551b093eab))
+
+
+### Fixed
+
+* clear the open SonarCloud issues ([88d934a](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/88d934aa0b9f345d87eda4d8a460949ba4b88849))
+
+
+### Changed
+
+* **contracts:** split the validation of a game event message ([51cbb47](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/51cbb476cbbbf6ac877b96e23a0d04d111929e94))
+* **leaderboard:** share field definitions across evidence records ([e7869e9](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/e7869e90e10d347621066a73babcd2a975e38e20))
+
 ## [4.0.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/leaderboard-contracts-v3.0.0...leaderboard-contracts-v4.0.0) (2026-12-20)
 
 
