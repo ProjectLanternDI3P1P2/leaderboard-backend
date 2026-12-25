@@ -14,7 +14,7 @@
     <EmbeddedResource Include="Migrations/Reliability/*.sql" />
     <EmbeddedResource Include="Migrations/Context/*.sql" />
     <PackageReference Include="Player.Contracts" Version="[9.0.0]" />
-    <PackageReference Include="Dungeon.Contracts" Version="[13.1.0-e.1]" />
+    <PackageReference Include="Dungeon.Contracts" Version="[14.0.0]" />
     <PackageReference Include="Grpc.Net.ClientFactory" Version="2.85.0" />
     <PackageReference Include="Reward.Contracts" Version="[12.1.0-e.1]" />
     <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
