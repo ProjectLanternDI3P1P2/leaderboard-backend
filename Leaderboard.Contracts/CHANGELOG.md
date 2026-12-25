@@ -1,5 +1,13 @@
 # Changelog
 
+## [6.0.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/leaderboard-contracts-v5.0.0...leaderboard-contracts-v6.0.0) (2026-12-25)
+
+
+### Added
+
+* **contracts:** publish typed collection payloads and validate exact effect values ([88e60ec](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/88e60ec5f6f6a8b7c012d5b1c422ea8da0f229ad))
+* **statistics:** validate native contracts and reconcile achievement evidence ([3ffaedb](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/3ffaedbcb5a487e52ed026ba81aefce16b691abc))
+
 ## [5.0.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/leaderboard-contracts-v4.0.0...leaderboard-contracts-v5.0.0) (2026-12-24)
 
 
