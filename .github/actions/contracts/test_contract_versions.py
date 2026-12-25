@@ -161,6 +161,18 @@ class VersionsTest(unittest.TestCase):
         self.assertIsNone(self.registry.preview(PACKAGE, 94))
         self.registry._get.assert_called_once_with("leaderboard.contracts/index.json")
 
+    def test_next_stable_advances_exactly_one_major_and_verifies_the_package(self):
+        self.publish(["8.0.0", "10.0.0-pr88.8", "10.0.0", "11.0.0", "10.1.0-e.1"])
+        self.assertIsNone(self.registry.next_stable(PACKAGE, "8.0.0"))
+        self.assertEqual(self.registry.next_stable(PACKAGE, "9.0.0"), "10.0.0")
+        self.registry._get.assert_called_with(package_path(PACKAGE, "10.0.0"))
+        self.assertIsNone(self.registry.next_stable(PACKAGE, "11.0.0"))
+        self.feed[package_path(PACKAGE, "11.0.0")] = archive(version="11.0.0", library=False)
+        with self.assertRaises(RegistryError):
+            self.registry.next_stable(PACKAGE, "10.0.0")
+        with self.assertRaises(RegistryError):
+            self.registry.next_stable(PACKAGE, PREVIEW)
+
     def test_stable_and_unrelated_versions_are_not_promotion_requests(self):
         for version in (
             STABLE,

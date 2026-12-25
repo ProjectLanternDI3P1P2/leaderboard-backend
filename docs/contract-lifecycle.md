@@ -10,21 +10,43 @@ Combat, Dungeon, Leaderboard, Player et Reward utilisent les mêmes [tâches de 
 
 La compilation ne reçoit aucun droit d’écriture. Le job de publication contrôle le nom, la version, le dépôt, le commit, les fichiers Protobuf et la présence de la DLL. L’écriture du commentaire est isolée. Les tags explicites `contracts-preview-v<version>` restent disponibles pour une préversion manuelle. Le suffixe `prN.M` est réservé au workflow.
 
-## Consommer une préversion
+## Déclarer une dépendance
 
-Pour une fonctionnalité coordonnée, reprendre la référence exacte du commentaire dans la PR du consommateur. Conserver les crochets NuGet et faire correspondre la commande `dotnet pack` du même projet dans `Dockerfile.dev`. À titre d’exemple, un consommateur de Combat peut utiliser la référence suivante.
+Chaque dépôt consommateur possède son propre `contracts.json`. La clé du paquet désigne son producteur. La version NuGet s'applique à tous les projets cités, avec leurs éventuels attributs `Aliases` et `PrivateAssets`. Pour ajouter un lien, déclarer le paquet dans ce fichier et donner au consommateur la lecture du package dans **Manage Actions access**.
 
-```xml
-<PackageReference Include="Combat.Contracts" Version="[8.0.0-pr114.27]" />
+Dans un espace de travail où les dépôts sont côte à côte, depuis la racine du consommateur, exécuter la commande suivante.
+
+```bash
+python3 -B ../leaderboard-backend/.github/actions/contracts/contract_graph.py --write
 ```
 
-Il est aussi possible de faire préparer cette modification par le bot. Dans le dépôt consommateur, lancer **Actions → Update contract dependencies → Run workflow** sur `dev`. Saisir par exemple `Combat.Contracts#114` dans `preview`. La simulation est cochée par défaut. La décocher pour demander une PR vers `dev`. Cette option utilise exclusivement les préversions automatiques de la PR demandée. Le paquet doit déjà être référencé et le consommateur doit avoir le droit **Read** dans **Manage Actions access** du paquet.
+Le générateur entretient le groupe MSBuild `LanternContracts` et la zone balisée de `Dockerfile.dev`. Sans `--write`, il détecte toute dérive comme en CI. L'option `--compose` permet de préparer ou vérifier les contextes du dépôt voisin dans `../frontend-game/compose.backend.dev.yaml`. Sur `dev`, le robot propose une PR dans frontend-game uniquement si les contextes diffèrent. Celle-ci suit le circuit de revue du jeu. Le jeton du robot doit pouvoir lire les cinq backends et ouvrir des PR dans les dépôts concernés.
 
-Les versions stables ne basculent jamais spontanément vers une préversion. Une fois la référence `prN.M` intégrée à `dev`, le bot propose les nouvelles révisions de la même PR productrice et de la même majeure. Les branches de travail des développeurs ne sont pas modifiées.
+Docker Compose compile les sources de chaque dépôt voisin. Avant un essai local, positionner chaque clone producteur sur le commit ou le tag voulu. Le numéro passé à `dotnet pack` ne sélectionne aucune source.
 
-## Revenir automatiquement à une version stable
+## Suivre une préversion
 
-Le circuit de release existant continue de publier les stables depuis les tags de contrats. Les consommateurs vérifient le registre après un push sur `dev` et toutes les deux heures à la minute 17 UTC. Un lancement manuel sans champ `preview` reproduit le même contrôle. Aucun service supplémentaire ni jeton de publication inter-dépôts n’est nécessaire.
+- Pour tester la PR d'un producteur dans tous ses consommateurs déclarés, ajouter le label `contracts:preview` à sa PR interne prête pour revue vers `dev`. Créer ce label dans le dépôt si nécessaire. Plusieurs PR ainsi désignées chez le même producteur interrompent la sélection.
+- Pour un seul consommateur, lancer **Update contract dependencies** sur `dev` avec par exemple `Combat.Contracts#114` dans `preview`. La simulation est cochée par défaut. La décocher pour demander une PR.
+- Une stable déjà disponible est prioritaire. Une préversion sélectionnée continue à suivre la même PR productrice. Le robot ne remplace pas cette sélection par celle d'une autre fonctionnalité. Une PR de mise à jour fermée volontairement reste fermée.
+
+## Publier et synchroniser
+
+Le premier déploiement des workflows nécessite leur intégration à `dev`, puis à `main` dans les cinq dépôts. Conserver les commits des actions partagées et du workflow GitOps lors des fusions. Jusqu'à l'installation sur `main`, la chaîne de livraison utilise son ancienne version.
+
+1. Un push sur `dev` ou la tâche planifiée aux minutes 17 et 47 UTC lance la réconciliation. Un lancement manuel sans champ `preview` permet de simuler le traitement ou de créer les PR sans lancer de fusion.
+2. Le robot propose séparément les sources du contrat sur `main`, en excluant les fonctionnalités applicatives. Les suppressions de fichiers et les divergences nécessitent une intervention. La promotion attend que `dev` intègre `main`. Release Please prépare la PR de version. Sa fusion déclenche la publication par tag et le retour de la version vers `dev`.
+3. Le consommateur compare le paquet au tag du producteur et vérifie que ce tag appartient à `main`. Une référence stable suit les majeures successives sans en sauter. Une préversion suit sa stable cible. Les mises à jour changent ensemble le manifeste, les projets et, si nécessaire, les commandes Docker. Une PR par paquet permet une revue indépendante.
+4. Quand toutes les références de `dev` sont stables, le robot propose sur `main` les changements de versions des dépendances communes aux deux branches. Il réapplique les différences sur les fichiers de destination. L'introduction d'une nouvelle dépendance et le code qui l'utilise font partie de la livraison de la fonctionnalité.
+5. Le robot peut fusionner au plus une PR par dépôt et par passage automatique. La PR et son dernier commit doivent provenir du compte de service. Il faut une approbation, une base à jour, les contrôles attendus au vert et un contenu reproductible. Les PR de dépendances, de promotion isolée et de version du contrat sont admissibles. Les versions applicatives, PR métier et PR du jeu restent sous contrôle de leurs équipes. Aucune approbation ni dérogation n'est créée par le workflow.
+
+## Contrôles de livraison
+
+- Le contrôle Protobuf vérifie les fichiers compilés et inclus dans le paquet. Les changements sont comparés avec Buf en mode `FILE` avant la préversion, la promotion sur `main` et la publication stable. Conserver la compatibilité des champs et RPC ou introduire une API versionnée.
+- Une PR de version applicative, la création du tag et la publication de l'image contrôlent que le contrat local correspond au tag stable et que les dépendances restaurées sont stables. Une promotion de contrat peut ainsi précéder la publication de l'application.
+- Le workflow GitOps vérifie sur l'image construite l'inventaire du fichier `.deps.json`, les versions d'assemblage et la présence des DLL. Les empreintes SHA-256 des DLL externes doivent correspondre à la restauration NuGet. Une divergence arrête le push.
+
+## Versions cibles
 
 | Préversion | Stable recherchée |
 |---|---|
@@ -38,8 +60,6 @@ Une préversion automatique `X.0.0-prN.M` cible `X.0.0`. La convention manuelle 
 
 Le consommateur vérifie les deux archives NuGet, puis la filiation des commits. Après une réécriture d’historique, les sources du projet doivent être identiques à la version et à la documentation près. Si le contrat a évolué entre la préversion et une stable descendante, le journal le signale et la CI de la PR vérifie l’intégration. Une version absente reste en attente. Une provenance incertaine fait échouer la vérification. Il n’y a pas de saut silencieux vers la majeure suivante.
 
-Le bot ouvre ou actualise une PR par dépendance sur une branche `automation/contracts/…`. Il conserve les alias des projets et retire la surcharge de version dans `Dockerfile.dev` lors du retour en stable. Le `BOT_TOKEN` de release ouvre les PR pour que la CI habituelle démarre. Le bot ne pousse pas sur `dev` ou `main`, ne force pas l’historique et ne fusionne aucune PR. Une PR fermée pour cette référence reste fermée. En cas de divergence ou de fermeture volontaire, réconcilier la référence dans une PR normale.
-
 ## Conservation
 
 Le dimanche à 03 h 41 UTC, le propriétaire contrôle ses versions du lot E et ses versions `prN.M`. La préversion et la stable cible doivent avoir au moins 60 jours. Pour une version automatique, la PR productrice doit aussi être fermée depuis 60 jours. Toute mention dans une branche, un tag ou une tête de PR ouverte des cinq dépôts prolonge la conservation, y compris dans les scripts et documents. Le contrôle ne couvre pas les consommateurs extérieurs à ces cinq dépôts.
@@ -48,4 +68,4 @@ Les inventaires sont revérifiés avant suppression. Une référence ambiguë, u
 
 ## Faire évoluer l’automatisation
 
-Les changements du code partagé se testent avec `python3 -B -m unittest discover -s .github/actions/contracts` depuis Leaderboard. Conserver les commits référencés des composants partagés lors de la fusion. Après modification de l’action, épingler son nouveau SHA dans les deux workflows réutilisables, puis épingler le SHA de ces workflows dans les cinq dépôts. Les PR de consommateurs vérifient la mise à jour en mémoire sur leurs vrais projets et leurs commandes Docker.
+Les changements du code partagé se testent avec `python3 -B -m unittest discover -s .github/actions/contracts` depuis Leaderboard. Conserver les commits référencés des composants partagés lors de la fusion. Après modification de l’action, épingler son nouveau SHA dans les trois workflows réutilisables et les cinq publications stables, puis épingler le SHA des workflows partagés dans les cinq dépôts. Les PR de consommateurs vérifient la mise à jour en mémoire sur leurs vrais projets et leurs commandes Docker.

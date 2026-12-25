@@ -1,0 +1,60 @@
+name: Check contract sources and delivery inventory
+
+on:
+  workflow_call:
+    inputs:
+      phase:
+        required: true
+        type: string
+    outputs:
+      expected_contracts:
+        description: Stable versions and restored NuGet DLL hashes for the image gate.
+        value: ${{ jobs.integrity.outputs.expected_contracts }}
+
+permissions: {}
+
+jobs:
+  integrity:
+    name: Contract integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      expected_contracts: ${{ steps.inventory.outputs.expected_contracts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate generated references and plan the release check
+        id: plan
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@181ea107a452fd1a41ebcc987163c2bf23cd8d86
+        with:
+          operation: check
+        env:
+          CONTRACT_PHASE: ${{ inputs.phase }}
+
+      - name: Compare the public API before promotion
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@181ea107a452fd1a41ebcc987163c2bf23cd8d86
+        with:
+          operation: compatibility
+
+      - if: steps.plan.outputs.restore == 'true'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+
+      - name: Restore exactly the release configuration
+        if: steps.plan.outputs.restore == 'true'
+        env:
+          NuGetPackageSourceCredentials_github: "Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic"
+        run: dotnet restore ./*.slnx -p:Configuration=Release
+
+      - name: Require stable contracts in the application graph
+        id: inventory
+        if: steps.plan.outputs.restore == 'true'
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@181ea107a452fd1a41ebcc987163c2bf23cd8d86
+        with:
+          operation: release

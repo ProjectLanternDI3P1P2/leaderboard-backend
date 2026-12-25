@@ -36,9 +36,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Review each pin and propose eligible changes on dev
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@0c097452933e7e483b1e600afead6aba24665bc9
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@181ea107a452fd1a41ebcc987163c2bf23cd8d86
         with:
           operation: sync
         env:
@@ -47,6 +48,16 @@ jobs:
           GH_TOKEN: ${{ secrets.BOT_TOKEN }}
           PREVIEW: ${{ inputs.preview }}
           DRY_RUN: ${{ inputs.dry_run }}
+
+      - name: Merge one reviewed PR with current base and green CI
+        if: ${{ !inputs.dry_run && inputs.preview == '' && github.event_name != 'workflow_dispatch' }}
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@181ea107a452fd1a41ebcc987163c2bf23cd8d86
+        with:
+          operation: merge
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.BOT_TOKEN }}
+          DRY_RUN: "false"
 
   retention:
     if: >-
@@ -61,7 +72,7 @@ jobs:
       packages: write
     steps:
       - name: Check every repository before retiring previews
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@0c097452933e7e483b1e600afead6aba24665bc9
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@181ea107a452fd1a41ebcc987163c2bf23cd8d86
         with:
           operation: ${{ inputs.operation }}
         env:
