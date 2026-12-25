@@ -1,5 +1,7 @@
 # Leaderboard Backend
 
+[Automatisation des contrats et contrôles de livraison](docs/contract-lifecycle.md)
+
 [Consulter les 312 statistiques et les 100 succès de héros et de compte](docs/statistics-explorer.md)
 
 [Sessions, collections et économie du lot D](docs/statistics-context.md)

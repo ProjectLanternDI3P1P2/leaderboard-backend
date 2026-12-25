@@ -2,14 +2,14 @@
 ARG DOTNET_SDK_PLATFORM=linux/amd64
 FROM --platform=${DOTNET_SDK_PLATFORM} mcr.microsoft.com/dotnet/sdk:10.0 AS contracts
 WORKDIR /contracts
+# BEGIN generated contracts
 COPY --from=player-contracts Player.Contracts Player.Contracts
-RUN dotnet pack Player.Contracts/Player.Contracts.csproj \
-    --configuration Release --output /local-packages
+RUN dotnet pack Player.Contracts/Player.Contracts.csproj --configuration Release --output /local-packages
 COPY --from=reward-contracts Reward.Contracts Reward.Contracts
-RUN dotnet pack Reward.Contracts/Reward.Contracts.csproj \
-    --configuration Release --output /local-packages
+RUN dotnet pack Reward.Contracts/Reward.Contracts.csproj --configuration Release --output /local-packages
 COPY --from=dungeon-contracts Dungeon.Contracts Dungeon.Contracts
 RUN dotnet pack Dungeon.Contracts/Dungeon.Contracts.csproj --configuration Release --output /local-packages
+# END generated contracts
 
 FROM --platform=${DOTNET_SDK_PLATFORM} mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src

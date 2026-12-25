@@ -12,12 +12,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  delivery:
+  contracts:
+    name: Contracts
     permissions:
       contents: read
       packages: read
-    uses: ProjectLanternDI3P1P2/platform-gitops/.github/workflows/publish-and-promote.yaml@1b6a6b17433093218b9dbe63cebb5d7af6875117 # platform-gitops #99: same docker push for every image, sign before any pull
+    uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/workflows/_contract-integrity.yaml@fa73468cd6a7a4609db52cda55a955653103df11
     with:
+      phase: delivery
+
+  delivery:
+    needs: contracts
+    permissions:
+      contents: read
+      packages: read
+    uses: ProjectLanternDI3P1P2/platform-gitops/.github/workflows/publish-and-promote.yaml@aacbea3daacb91eceb0125e148aa09709c35f8bb # platform-gitops #294
+    with:
+      expected_contracts: ${{ needs.contracts.outputs.expected_contracts }}
       application: leaderboard
       image: 10.4.111.200:18443/lantern/leaderboard-backend
     secrets:
