@@ -88,7 +88,7 @@ class MergeTests(unittest.TestCase):
         candidate.return_value = None
         self.assertFalse(merge.dependency_edits(pull, DEV, TIP))
 
-    @patch.object(merge, "git")
+    @patch.object(merge, "read_file")
     def test_only_contract_release_and_no_additional_files(self, git):
         branch = "release-please--branches--main--components--"
         self.assertFalse(
@@ -103,11 +103,11 @@ class MergeTests(unittest.TestCase):
         ]
         edits = merge.release_edits("Reward", branch + "contracts", DEV, TIP)
         self.assertEqual(len(edits), 3)
-        git.side_effect = ["\0".join([*edits, "unexpected-file"])]
-        self.assertFalse(merge.same_tree(DEV, TIP, edits))
+        with patch.object(merge, "tree", side_effect=[{}, {**edits, "unexpected-file": "blob"}]):
+            self.assertFalse(merge.same_tree(DEV, TIP, edits))
 
     @patch.dict(os.environ, {"GITHUB_REF": "refs/heads/dev", "DRY_RUN": "false"})
-    @patch.object(merge, "git", return_value=DEV)
+    @patch.object(merge, "checkout_sha", return_value=DEV)
     @patch.object(merge, "reproducible", return_value=True)
     @patch.object(merge, "snapshot")
     @patch.object(merge.sync, "api")

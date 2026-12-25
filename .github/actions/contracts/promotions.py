@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -15,37 +16,57 @@ import sync_contracts as sync
 from contract_versions import OWNER, PRODUCERS, STABLE, Registry
 
 
-def git(command, *args):
-    if command not in {"ls-tree", "show", "merge-base", "diff", "rev-parse", "for-each-ref"}:
-        raise ValueError("Unsupported Git operation")
-    allowed_flags = {"--", "-rz", "--no-renames", "--name-only", "-z", "--format=%(objectname)"}
-    if any(arg.startswith("-") and arg not in allowed_flags for arg in args):
-        raise ValueError("Unexpected Git option")
-    return subprocess.check_output(["git", command, *args]).decode()
+def checkout_sha():
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+
+
+def object_id(value):
+    if not re.fullmatch(r"[a-f0-9]{40}", value):
+        raise ValueError("Expected a complete Git object id")
+    return value
+
+
+@lru_cache(maxsize=8)
+def tree(revision):
+    """List a commit by full SHA. No branch names or paths enter the command."""
+    raw = subprocess.check_output(
+        ["git", "ls-tree", "-rz", "--end-of-options", object_id(revision)]
+    )
+    entries = {}
+    for entry in raw.decode().split("\0"):
+        if entry:
+            attributes, path = entry.split("\t", 1)
+            entries[path] = attributes
+    return entries
+
+
+def read_file(revision, path):
+    # Use the path only for dictionary lookup. Send just the blob id on stdin.
+    attributes = tree(revision)[path]
+    if not attributes.startswith("100644 blob "):
+        raise ValueError(f"Expected a regular contract file at {path}")
+    blob = object_id(attributes.split()[2])
+    raw = subprocess.check_output(["git", "cat-file", "--batch"], input=(blob + "\n").encode())
+    header, _, content = raw.partition(b"\n")
+    if header != f"{blob} blob {len(content) - 1}".encode():
+        raise ValueError("Incomplete Git blob")
+    return content[:-1].decode()
 
 
 def load_files(rev, folder=""):
     """Read blobs only. No checkout or execution of the proposed branch."""
-    if not re.fullmatch(r"[a-f0-9]{40}", rev) or (folder and folder not in PRODUCERS):
-        raise ValueError("Expected a commit SHA and an official contract project")
-    result = {}
-    for entry in git("ls-tree", "-rz", rev, "--", folder or ".").split("\0"):
-        if not entry:
-            continue
-        attributes, path = entry.split("\t", 1)
-        if (
-            folder
-            or path in (graph.MANIFEST, sync.DOCKERFILE)
+    if folder and folder not in PRODUCERS:
+        raise ValueError("Expected an official contract project")
+    if folder:
+        paths = [path for path in tree(rev) if path.startswith(folder + "/")]
+    else:
+        paths = [
+            path
+            for path in tree(rev)
+            if path in (graph.MANIFEST, sync.DOCKERFILE)
             or (path.count("/") == 1 and path.endswith(".csproj"))
-        ):
-            if not attributes.startswith("100644 blob "):
-                raise ValueError(f"Expected a regular contract file at {path}")
-            # Read the content by blob id. File names never become Git arguments.
-            blob = attributes.split()[2]
-            if not re.fullmatch(r"[a-f0-9]{40}", blob):
-                raise ValueError("Expected a Git blob id")
-            result[path] = subprocess.check_output(["git", "cat-file", "blob", blob]).decode()
-    return result
+        ]
+    return {path: read_file(rev, path) for path in paths}
 
 
 @dataclass
@@ -135,7 +156,10 @@ def pin_promotion(released, development):
 
 def main_proposal(service, head, main):
     folder = service + ".Contracts"
-    if git("merge-base", main, head).strip() != main:
+    ancestor = subprocess.check_output(
+        ["git", "merge-base", "--end-of-options", object_id(main), object_id(head)], text=True
+    ).strip()
+    if ancestor != main:
         print("Waiting for dev to contain main")
         return None
     return producer_promotion(service, load_files(main, folder), load_files(head, folder)) or (
@@ -197,14 +221,14 @@ def main():
     if (
         repo != f"{OWNER}/{PRODUCERS[service + '.Contracts']}"
         or os.environ["GITHUB_REF"] != "refs/heads/dev"
-        or git("rev-parse", "HEAD").strip() != head
+        or checkout_sha() != head
     ):
         raise ValueError("Expected the owning repository and its dev checkout")
     graph.generate(Path.cwd())
     sync.main()
     if os.environ.get("PREVIEW"):
         return
-    base = git("rev-parse", "origin/main").strip()
+    base = subprocess.check_output(["git", "rev-parse", "origin/main"], text=True).strip()
     if proposal := main_proposal(service, head, base):
         proposal.open(repo, base, "main")
     compose_proposal(data)

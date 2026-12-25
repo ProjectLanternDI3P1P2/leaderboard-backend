@@ -33,7 +33,7 @@ class PromotionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             promote.load_files("dev")
         with self.assertRaises(ValueError):
-            promote.git("ls-tree", "--unrecognized")
+            promote.object_id("--unrecognized")
 
     def test_release_timing(self):
         for mode in ("ci", "release"):

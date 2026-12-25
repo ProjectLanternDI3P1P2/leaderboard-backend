@@ -154,7 +154,7 @@ def render_compose(text, data):
     lines = text.splitlines(keepends=True)
     start = end = context_span(lines, data["service"].lower())
     while end < len(lines) and lines[end].startswith("        "):
-        if not re.fullmatch(r"        [a-z]+-contracts: \.\./[a-z]+-backend\n", lines[end]):
+        if not re.fullmatch(r" {8}[a-z]+-contracts: \.\./[a-z]+-backend\n", lines[end]):
             raise ValueError("Unexpected entry in generated contexts")
         end += 1
     if start == end:

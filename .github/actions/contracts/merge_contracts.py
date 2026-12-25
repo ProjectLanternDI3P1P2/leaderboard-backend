@@ -7,12 +7,20 @@ data. Do not execute code from the candidate with the service account token.
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import contract_graph as graph
 import sync_contracts as sync
 from contract_versions import OWNER, PR, PRODUCERS, Registry
-from promotions import git, load_files, main_proposal
+from promotions import (
+    checkout_sha,
+    load_files,
+    main_proposal,
+    object_id,
+    read_file,
+    tree,
+)
 
 BOT = "Diiage-Service-Account"
 CHECKS = {
@@ -98,14 +106,11 @@ def same_tree(base, head, changes):
     """Match all changed paths, modes and bytes, including names omitted by rename detection."""
     if not changes:
         return False
-    paths = git("diff", "--no-renames", "--name-only", "-z", base, head).rstrip("\0").split("\0")
-    if set(paths) != set(changes):
+    before, after = tree(base), tree(head)
+    paths = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
+    if paths != set(changes) or paths - after.keys():
         return False
-    return all(
-        git("ls-tree", head, "--", path).startswith("100644 blob ")
-        and git("show", f"{head}:{path}") == text
-        for path, text in changes.items()
-    )
+    return all(read_file(head, path) == text for path, text in changes.items())
 
 
 def dependency_edits(pull, base, head):
@@ -149,12 +154,12 @@ def release_edits(service, branch, base, head):
     project = f"{package}/{package}.csproj"
     manifest = ".release-please-manifest.json"
     changelog = f"{package}/CHANGELOG.md"
-    versions = json.loads(git("show", f"{base}:{manifest}"))
+    versions = json.loads(read_file(base, manifest))
     current = versions[package]
     target = f"{int(current.split('.')[0]) + 1}.0.0"
-    new_manifest = git("show", f"{head}:{manifest}")
-    notes = git("show", f"{head}:{changelog}")
-    history = git("show", f"{base}:{changelog}").partition("## [")[2]
+    new_manifest = read_file(head, manifest)
+    notes = read_file(head, changelog)
+    history = read_file(base, changelog).partition("## [")[2]
     if (
         json.loads(new_manifest) != versions | {package: target}
         or f"## [{target}]" not in notes
@@ -162,7 +167,7 @@ def release_edits(service, branch, base, head):
         or not notes.rstrip().endswith("## [" + history.rstrip())
     ):
         return {}
-    project_text = git("show", f"{base}:{project}")
+    project_text = read_file(base, project)
     if project_text.count(f"<Version>{current}</Version>") != 1:
         return {}
     return {
@@ -181,10 +186,15 @@ def reproducible(service, pull, dev):
     if not re.fullmatch(r"[a-zA-Z0-9._/-]+", branch) or ".." in branch:
         return False
     # A branch refreshed since checkout must wait for the next pass.
-    refs = git(
-        "for-each-ref", "--format=%(objectname)", f"refs/remotes/origin/{branch}"
+    refs = subprocess.check_output(
+        ["git", "for-each-ref", "--format=%(objectname) %(refname)", "refs/remotes/origin/"],
+        text=True,
     ).splitlines()
-    if refs != [head] or git("rev-parse", head + "^1").strip() != base:
+    parent = subprocess.check_output(
+        ["git", "rev-parse", "--verify", "--end-of-options", object_id(head) + "^1"],
+        text=True,
+    ).strip()
+    if f"{head} refs/remotes/origin/{branch}" not in refs or parent != base:
         return False
     if pull["baseRefName"] == "dev" and base == dev and branch.startswith("automation/contracts/"):
         edits = dependency_edits(pull, base, head)
@@ -215,7 +225,7 @@ def check_context(repo, service, dev):
         repo != f"{OWNER}/{PRODUCERS[service + '.Contracts']}"
         or os.environ["GITHUB_REF"] != "refs/heads/dev"
         or os.environ.get("DRY_RUN") != "false"
-        or git("rev-parse", "HEAD").strip() != dev
+        or checkout_sha() != dev
         or sync.api("user")["login"] != BOT
     ):
         raise ValueError("Expected the trusted dev checkout and release account")
