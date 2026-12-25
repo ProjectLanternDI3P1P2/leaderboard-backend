@@ -21,17 +21,18 @@ public sealed class PlayerHeroOwnershipClientTests
             Assert.Equal("keycloak-subject", Assert.Single(request.Headers.GetValues("X-User-Id")));
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = JsonContent.Create(new { id = heroId }),
+                Content = JsonContent.Create(new { id = heroId, classCode = "mage" }),
             };
         });
 
-        HeroOwnership result = await new PlayerHeroOwnershipClient(http).CheckAsync(
+        var result = await new PlayerHeroOwnershipClient(http).CheckAsync(
             "keycloak-subject",
             heroId,
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(HeroOwnership.Owned, result);
+        Assert.Equal(HeroOwnership.Owned, result.Ownership);
+        Assert.Equal("mage", result.ClassCode);
     }
 
     [Theory]
@@ -48,13 +49,13 @@ public sealed class PlayerHeroOwnershipClientTests
     {
         using var http = CreateClient(_ => new HttpResponseMessage(statusCode));
 
-        HeroOwnership result = await new PlayerHeroOwnershipClient(http).CheckAsync(
+        var result = await new PlayerHeroOwnershipClient(http).CheckAsync(
             "keycloak-subject",
             Guid.NewGuid(),
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(expected, result);
+        Assert.Equal(expected, result.Ownership);
     }
 
     [Theory]
@@ -67,13 +68,13 @@ public sealed class PlayerHeroOwnershipClientTests
             Content = new StringContent(body),
         });
 
-        HeroOwnership result = await new PlayerHeroOwnershipClient(http).CheckAsync(
+        var result = await new PlayerHeroOwnershipClient(http).CheckAsync(
             "keycloak-subject",
             Guid.Parse("1f1e7721-e9bc-4ac4-a53c-86952e8a889f"),
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(HeroOwnership.Unavailable, result);
+        Assert.Equal(HeroOwnership.Unavailable, result.Ownership);
     }
 
     [Fact]
@@ -81,13 +82,13 @@ public sealed class PlayerHeroOwnershipClientTests
     {
         using var http = CreateClient(_ => throw new HttpRequestException("Connection refused."));
 
-        HeroOwnership result = await new PlayerHeroOwnershipClient(http).CheckAsync(
+        var result = await new PlayerHeroOwnershipClient(http).CheckAsync(
             "keycloak-subject",
             Guid.NewGuid(),
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(HeroOwnership.Unavailable, result);
+        Assert.Equal(HeroOwnership.Unavailable, result.Ownership);
     }
 
     [Fact]
@@ -97,13 +98,13 @@ public sealed class PlayerHeroOwnershipClientTests
             new StubHandler(_ => throw new InvalidOperationException("Unexpected request."))
         );
 
-        HeroOwnership result = await new PlayerHeroOwnershipClient(http).CheckAsync(
+        var result = await new PlayerHeroOwnershipClient(http).CheckAsync(
             "keycloak-subject",
             Guid.NewGuid(),
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(HeroOwnership.Unavailable, result);
+        Assert.Equal(HeroOwnership.Unavailable, result.Ownership);
     }
 
     private static HttpClient CreateClient(Func<HttpRequestMessage, HttpResponseMessage> respond) =>

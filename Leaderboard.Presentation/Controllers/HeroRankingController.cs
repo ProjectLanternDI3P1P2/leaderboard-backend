@@ -223,9 +223,9 @@ public sealed class HeroRankingController(
 
         string subject = subjects[0]!;
         var access = await ownership.CheckAsync(subject, heroId, token);
-        if (access != HeroOwnership.Owned)
+        if (access.Ownership != HeroOwnership.Owned)
             return StatusCode(
-                access == HeroOwnership.Denied
+                access.Ownership == HeroOwnership.Denied
                     ? StatusCodes.Status403Forbidden
                     : StatusCodes.Status503ServiceUnavailable
             );
@@ -244,7 +244,18 @@ public sealed class HeroRankingController(
 
     [HttpGet("players/me/wallet-statistics")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> GetWalletStatistics(CancellationToken token)
+    public Task<IActionResult> GetWalletStatistics(CancellationToken token) =>
+        ReadPlayerAsync(queries.GetWalletStatisticsAsync, token);
+
+    [HttpGet("players/me/achievements")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> GetPlayerAchievements(CancellationToken token) =>
+        ReadPlayerAsync(queries.GetPlayerAchievementsAsync, token);
+
+    private async Task<IActionResult> ReadPlayerAsync<T>(
+        Func<Guid, CancellationToken, Task<T>> read,
+        CancellationToken token
+    )
     {
         var subjects = Request.Headers["X-User-Id"];
         if (subjects.Count != 1 || string.IsNullOrWhiteSpace(subjects[0]))
@@ -254,7 +265,7 @@ public sealed class HeroRankingController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         if (identity.PlayerId is not Guid owner || owner == Guid.Empty)
             return StatusCode(StatusCodes.Status403Forbidden);
-        return Ok(await queries.GetWalletStatisticsAsync(owner, token));
+        return Ok(await read(owner, token));
     }
 
     [HttpGet("players/{playerId}/heroes/{heroId}/statistics")]
@@ -268,7 +279,7 @@ public sealed class HeroRankingController(
             playerId,
             heroId,
             authenticatedPlayer,
-            queries.GetStatisticsAsync,
+            (id, _, ct) => queries.GetStatisticsAsync(id, ct),
             cancellationToken
         );
 
@@ -292,7 +303,7 @@ public sealed class HeroRankingController(
         string playerId,
         string heroId,
         string? authenticatedPlayer,
-        Func<string, CancellationToken, Task<T>> read,
+        Func<string, string?, CancellationToken, Task<T>> read,
         CancellationToken cancellationToken
     )
     {
@@ -303,13 +314,16 @@ public sealed class HeroRankingController(
         if (!Guid.TryParse(heroId, out Guid playerHeroId) || playerHeroId == Guid.Empty)
             return StatusCode(StatusCodes.Status403Forbidden);
 
-        return await ownership.CheckAsync(
+        var access = await ownership.CheckAsync(
             authenticatedPlayer,
             playerHeroId,
             cancellationToken
-        ) switch
+        );
+        return access.Ownership switch
         {
-            HeroOwnership.Owned => Ok(await read(playerHeroId.ToString("D"), cancellationToken)),
+            HeroOwnership.Owned => Ok(
+                await read(playerHeroId.ToString("D"), access.ClassCode, cancellationToken)
+            ),
             HeroOwnership.Denied => StatusCode(StatusCodes.Status403Forbidden),
             _ => StatusCode(StatusCodes.Status503ServiceUnavailable),
         };

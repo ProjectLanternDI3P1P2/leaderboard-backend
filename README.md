@@ -1,6 +1,6 @@
 # Leaderboard Backend
 
-[Consulter les 312 statistiques et les 36 succès](docs/statistics-explorer.md)
+[Consulter les 312 statistiques et les 100 succès de héros et de compte](docs/statistics-explorer.md)
 
 [Sessions, collections et économie du lot D](docs/statistics-context.md)
 

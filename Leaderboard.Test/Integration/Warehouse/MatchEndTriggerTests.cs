@@ -8,9 +8,11 @@ using Leaderboard.Domain.Repositories;
 using Leaderboard.Domain.Services;
 using Leaderboard.Infrastructure.Messaging;
 using Leaderboard.Infrastructure.Persistence;
+using Leaderboard.Infrastructure.Persistence.Repositories;
 using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Leaderboard.Infrastructure.Warehouse;
 using Leaderboard.Test.Collection;
+using Leaderboard.Test.Warehouse;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -140,6 +142,85 @@ public sealed class MatchEndTriggerTests : IAsyncLifetime
         Assert.Equal("Anonymous hero", ranking.HeroName);
         Assert.Null(ranking.PlayerName);
         Assert.Null(ranking.PublicHandle);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Account_erasure_is_immediate_and_rebuilt_from_Mongo_alone(bool incremental)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var before = Boundary.AddMinutes(-1);
+        RawEvent Award(string player) =>
+            RawEventBuilder.XpAwarded(player, Guid.NewGuid().ToString(), 10_000, before);
+        await harness.RawEventStore.AppendAsync(
+            [Award(RawEventBuilder.Ari), Award(RawEventBuilder.Bo)],
+            token
+        );
+
+        async Task PublishAsync(WarehouseTestHarness target, WarehouseRebuild rebuild)
+        {
+            await using var db = target.CreateDbContext();
+            db.WarehouseRebuilds.Add(rebuild);
+            await db.SaveChangesAsync(token);
+            await target.RunAsync(1, token, harness.RawEventStore);
+            var result = await target.GetRebuildAsync(rebuild.Id);
+            Assert.Equal(WarehouseRebuildStatus.Completed, result.Status);
+        }
+
+        async Task AssertAwardsAsync(WarehouseTestHarness target, bool erased)
+        {
+            await using var db = target.CreateDbContext();
+            var queries = new HeroRankingQueries(db);
+            foreach (var owner in new[] { RawEventBuilder.Ari, RawEventBuilder.Bo })
+            {
+                var journal = await queries.GetPlayerAchievementsAsync(Guid.Parse(owner), token);
+                var xp = Assert.Single(journal.Items, i => i.AchievementId == "ten_thousand_xp");
+                Assert.Equal(!erased || owner == RawEventBuilder.Bo, xp.GrantedAt.HasValue);
+                Assert.Equal(erased && owner == RawEventBuilder.Ari, xp.Value is null);
+            }
+        }
+
+        await PublishAsync(harness, WarehouseRebuild.Request(Boundary));
+        await AssertAwardsAsync(harness, erased: false);
+        var message = EventFixtures.Load("player-account-deleted.json");
+        message.OccurredAt = Timestamp.FromDateTimeOffset(Boundary);
+        message.PlayerAccountDeleted.PlayerId = RawEventBuilder.Ari;
+        var valid = new RawEventDelivery(1, message.ToByteArray(), Boundary);
+        await Processor.ProcessAsync(
+            [valid, valid with { Tag = 2, Redelivered = true }],
+            acknowledger.Object,
+            token
+        );
+        await AssertAwardsAsync(harness, erased: true);
+
+        // A stale archive flag cannot turn an invalid producer into a Player erasure.
+        message.MessageId = Guid.NewGuid().ToString();
+        message.PlayerAccountDeleted.PlayerId = RawEventBuilder.Bo;
+        message.ProducerSquad = ProducerSquad.Dungeon;
+        await harness.RawEventStore.AppendAsync(
+            [RawEventBuilder.FromEnvelope(message, Boundary)],
+            token
+        );
+
+        // Recreate the projection on a fresh PostgreSQL database without its erasure markers.
+        await using var restored = await WarehouseTestHarness.CreateAsync(token);
+        var after = Boundary.AddMinutes(1);
+        var rebuild = WarehouseRebuild.Request(after);
+        if (incremental)
+        {
+            var prior = WarehouseRebuild.Request(Boundary);
+            await PublishAsync(restored, prior);
+            await AssertAwardsAsync(restored, erased: false);
+            rebuild = WarehouseRebuild.Increment(after, after, prior.GenerationId, Boundary, []);
+        }
+        await PublishAsync(restored, rebuild);
+        await AssertAwardsAsync(restored, erased: true);
+        await using var replayed = restored.CreateDbContext();
+        Assert.Equal(3, await replayed.WarehouseProcessedMessages.CountAsync(token));
+        var content = await restored.GetGenerationAsync(rebuild.GenerationId);
+        Assert.Equal(2, content.Players.Count);
+        Assert.All(content.Players, player => Assert.Equal(1, player.TotalActions));
     }
 
     [Fact]

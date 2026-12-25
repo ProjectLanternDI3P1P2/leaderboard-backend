@@ -10,6 +10,7 @@
     <EmbeddedResource Include="Statistics/Catalogue.json" />
     <EmbeddedResource Include="Migrations/Ranking/*.sql" />
     <EmbeddedResource Include="Migrations/Evidence/*.sql" />
+    <EmbeddedResource Include="Migrations/Hybrid/*.sql" />
     <EmbeddedResource Include="Migrations/Reliability/*.sql" />
     <EmbeddedResource Include="Migrations/Context/*.sql" />
     <PackageReference Include="Player.Contracts" Version="[9.0.0]" />

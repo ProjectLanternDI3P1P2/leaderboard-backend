@@ -34,13 +34,17 @@ timeout 120s dotnet "${output}/Leaderboard.Presentation.dll" --migrate
 
 # The production achievement definitions are versioned reference data. A fresh
 # install and a repeated migration must leave exactly one active v1 per rule.
-[[ "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_ranking_rules')" -eq 36 ]]
-[[ "$(psql -At -c 'SELECT count(DISTINCT achievement_id) FROM leaderboard.warehouse_ranking_rules WHERE version = 1 AND retired_at IS NULL AND target > 0')" -eq 36 ]]
+[[ "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_ranking_rules WHERE retired_at IS NULL')" -eq 100 ]]
+[[ "$(psql -At -c 'SELECT count(DISTINCT achievement_id) FROM leaderboard.warehouse_ranking_rules WHERE version = 1 AND retired_at IS NULL AND target > 0')" -eq 100 ]]
+
+[[ "$(psql -At -c "SELECT count(*) FROM leaderboard.warehouse_ranking_rules WHERE scope='hero' AND hero_class IS NULL AND retired_at IS NULL")" -eq 36 ]]
+[[ "$(psql -At -c "SELECT count(*) FROM leaderboard.warehouse_ranking_rules WHERE scope='player'")" -eq 40 ]]
+[[ "$(psql -At -c 'SELECT count(*) FROM leaderboard.warehouse_achievement_text JOIN leaderboard.warehouse_ranking_rules USING(achievement_id,version) WHERE retired_at IS NULL')" -eq 100 ]]
 
 # Migrate-only must not create heroes, grants, evaluations or any development data.
 counts=$(psql -At -v ON_ERROR_STOP=1 <<'SQL'
 SELECT format('SELECT count(*) FROM %I.%I;', schemaname, tablename)
-FROM pg_tables WHERE schemaname = 'leaderboard' AND tablename NOT IN ('__EFMigrationsHistory', 'warehouse_state', 'warehouse_ranking_rules')
+FROM pg_tables WHERE schemaname = 'leaderboard' AND tablename NOT IN ('__EFMigrationsHistory', 'warehouse_state', 'warehouse_ranking_rules', 'warehouse_achievement_text')
 \gexec
 SQL
 )

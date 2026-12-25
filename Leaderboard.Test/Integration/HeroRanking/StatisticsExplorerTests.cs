@@ -29,7 +29,7 @@ public sealed class StatisticsExplorerTests
         var ownership = new Mock<IPlayerHeroOwnershipClient>(MockBehavior.Strict);
         ownership
             .Setup(client => client.CheckAsync("subject", Hero, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(HeroOwnership.Owned);
+            .ReturnsAsync(new HeroAccess(HeroOwnership.Owned, "mage"));
         var identity = new Mock<IPlayerIdentityClient>(MockBehavior.Strict);
         identity
             .Setup(client => client.ResolveAsync("subject", It.IsAny<CancellationToken>()))
@@ -45,7 +45,27 @@ public sealed class StatisticsExplorerTests
         string root = $"/api/leaderboard/v1/players/me/heroes/{Hero:D}";
         using var anonymous = await client.GetAsync($"{root}/statistics/explorer", token);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        const string accountPath = "/api/leaderboard/v1/players/me/achievements";
+        using var anonymousAccount = await client.GetAsync(accountPath, token);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousAccount.StatusCode);
         client.DefaultRequestHeaders.Add("X-User-Id", "subject");
+        using var account = await client.GetAsync(accountPath, token);
+        account.EnsureSuccessStatusCode();
+        Assert.True(account.Headers.CacheControl?.NoStore);
+        var objectives = await account.Content.ReadFromJsonAsync<HeroAchievements>(token);
+        Assert.NotNull(objectives);
+        Assert.Null(objectives.AsOf);
+        Assert.Equal(40, objectives.Items.Count);
+        Assert.Equal(7, objectives.Items.Count(x => x.ClassProgress is { Length: 0 }));
+        Assert.All(objectives.Items, item =>
+        {
+            Assert.Equal("player", item.Scope);
+            Assert.Null(item.HeroClass);
+            Assert.False(item.Complete);
+            Assert.Null(item.Value);
+            Assert.Null(item.GrantedAt);
+            Assert.Null(item.UnlockRate);
+        });
         using var response = await client.GetAsync($"{root}/statistics/explorer", token);
         response.EnsureSuccessStatusCode();
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -65,8 +85,9 @@ public sealed class StatisticsExplorerTests
         Assert.True(targets.Headers.CacheControl?.NoStore);
         var achievements = await targets.Content.ReadFromJsonAsync<HeroAchievements>(token);
         Assert.NotNull(achievements);
-        Assert.Equal(36, achievements.Items.Count);
-        Assert.Equal(36, achievements.Items.Select(a => a.AchievementId).Distinct().Count());
+        Assert.Equal(44, achievements.Items.Count);
+        Assert.Equal(8, achievements.Items.Count(a => a.HeroClass == "mage"));
+        Assert.Equal(44, achievements.Items.Select(a => a.AchievementId).Distinct().Count());
         Assert.All(achievements.Items, item =>
         {
             Assert.True(item.Target > 0);
