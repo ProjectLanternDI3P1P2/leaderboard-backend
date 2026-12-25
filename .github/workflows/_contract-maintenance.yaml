@@ -39,7 +39,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Review each pin and propose eligible changes on dev
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@d1f7d48b54efc314603a714011fc56ec7f917f1c
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@d7810f67613f922c164fbb61c94999ebc74c678c
         with:
           operation: sync
         env:
@@ -51,7 +51,7 @@ jobs:
 
       - name: Merge one reviewed PR with current base and green CI
         if: ${{ !inputs.dry_run && inputs.preview == '' && github.event_name != 'workflow_dispatch' }}
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@d1f7d48b54efc314603a714011fc56ec7f917f1c
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@d7810f67613f922c164fbb61c94999ebc74c678c
         with:
           operation: merge
         env:
@@ -72,7 +72,7 @@ jobs:
       packages: write
     steps:
       - name: Check every repository before retiring previews
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@d1f7d48b54efc314603a714011fc56ec7f917f1c
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@d7810f67613f922c164fbb61c94999ebc74c678c
         with:
           operation: ${{ inputs.operation }}
         env:
