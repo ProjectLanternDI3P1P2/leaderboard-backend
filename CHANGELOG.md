@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.10.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.9.0...v2.10.0) (2026-12-25)
+
+
+### Added
+
+* **ci:** gate releases and coordinate approved contract pull requests ([fa73468](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/fa73468cd6a7a4609db52cda55a955653103df11))
+* **ci:** reconcile reviewed contract changes and verify release artifacts ([d1f7d48](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/d1f7d48b54efc314603a714011fc56ec7f917f1c))
+* **contracts:** automatiser le cycle des contrats de leaderboard ([e37ab2c](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/e37ab2c3f2cf23d2f3c08b9c8c97bcc202293b97))
+* **contracts:** generate dependencies and enable delivery gates in leaderboard ([f7fd22b](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/f7fd22b8f42098cfae909ec24dcdfece5fad9b77))
+
+
+### Fixed
+
+* **ci:** validate generated paths and preserve formatting across versions ([181ea10](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/181ea107a452fd1a41ebcc987163c2bf23cd8d86))
+* **ci:** validate generated paths and preserve formatting across versions ([d7810f6](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/d7810f67613f922c164fbb61c94999ebc74c678c))
+
 ## [2.9.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.8.0...v2.9.0) (2026-12-25)
 
 
