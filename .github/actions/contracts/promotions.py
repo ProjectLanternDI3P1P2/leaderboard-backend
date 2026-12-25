@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,12 +15,19 @@ import sync_contracts as sync
 from contract_versions import OWNER, PRODUCERS, STABLE, Registry
 
 
-def git(*args):
-    return subprocess.check_output(["git", *args]).decode()
+def git(command, *args):
+    if command not in {"ls-tree", "show", "merge-base", "diff", "rev-parse", "for-each-ref"}:
+        raise ValueError("Unsupported Git operation")
+    allowed_flags = {"--", "-rz", "--no-renames", "--name-only", "-z", "--format=%(objectname)"}
+    if any(arg.startswith("-") and arg not in allowed_flags for arg in args):
+        raise ValueError("Unexpected Git option")
+    return subprocess.check_output(["git", command, *args]).decode()
 
 
 def load_files(rev, folder=""):
     """Read blobs only. No checkout or execution of the proposed branch."""
+    if not re.fullmatch(r"[a-f0-9]{40}", rev) or (folder and folder not in PRODUCERS):
+        raise ValueError("Expected a commit SHA and an official contract project")
     result = {}
     for entry in git("ls-tree", "-rz", rev, "--", folder or ".").split("\0"):
         if not entry:
@@ -32,7 +40,11 @@ def load_files(rev, folder=""):
         ):
             if not attributes.startswith("100644 blob "):
                 raise ValueError(f"Expected a regular contract file at {path}")
-            result[path] = git("show", f"{rev}:{path}")
+            # Read the content by blob id. File names never become Git arguments.
+            blob = attributes.split()[2]
+            if not re.fullmatch(r"[a-f0-9]{40}", blob):
+                raise ValueError("Expected a Git blob id")
+            result[path] = subprocess.check_output(["git", "cat-file", "blob", blob]).decode()
     return result
 
 

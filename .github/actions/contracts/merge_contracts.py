@@ -67,10 +67,14 @@ def reviewed(repo, pull):
         or rollup["contexts"]["pageInfo"]["hasNextPage"]
     ):
         return False
+    return valid_checks(repo, pull["baseRefName"], rollup["contexts"]["nodes"])
+
+
+def valid_checks(repo, base, checks):
     required = CHECKS.copy()
     if repo.endswith("/combat-backend"):
         required.add("Build and scan image / Trivy image gate (CRITICAL)")
-    if pull["baseRefName"] == "dev":
+    if base == "dev":
         required.update(
             {
                 "SonarQube Cloud scan",
@@ -79,7 +83,7 @@ def reviewed(repo, pull):
                 "preview / build",
             }
         )
-    for check in rollup["contexts"]["nodes"]:
+    for check in checks:
         name = check.get("name") or check.get("context")
         result = check.get("conclusion") or check.get("state")
         if result == "SKIPPED" and name in {"preview / comment", "preview / publish"}:
@@ -206,7 +210,7 @@ def snapshot(repo, number):
     return response["data"]["repository"]["pullRequest"]
 
 
-def run(repo, service, dev):
+def check_context(repo, service, dev):
     if (
         repo != f"{OWNER}/{PRODUCERS[service + '.Contracts']}"
         or os.environ["GITHUB_REF"] != "refs/heads/dev"
@@ -215,6 +219,10 @@ def run(repo, service, dev):
         or sync.api("user")["login"] != BOT
     ):
         raise ValueError("Expected the trusted dev checkout and release account")
+
+
+def run(repo, service, dev):
+    check_context(repo, service, dev)
     root = f"repos/{repo}"
     for item in sync.api(f"{root}/pulls?state=open&per_page=100"):
         if (item["user"] or {}).get("login") != BOT or not item["head"]["ref"].startswith(

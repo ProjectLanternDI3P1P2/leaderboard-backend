@@ -29,6 +29,12 @@ def files(version):
 
 
 class PromotionTest(unittest.TestCase):
+    def test_reject_non_commit_revisions_and_unexpected_options(self):
+        with self.assertRaises(ValueError):
+            promote.load_files("dev")
+        with self.assertRaises(ValueError):
+            promote.git("ls-tree", "--unrecognized")
+
     def test_release_timing(self):
         for mode in ("ci", "release"):
             self.assertFalse(must_restore(mode, "1.0.0", ["v1.0.0"]))
@@ -51,8 +57,9 @@ class PromotionTest(unittest.TestCase):
         self.assertIsNone(promote.pin_promotion(files("13.0.0"), files("13.0.0")))
         self.assertIsNone(promote.pin_promotion(files("13.0.0"), files("14.0.0-pr22.9")))
         self.assertIsNone(promote.pin_promotion({}, development))
+        old, new = files("12.0.0"), files("13.0.0")
         with self.assertRaises(ValueError):
-            promote.pin_promotion(files("13.0.0"), files("12.0.0"))
+            promote.pin_promotion(new, old)
 
     def test_contract_sources_only(self):
         project = "Combat.Contracts/Combat.Contracts.csproj"

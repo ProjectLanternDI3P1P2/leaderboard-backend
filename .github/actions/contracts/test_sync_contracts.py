@@ -169,24 +169,25 @@ class SyncTests(unittest.TestCase):
         self.assertIsNone(sync.candidate(registry, PACKAGE, "8.0.0-pr88.12"))
         self.assertIsNone(sync.candidate(registry, PACKAGE, PREVIEW))
 
-    @patch.object(sync, "stable_commit", new=lambda *_: "release")
+    @patch.object(sync, "stable_commit", return_value="release")
     @patch.object(sync, "api")
-    def test_stable_beats_a_newer_preview_when_proven(self, api):
+    def test_stable_beats_a_newer_preview_when_proven(self, api, stable_commit):
         registry = Mock()
         registry.stable.side_effect = sync.SchemaMismatch(PACKAGE, PREVIEW, STABLE)
         registry.commit.side_effect = ["release", "source"]
         api.return_value = {"merge_base_commit": {"sha": "source"}}
         self.assertEqual(sync.candidate(registry, PACKAGE, PREVIEW), STABLE)
+        stable_commit.assert_called_once_with(PACKAGE, STABLE)
         registry.preview.assert_not_called()
         self.assertIn("combat-backend/compare/source...release", api.call_args.args[0])
 
-    @patch.object(sync, "stable_commit", new=lambda *_: STABLE)
+    @patch.object(sync, "stable_commit", return_value=STABLE)
     @patch.object(sync, "api")
-    def test_rebase_requires_same_sources_including_csharp(self, api):
+    def test_rebase_requires_same_sources_including_csharp(self, api, stable_commit):
         registry = Mock()
         registry.stable.return_value = STABLE
-        registry.commit.side_effect = lambda name, version: version
         for changed in (False, True):
+            registry.commit.side_effect = [STABLE, PREVIEW]
 
             def tree(source):
                 return {
@@ -213,6 +214,7 @@ class SyncTests(unittest.TestCase):
                     sync.candidate(registry, PACKAGE, PREVIEW)
             else:
                 self.assertEqual(sync.candidate(registry, PACKAGE, PREVIEW), STABLE)
+        self.assertEqual(stable_commit.call_count, 2)
 
 
 @patch.dict(os.environ, {"GH_TOKEN": "test"})

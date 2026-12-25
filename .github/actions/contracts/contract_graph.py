@@ -34,26 +34,34 @@ def parse(text):
     for package, spec in deps.items():
         if package not in PRODUCERS or package == data["service"] + ".Contracts":
             raise ValueError(f"Unknown or circular dependency {package}")
-        if (
-            not isinstance(spec, dict)
-            or set(spec) != {"version", "projects"}
-            or not isinstance(spec["version"], str)
-            or not any(pattern.fullmatch(spec["version"]) for pattern in (STABLE, MANUAL, PR))
-        ):
-            raise ValueError(f"Invalid declaration for {package}")
-        if not isinstance(spec["projects"], dict) or not spec["projects"]:
-            raise ValueError(f"Missing projects for {package}")
-        for project, options in spec["projects"].items():
-            if not re.fullmatch(r"[A-Za-z0-9]+", project) or not isinstance(options, dict):
-                raise ValueError("Invalid project")
-            for key, value in options.items():
-                if (
-                    key not in {"Aliases", "PrivateAssets"}
-                    or not isinstance(value, str)
-                    or not re.fullmatch(r"[A-Za-z0-9_]+", value)
-                ):
-                    raise ValueError("Invalid contract metadata")
+        validate_spec(package, spec)
     return data
+
+
+def validate_spec(package, spec):
+    if (
+        not isinstance(spec, dict)
+        or set(spec) != {"version", "projects"}
+        or not isinstance(spec["version"], str)
+        or not any(pattern.fullmatch(spec["version"]) for pattern in (STABLE, MANUAL, PR))
+    ):
+        raise ValueError(f"Invalid declaration for {package}")
+    if not isinstance(spec["projects"], dict) or not spec["projects"]:
+        raise ValueError(f"Missing projects for {package}")
+    for project, options in spec["projects"].items():
+        if not re.fullmatch(r"[A-Za-z0-9]+", project) or not isinstance(options, dict):
+            raise ValueError("Invalid project")
+        validate_options(options)
+
+
+def validate_options(options):
+    for key, value in options.items():
+        if (
+            key not in {"Aliases", "PrivateAssets"}
+            or not isinstance(value, str)
+            or not re.fullmatch(r"\w+", value, flags=re.ASCII)
+        ):
+            raise ValueError("Invalid contract metadata")
 
 
 def update_manifest(text, package, current, target):
@@ -67,7 +75,12 @@ def update_manifest(text, package, current, target):
 
 def render_project(text, project, deps):
     # Only replace the managed block. Custom package metadata elsewhere is never stripped.
-    text = re.sub(r"\n" + re.escape(GROUP) + r"\n.*?  </ItemGroup>\n", "", text, flags=re.DOTALL)
+    first, marker, rest = text.partition("\n" + GROUP + "\n")
+    if marker:
+        _, end, suffix = rest.partition("  </ItemGroup>\n")
+        if not end or GROUP in rest:
+            raise ValueError("Ambiguous generated package group")
+        text = first + suffix
     lines = []
     for package, spec in deps.items():
         if project in spec["projects"]:
@@ -77,12 +90,15 @@ def render_project(text, project, deps):
                 **spec["projects"][project],
             }
             attrs = [f'{key}="{value}"' for key, value in fields.items()]
-            if len(attrs) > 3:
+            compact = "    <PackageReference " + " ".join(attrs) + " />"
+            # CSharpier includes indentation in its 100-column limit. A longer PR
+            # version can move the same reference across this boundary in either direction.
+            if len(compact) > 100:
                 lines.extend(
                     ["    <PackageReference", *("      " + attr for attr in attrs), "    />"]
                 )
             else:
-                lines.append("    <PackageReference " + " ".join(attrs) + " />")
+                lines.append(compact)
     if lines:
         block = "\n".join([GROUP, *lines, "  </ItemGroup>"])
         text = text.replace("</Project>", f"\n{block}\n</Project>")
@@ -115,34 +131,69 @@ def render_docker(text, deps):
     return prefix + "\n".join([*output, END]) + suffix
 
 
-def render_compose(text, data):
-    service = data["service"].lower()
-    section = rf"(?ms)(^  {service}:\n(?:(?:    [^\n]*\n))*?      additional_contexts:\n)((?:        [a-z]+-contracts: \.\./[a-z]+-backend\n)+)"
-    contexts = ""
-    for package in data["dependencies"]:
-        name = package.split(".")[0].lower()
-        contexts += f"        {name}-contracts: ../{name}-backend\n"
-    # Refuse to rewrite a partial list if custom contexts or comments interrupt it.
-    result, count = re.subn(section + r"(?!        )", lambda m: m[1] + contexts, text)
-    if count != 1:
+def context_line(package):
+    name = package.split(".")[0].lower()
+    return f"        {name}-contracts: ../{name}-backend\n"
+
+
+def context_span(lines, service):
+    # Parse only the fixed indentation of the service's build section. Never
+    # interpret other YAML (Compose tags, variable substitutions or secrets).
+    heading = f"  {service}:\n"
+    if lines.count(heading) != 1:
         raise ValueError(f"Expected a single {service} Compose build")
-    return result
+    index = lines.index(heading) + 1
+    while index < len(lines) and lines[index].startswith("    "):
+        if lines[index] == "      additional_contexts:\n":
+            return index + 1
+        index += 1
+    raise ValueError("Missing Compose build contexts")
+
+
+def render_compose(text, data):
+    lines = text.splitlines(keepends=True)
+    start = end = context_span(lines, data["service"].lower())
+    while end < len(lines) and lines[end].startswith("        "):
+        if not re.fullmatch(r"        [a-z]+-contracts: \.\./[a-z]+-backend\n", lines[end]):
+            raise ValueError("Unexpected entry in generated contexts")
+        end += 1
+    if start == end:
+        raise ValueError("Expected existing Compose build contexts")
+    lines[start:end] = [context_line(package) for package in data["dependencies"]]
+    return "".join(lines)
+
+
+def local_file(root, relative):
+    file = root / relative
+    if file.resolve() != file or not file.is_file():
+        raise ValueError(f"Expected a regular checkout file: {relative}")
+    return file
 
 
 def generate(root, compose=None, write=False):
-    data = parse((root / MANIFEST).read_text())
+    root = root.resolve()
+    data = parse(local_file(root, MANIFEST).read_text())
     deps = data["dependencies"]
     service = data["service"]
     if not (root / f"{service}.Presentation.slnx").is_file():
         raise ValueError("Manifest does not belong to this solution")
-    projects = {p.parent.name.split(".")[-1]: p for p in root.glob(f"{service}.*/*.csproj")}
+    projects = {
+        p.parent.name.split(".")[-1]: local_file(root, p.relative_to(root))
+        for p in root.glob(f"{service}.*/*.csproj")
+    }
     required = {name for spec in deps.values() for name in spec["projects"]}
     if not required <= projects.keys():
         raise ValueError(f"Missing projects {required - projects.keys()}")
     edits = {path: render_project(path.read_text(), name, deps) for name, path in projects.items()}
-    docker = root / "Dockerfile.dev"
+    docker = local_file(root, "Dockerfile.dev")
     edits[docker] = render_docker(docker.read_text(), deps)
     if compose is not None:
+        if compose.name != COMPOSE or compose.parent.resolve() not in {
+            root,
+            root.parent / "frontend-game",
+        }:
+            raise ValueError("Unexpected Compose destination")
+        compose = local_file(compose.parent.resolve(), COMPOSE)
         edits[compose] = render_compose(compose.read_text(), data)
     changed = [p for p, updated in edits.items() if updated != p.read_text()]
     if changed and not write:
@@ -153,12 +204,16 @@ def generate(root, compose=None, write=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument(
-        "--compose", type=Path, help="Optional sibling frontend-game/compose.backend.dev.yaml"
+        "--compose",
+        action="store_true",
+        help="Optional sibling frontend-game/compose.backend.dev.yaml",
     )
     parser.add_argument(
         "--write", action="store_true", help="Apply generated changes instead of checking drift"
     )
     args = parser.parse_args()
-    generate(args.root, args.compose, args.write)
+    folder = Path.cwd()
+    generate(
+        folder, folder.parent / "frontend-game" / COMPOSE if args.compose else None, args.write
+    )

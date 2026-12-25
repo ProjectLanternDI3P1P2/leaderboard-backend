@@ -90,15 +90,21 @@ def update(files, package, current, target):
     if dependencies(files).get(package) != current:
         raise ValueError(f"Could not update all references to {package} from {current}")
     result = {}
+    if MANIFEST in files:
+        import contract_graph as graph
+
+        manifest = graph.update_manifest(files[MANIFEST], package, current, target)
+        declarations = graph.parse(manifest)["dependencies"]
     for path, text in files.items():
         if path == MANIFEST:
-            from contract_graph import update_manifest
-
-            updated = update_manifest(text, package, current, target)
+            updated = manifest
         elif path == DOCKERFILE:
             if not any(Path(m[1]).name == f"{package}.csproj" for m in PACK.finditer(text)):
                 raise ValueError(f"Cannot identify the local pack command for {package}")
             updated = PACK.sub(lambda m: pack(m, package, current, target), text)
+        elif MANIFEST in files and graph.GROUP in text:
+            project = Path(path).parent.name.split(".")[-1]
+            updated = graph.render_project(text, project, declarations)
         else:
             updated = REFERENCE.sub(lambda m: edit(m, package, current, target), text)
         if updated != text:
@@ -144,8 +150,8 @@ def stable_commit(package, version):
     return sha
 
 
-def candidate(registry, package, current, requested_pr=None):
-    """Prefer a verified release, even if a preview was requested concurrently."""
+def stable_candidate(registry, package, current):
+    """Validate the producer tag and prove lineage when replacing a preview."""
     stable_pin = STABLE.fullmatch(current)
     if stable_pin:
         version = registry.next_stable(package, current)
@@ -157,42 +163,50 @@ def candidate(registry, package, current, requested_pr=None):
             version = mismatch.version
             print(mismatch)
 
-    if version:
-        release = registry.commit(package, version)
-        if release != stable_commit(package, version):
-            raise ValueError(f"{package} {version} package commit differs from the release tag")
-        if stable_pin:
-            return version
-        source = registry.commit(package, current)
-        repo = f"repos/{OWNER}/{PRODUCERS[package]}"
-        comparison = api(f"{repo}/compare/{source}...{release}?per_page=1")
-        if comparison["merge_base_commit"]["sha"] != source and (
-            contract_tree(repo, package, source) != contract_tree(repo, package, release)
-        ):
-            raise ValueError(f"{package} {version} does not contain the preview commit")
+    if not version:
+        return None
+    release = registry.commit(package, version)
+    if release != stable_commit(package, version):
+        raise ValueError(f"{package} {version} package commit differs from the release tag")
+    if stable_pin:
         return version
+    source = registry.commit(package, current)
+    repo = f"repos/{OWNER}/{PRODUCERS[package]}"
+    comparison = api(f"{repo}/compare/{source}...{release}?per_page=1")
+    if comparison["merge_base_commit"]["sha"] != source and (
+        contract_tree(repo, package, source) != contract_tree(repo, package, release)
+    ):
+        raise ValueError(f"{package} {version} does not contain the preview commit")
+    return version
 
+
+def requested_preview(registry, package, current, requested_pr):
+    """Keep the selected producer and reject a lower major or build number."""
+    version = registry.preview(package, requested_pr)
+    selected = PR.fullmatch(version or "")
     match = PR.fullmatch(current)
-    if requested_pr:
-        version = registry.preview(package, requested_pr)
-        selected = PR.fullmatch(version or "")
-        minimum = int(current.split(".")[0]) + (1 if stable_pin else 0)
-        if (
-            not selected
-            or selected[2] != str(requested_pr)
-            or int(selected[1]) < minimum
-            or (match and match[2] != selected[2])
-            or (match and match[1] == selected[1] and int(selected[3]) < int(match[3]))
-        ):
-            raise ValueError("No newer published preview for that producer PR")
+    minimum = int(current.split(".")[0]) + (1 if STABLE.fullmatch(current) else 0)
+    if (
+        not selected
+        or selected[2] != str(requested_pr)
+        or int(selected[1]) < minimum
+        or (match and match[2] != selected[2])
+        or (match and match[1] == selected[1] and int(selected[3]) < int(match[3]))
+    ):
+        raise ValueError("No newer published preview for that producer PR")
+    return version
+
+
+def candidate(registry, package, current, requested_pr=None):
+    """Prefer a verified release, even if a preview was requested concurrently."""
+    if version := stable_candidate(registry, package, current):
         return version
-    if match:
+    if requested_pr:
+        return requested_preview(registry, package, current, requested_pr)
+    if match := PR.fullmatch(current):
         latest = registry.preview(package, int(match[2]))
-        if (
-            latest
-            and PR.fullmatch(latest)[1] == match[1]
-            and int(PR.fullmatch(latest)[3]) > int(match[3])
-        ):
+        build = PR.fullmatch(latest or "")
+        if build and build[1] == match[1] and int(build[3]) > int(match[3]):
             return latest
     return None
 
@@ -248,6 +262,29 @@ def find_pull(repo, base, branch):
     }
 
 
+def verify_bot_commit(branch, title, pulls, commit):
+    """A bot-owned preview can only advance within the selected producer PR."""
+    prefix = title.rsplit(" to ", 1)[0] + " to "
+    message = commit["commit"]["message"]
+    bot = api("user")["login"]
+    if (
+        (commit.get("author") or {}).get("login") != bot
+        or (pulls and pulls[0]["user"].get("login") != bot)
+        or not message.startswith(prefix)
+    ):
+        raise ValueError(f"Refusing to overwrite edits on {branch}")
+    selected = PR.fullmatch(title.removeprefix(prefix))
+    if not pulls or not selected:
+        return
+    pending = PR.fullmatch(message.removeprefix(prefix))
+    if (
+        not pending
+        or pending[2] != selected[2]
+        or (int(pending[1]), int(pending[3])) > (int(selected[1]), int(selected[3]))
+    ):
+        raise ValueError(f"Refusing to replace a different or newer proposal on {branch}")
+
+
 def sync_branch(repo, base, branch, title, changes, pulls, base_ref="dev"):
     root = f"repos/{repo}"
     heads = api(f"{root}/git/matching-refs/heads/{branch}")
@@ -258,22 +295,7 @@ def sync_branch(repo, base, branch, title, changes, pulls, base_ref="dev"):
         raise ValueError("Unexpected PR head")
     if previous:
         commit = api(f"{root}/commits/{previous}")
-        prefix = title.rsplit(" to ", 1)[0] + " to "
-        bot = api("user")["login"]
-        if (
-            (commit.get("author") or {}).get("login") != bot
-            or (pulls and pulls[0]["user"].get("login") != bot)
-            or not commit["commit"]["message"].startswith(prefix)
-        ):
-            raise ValueError(f"Refusing to overwrite edits on {branch}")
-        if pulls and (selected := PR.fullmatch(title.removeprefix(prefix))):
-            pending = PR.fullmatch(commit["commit"]["message"].removeprefix(prefix))
-            if (
-                not pending
-                or pending[2] != selected[2]
-                or ((int(pending[1]), int(pending[3])) > (int(selected[1]), int(selected[3])))
-            ):
-                raise ValueError(f"Refusing to replace a different or newer proposal on {branch}")
+        verify_bot_commit(branch, title, pulls, commit)
 
     if api(f"{root}/git/ref/heads/{base_ref}")["object"]["sha"] != base:
         raise ValueError(f"{base_ref} moved during resolution, retry on the next run")

@@ -58,20 +58,24 @@ class CompatibilityTest(unittest.TestCase):
         return git("rev-parse", "HEAD").decode().strip()
 
     def test_pull_request_targets_and_checkout(self):
-        merged = git(
-            "-c",
-            "user.name=CI",
-            "-c",
-            "user.email=ci@example.org",
-            "commit-tree",
-            "HEAD^{tree}",
-            "-p",
-            self.base,
-            "-p",
-            self.head,
-            "-m",
-            "test merge",
-        ).decode().strip()
+        merged = (
+            git(
+                "-c",
+                "user.name=CI",
+                "-c",
+                "user.email=ci@example.org",
+                "commit-tree",
+                "HEAD^{tree}",
+                "-p",
+                self.base,
+                "-p",
+                self.head,
+                "-m",
+                "test merge",
+            )
+            .decode()
+            .strip()
+        )
         for branch in ("dev", "main"):
             event = {
                 "pull_request": {
@@ -120,17 +124,20 @@ class CompatibilityTest(unittest.TestCase):
         sources = check.protos(PROJECT, self.head)
         check.check_exports(PROJECT, self.head, sources)
         self.project.write_text(self.project.read_text().replace('Pack="true"', 'Pack="false"'))
+        unpacked = self.commit()
         with self.assertRaisesRegex(ValueError, "Compile and pack"):
-            check.check_exports(PROJECT, self.commit(), sources)
+            check.check_exports(PROJECT, unpacked, sources)
         self.proto.unlink()
+        missing = self.commit()
         with self.assertRaisesRegex(ValueError, "No Protobuf"):
-            check.protos(PROJECT, self.commit())
+            check.protos(PROJECT, missing)
 
     def test_reject_symlinks(self):
         self.proto.unlink()
         self.proto.symlink_to("../elsewhere")
+        linked = self.commit()
         with self.assertRaisesRegex(ValueError, "regular Protobuf"):
-            check.protos(PROJECT, self.commit())
+            check.protos(PROJECT, linked)
 
     @patch("compatibility.install_buf")
     def test_unchanged_skips_tool_and_changed_uses_strict_isolated_config(self, install):
@@ -148,8 +155,9 @@ class CompatibilityTest(unittest.TestCase):
             binary.chmod(0o700)
 
         install.side_effect = fake_buf
+        after = check.protos(PROJECT, self.head)
         with self.assertRaises(subprocess.CalledProcessError) as error:
-            check.compare(before, check.protos(PROJECT, self.head))
+            check.compare(before, after)
         self.assertEqual(error.exception.returncode, 7)
 
     @patch("compatibility.subprocess.run")
@@ -175,6 +183,8 @@ class CompatibilityTest(unittest.TestCase):
             ("returns (Reply)", "returns (Score)"),
             ("rpc Set", "rpc Save"),
         ]:
-            with self.subTest(change=new), self.assertRaises(subprocess.CalledProcessError):
+            with self.subTest(change=new):
                 self.proto.write_text(SOURCE.replace(old, new))
-                check.compare(before, check.protos(PROJECT, self.commit()))
+                after = check.protos(PROJECT, self.commit())
+                with self.assertRaises(subprocess.CalledProcessError):
+                    check.compare(before, after)

@@ -108,13 +108,16 @@ class GenerationTests(unittest.TestCase):
 
     def test_bot_and_generator_agree_on_preview_and_stable_across_all_projects(self):
         current = "9.0.0"
-        for target in ("10.0.0-pr22.1", "10.0.0-pr22.2", "10.0.0", "11.0.0"):
+        for target in ("10.0.0-pr22.1", "10.0.0-pr111.123", "10.0.0", "11.0.0"):
             with self.subTest(target=target):
                 files = self.snapshot()
                 edits = sync.update(files, "Player.Contracts", current, target)
                 self.deps["Player.Contracts"]["version"] = target
                 self.generate()
                 self.assertEqual(self.snapshot(), files | edits)
+                test = self.projects["Test"].read_text()
+                self.assertEqual('      Include="Player.Contracts"' in test, "-pr" in target)
+                self.assertTrue(all(len(line) <= 100 for line in test.splitlines()))
                 docker = self.docker.read_text()
                 self.assertEqual(docker.count("RUN dotnet pack"), 1)
                 if "-pr" in target:
@@ -164,6 +167,19 @@ class GenerationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unmanaged"):
             graph.render_project(manual, "Application", self.deps)
 
+    def test_refuse_symlinks_and_partial_context_lists(self):
+        data = graph.parse(self.manifest.read_text())
+        text = self.compose.read_text()
+        ambiguous = text.replace(
+            "        player-contracts:", "        # manual entry\n        player-contracts:"
+        )
+        with self.assertRaisesRegex(ValueError, "Unexpected entry"):
+            graph.render_compose(ambiguous, data)
+        link = self.root / "linked"
+        link.symlink_to(self.compose)
+        with self.assertRaisesRegex(ValueError, "regular checkout file"):
+            graph.local_file(self.root, "linked")
+
     def test_reject_duplicate_self_unknown_and_unsafe_declarations(self):
         original = self.manifest.read_text()
         for old, new in [
@@ -178,5 +194,6 @@ class GenerationTests(unittest.TestCase):
             ("PlayerContracts", "invalid value"),
             ("PrivateAssets", "Condition"),
         ]:
+            malformed = original.replace(old, new)
             with self.subTest(new=new), self.assertRaises(ValueError):
-                graph.parse(original.replace(old, new))
+                graph.parse(malformed)

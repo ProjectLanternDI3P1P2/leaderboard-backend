@@ -16,33 +16,40 @@ from preview import TAG, git, project_for
 # https://api.github.com/repos/bufbuild/buf/releases/tags/v1.76.0
 BUF_URL = "https://github.com/bufbuild/buf/releases/download/v1.76.0/buf-Linux-x86_64"
 BUF_SHA256 = "a5207dc47826c273d84ce310b803e802c44d5de7d00e999ab3f240905696a0b8"
+TAG_ROOT = "refs/tags/"
+
+
+def pr_baseline(head, pr):
+    base = pr["base"]
+    if base["ref"] not in ("dev", "main") or not re.fullmatch("[0-9a-f]{40}", base["sha"]):
+        raise ValueError("Unexpected contract PR target")
+    # A preview builds the exact PR head. Ordinary CI may use GitHub's merge commit.
+    if head != pr["head"]["sha"]:
+        parents = git("show", "-s", "--format=%P", head).decode().split()
+        if parents != [base["sha"], pr["head"]["sha"]]:
+            raise ValueError("Expected the PR head or its test merge")
+    return base["sha"]
+
+
+def latest_stable(prefix):
+    tags = git("tag", "--merged", "origin/main", "--sort=-version:refname", "-l", prefix + "*")
+    for name in tags.decode().splitlines():
+        if STABLE.fullmatch(name[len(prefix) :]):
+            return TAG_ROOT + name
+    raise ValueError("Missing stable baseline on main")
 
 
 def baseline(project, head, event, ref):
     """PR target, latest stable for manual previews, preceding stable for releases."""
     if pr := event.get("pull_request"):
-        base = pr["base"]
-        if base["ref"] not in ("dev", "main") or not re.fullmatch("[0-9a-f]{40}", base["sha"]):
-            raise ValueError("Unexpected contract PR target")
-        # A preview builds the exact PR head. Ordinary CI may use GitHub's merge commit.
-        if head != pr["head"]["sha"]:
-            parents = git("show", "-s", "--format=%P", head).decode().split()
-            if parents != [base["sha"], pr["head"]["sha"]]:
-                raise ValueError("Expected the PR head or its test merge")
-        return base["sha"]
+        return pr_baseline(head, pr)
 
     prefix = "leaderboard-contracts-v" if project == "Leaderboard.Contracts" else "contracts-v"
-    if not ref.startswith("refs/tags/") or (
-        git("rev-parse", ref + "^{commit}").decode().strip() != head
-    ):
+    if not ref.startswith(TAG_ROOT) or git("rev-parse", ref + "^{commit}").decode().strip() != head:
         raise ValueError("Expected checkout of the pushed contract tag")
-    tag = ref.removeprefix("refs/tags/")
+    tag = ref.removeprefix(TAG_ROOT)
     if tag.startswith(TAG) and MANUAL.fullmatch(tag[len(TAG) :]):
-        tags = git("tag", "--merged", "origin/main", "--sort=-version:refname", "-l", prefix + "*")
-        for name in tags.decode().splitlines():
-            if STABLE.fullmatch(name[len(prefix) :]):
-                return "refs/tags/" + name
-        raise ValueError("Missing stable baseline on main")
+        return latest_stable(prefix)
 
     version = tag[len(prefix) :]
     if not tag.startswith(prefix) or not STABLE.fullmatch(version):
@@ -53,7 +60,7 @@ def baseline(project, head, event, ref):
         raise ValueError("Stable tag must match the contract project version")
     # All five projects use always-bump-major. Never compare a release with itself
     # or silently fall back to an older baseline if a tag is missing.
-    previous = f"refs/tags/{prefix}{int(version.split('.')[0]) - 1}.0.0"
+    previous = f"{TAG_ROOT}{prefix}{int(version.split('.')[0]) - 1}.0.0"
     git("merge-base", "--is-ancestor", previous, head)
     return previous
 
