@@ -2,7 +2,7 @@
 -- Use a shared local index across the two breakdowns, never the underlying UUID.
 WITH monsters AS MATERIALIZED (
     SELECT monster_type, (CASE WHEN boss THEN 'Boss '
-        WHEN @locale='fr' THEN 'Monstre ' ELSE 'Monster ' END)
+        ELSE 'Monster ' END)
         || row_number() OVER (ORDER BY monster_type) AS name
     FROM warehouse_ranking_bestiary WHERE hero_id=@hero
 ),
@@ -51,8 +51,8 @@ gaps AS (
     JOIN monsters m USING (monster_type)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 158, m.name || (CASE WHEN @locale='fr' THEN ' · Difficulté ' ELSE ' · Difficulty ' END)
-            || t.run_difficulty || (CASE WHEN @locale='fr' THEN ' · Groupe ' ELSE ' · Party ' END) || t.party_size, extract(epoch FROM t.fastest_boss)::text
+    SELECT 158, m.name || ' · Difficulty '
+            || t.run_difficulty || ' · Party ' || t.party_size, extract(epoch FROM t.fastest_boss)::text
     FROM warehouse_ranking_fastest_boss t
     JOIN monsters m USING (monster_type)
     WHERE t.hero_id=@hero

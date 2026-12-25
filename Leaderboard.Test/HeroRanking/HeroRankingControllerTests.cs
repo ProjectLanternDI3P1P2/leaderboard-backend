@@ -569,7 +569,7 @@ public sealed class HeroRankingControllerTests
             .Setup(o => o.CheckAsync("keycloak-subject", hero, token))
             .ReturnsAsync(new HeroAccess(HeroOwnership.Owned, "mage"));
         var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
-        var request = new StatisticsRequest(Guid.Parse(OwnerId), hero, 15, "fr");
+        var request = new StatisticsRequest(Guid.Parse(OwnerId), hero, 15);
         var result = new StatisticsExplorer(hero, null, 15, []);
         queries.Setup(q => q.GetExplorerAsync(request, token)).ReturnsAsync(result);
         var controller = CreateController(queries.Object, ownership.Object, Lookup(OwnerId));

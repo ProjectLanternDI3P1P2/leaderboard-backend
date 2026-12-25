@@ -9,15 +9,9 @@ internal sealed record Observation(int Number, string? Label, string? Value, boo
 
 internal static class ExplorerCatalogue
 {
-    private sealed record Section(
-        int Category,
-        string Fr,
-        string En,
-        string Scope,
-        Metric[] Metrics
-    );
+    private sealed record Section(int Category, string Label, string Scope, Metric[] Metrics);
 
-    private sealed record Metric(int Number, string Key, string Fr, string En, string Unit);
+    private sealed record Metric(int Number, string Key, string Label, string Unit);
 
     private static readonly Section[] Categories = JsonSerializer.Deserialize<Section[]>(
         Read("Catalogue.json"),
@@ -55,7 +49,6 @@ internal static class ExplorerCatalogue
     )
     {
         var readings = rows.ToLookup(row => row.Number);
-        bool french = request.Locale == "fr";
         var items =
             from section in Categories
             from metric in section.Metrics
@@ -67,9 +60,9 @@ internal static class ExplorerCatalogue
             select new ExplorerStatistic(
                 metric.Number,
                 metric.Key,
-                french ? metric.Fr : metric.En,
+                metric.Label,
                 section.Category,
-                french ? section.Fr : section.En,
+                section.Label,
                 section.Scope,
                 metric.Unit,
                 Status(section.Category == request.Category, values.Length, observations),

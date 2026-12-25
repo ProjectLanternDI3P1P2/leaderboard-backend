@@ -39,7 +39,7 @@ WITH gaps AS (
     WHERE t.hero_id=@hero
     UNION ALL
     SELECT 175, coalesce(replace(k.code, '_', ' '),
-            (CASE WHEN @locale='fr' THEN 'Compétence ' ELSE 'Skill ' END) || dense_rank() OVER (ORDER BY t.skill_id)), t.skill_uses_by_id::text
+            'Skill ' || dense_rank() OVER (ORDER BY t.skill_id)), t.skill_uses_by_id::text
     FROM warehouse_skill_breakdown t
     LEFT JOIN (
         SELECT b->>'skill_id' AS skill_id, max(nullif(b->>'skill_code','')) AS code

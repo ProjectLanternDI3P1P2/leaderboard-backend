@@ -75,7 +75,7 @@ WITH hero AS (
         (68,on_abandonment::text),(69,per_hour::text)
     ) v(number,value)
     UNION ALL
-    SELECT 74,CASE WHEN @locale='fr' THEN 'Niveau ' ELSE 'Level ' END||target,
+    SELECT 74,'Level '||target,
         to_char(min(occurred_at) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),false
     FROM credits CROSS JOIN LATERAL generate_series(previous_level+1,new_level) target
     GROUP BY target

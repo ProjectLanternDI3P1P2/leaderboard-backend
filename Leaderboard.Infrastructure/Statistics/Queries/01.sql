@@ -6,15 +6,15 @@ WITH hero AS MATERIALIZED (
 ), components AS MATERIALIZED (
     SELECT c.*,CASE key
         WHEN 'total-xp' THEN 'XP'
-        WHEN 'level' THEN CASE WHEN @locale='fr' THEN 'Niveau' ELSE 'Level' END
-        WHEN 'dungeons_completed' THEN CASE WHEN @locale='fr' THEN 'Victoires' ELSE 'Wins' END
-        WHEN 'dungeons_started' THEN CASE WHEN @locale='fr' THEN 'Donjons commencés' ELSE 'Dungeons started' END
-        WHEN 'games_completed' THEN CASE WHEN @locale='fr' THEN 'Parties terminées' ELSE 'Games completed' END
+        WHEN 'level' THEN 'Level'
+        WHEN 'dungeons_completed' THEN 'Wins'
+        WHEN 'dungeons_started' THEN 'Dungeons started'
+        WHEN 'games_completed' THEN 'Games completed'
         WHEN 'bosses_killed' THEN 'Boss'
         WHEN 'secondary_bosses_killed' THEN 'Mini-boss'
-        WHEN 'lobbies_joined' THEN CASE WHEN @locale='fr' THEN 'Salons rejoints' ELSE 'Lobbies joined' END
+        WHEN 'lobbies_joined' THEN 'Lobbies joined'
         WHEN 'runs_solo' THEN 'Solo'
-        WHEN 'runs_in_party' THEN CASE WHEN @locale='fr' THEN 'Groupe' ELSE 'Party' END
+        WHEN 'runs_in_party' THEN 'Party'
     END AS component
     FROM warehouse_score_components c WHERE hero_id=@hero
 ), coverage AS (
@@ -25,9 +25,9 @@ WITH hero AS MATERIALIZED (
         r.revision,r.complete,r.final,l.snapshot_id=r.snapshot_id AS latest,
         r.start_at<=h.consolidated_until AND h.consolidated_until<r.end_at AS current_period,
         CASE r.kind
-            WHEN 'all-time' THEN CASE WHEN @locale='fr' THEN 'Carrière' ELSE 'All time' END
-            WHEN 'week' THEN CASE WHEN @locale='fr' THEN 'Semaine' ELSE 'Week' END
-            WHEN 'season' THEN CASE WHEN @locale='fr' THEN 'Saison' ELSE 'Season' END
+            WHEN 'all-time' THEN 'All time'
+            WHEN 'week' THEN 'Week'
+            WHEN 'season' THEN 'Season'
         END AS period_name
     FROM warehouse_ranking_snapshots r JOIN warehouse_ranking_latest l USING(period_id)
     JOIN hero h ON r.hero_id=h.hero_id AND r.rule_version=h.ranking_rules
@@ -90,10 +90,10 @@ WITH hero AS MATERIALIZED (
     SELECT CASE WHEN scope='global' THEN 20 ELSE 21 END,
         CASE scope
             WHEN 'mage' THEN 'Mage · '
-            WHEN 'warrior' THEN CASE WHEN @locale='fr' THEN 'Guerrier · ' ELSE 'Warrior · ' END
-            WHEN 'shaman' THEN CASE WHEN @locale='fr' THEN 'Chaman · ' ELSE 'Shaman · ' END
+            WHEN 'warrior' THEN 'Warrior · '
+            WHEN 'shaman' THEN 'Shaman · '
             ELSE '' END||period_name||' · '||to_char(cutoff_at AT TIME ZONE 'UTC','YYYY-MM-DD')||
-        CASE WHEN @locale='fr' THEN ' · sur ' ELSE ' · of ' END||population,rank::text,false
+        ' · of '||population,rank::text,false
     FROM records WHERE scope IN ('global','mage','warrior','shaman')
     UNION ALL
     SELECT v.number,NULL,v.value,false FROM seasons

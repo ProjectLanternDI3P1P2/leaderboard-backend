@@ -65,7 +65,7 @@ WITH runs AS MATERIALIZED (
     SELECT 92,run_label,party_size::text,truncated FROM recent
     UNION ALL
     SELECT 99,CASE WHEN party_size=1 THEN 'Solo'
-        ELSE CASE WHEN @locale='fr' THEN 'Groupe de ' ELSE 'Party of ' END||party_size END,
+        ELSE 'Party of '||party_size END,
         (count(*) FILTER(WHERE win))::text,false
     FROM runs WHERE status='complete' AND party_size>0 GROUP BY party_size
     UNION ALL

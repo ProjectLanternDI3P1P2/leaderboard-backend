@@ -27,10 +27,10 @@ WITH hero AS (
     ) v(number,value) WHERE hero_id=@hero
     UNION ALL
     SELECT 118,CASE leave_reason
-        WHEN 1 THEN CASE WHEN @locale='fr' THEN 'Départ volontaire' ELSE 'Voluntary departure' END
-        WHEN 2 THEN CASE WHEN @locale='fr' THEN 'Exclusion' ELSE 'Removed' END
-        WHEN 3 THEN CASE WHEN @locale='fr' THEN 'Fermeture du salon' ELSE 'Lobby closed' END
-        ELSE CASE WHEN @locale='fr' THEN 'Motif inconnu' ELSE 'Unknown reason' END
+        WHEN 1 THEN 'Voluntary departure'
+        WHEN 2 THEN 'Removed'
+        WHEN 3 THEN 'Lobby closed'
+        ELSE 'Unknown reason'
     END,lobby_departures::text,EXISTS (
         SELECT FROM warehouse_action_facts f JOIN warehouse_state s ON s.history_generation_id=f.generation_id
         WHERE f.hero_id=@hero AND f.action_type='player.game-session-participant-left'

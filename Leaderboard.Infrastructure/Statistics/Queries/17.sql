@@ -1,8 +1,7 @@
 -- Retired grants keep their original label and version. Unknown progress stays null.
 WITH awards AS MATERIALIZED (
-    SELECT a.*, coalesce(t.label_en,a.label) || ' · v' || a.version AS name
+    SELECT a.*, a.label || ' · v' || a.version AS name
     FROM warehouse_ranking_achievements a
-    LEFT JOIN warehouse_achievement_text t ON @locale='en' AND a.version=t.version AND t.achievement_id=a.achievement_id
     WHERE a.hero_id=@hero
 )
 SELECT v.number, NULL::text, v.value, false

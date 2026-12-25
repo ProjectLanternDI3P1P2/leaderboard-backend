@@ -69,8 +69,7 @@ WITH history AS MATERIALIZED (
     ) v(number,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 242, format(CASE WHEN @locale='fr' THEN 'Difficulté %s · %s étages · %s salles · %s'
-            ELSE 'Difficulty %s · %s floors · %s rooms · %s' END, t.run_difficulty, t.floor_count, t.room_count, t.generator_version), t.fewest_steps_win::text
+    SELECT 242, format('Difficulty %s · %s floors · %s rooms · %s', t.run_difficulty, t.floor_count, t.room_count, t.generator_version), t.fewest_steps_win::text
     FROM warehouse_step_records t
     WHERE t.hero_id=@hero
     UNION ALL

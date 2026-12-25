@@ -52,7 +52,7 @@ WITH history AS MATERIALIZED (
     FROM warehouse_gear_rarity t
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 276, (CASE WHEN @locale='fr' THEN 'Arme ' ELSE 'Weapon ' END) || dense_rank() OVER (ORDER BY t.weapon), t.wins_by_weapon::text
+    SELECT 276, 'Weapon ' || dense_rank() OVER (ORDER BY t.weapon), t.wins_by_weapon::text
     FROM warehouse_weapon_wins t
     WHERE t.hero_id=@hero
     UNION ALL
@@ -75,7 +75,7 @@ WITH history AS MATERIALIZED (
     ) v(number,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 284, (CASE WHEN @locale='fr' THEN 'Objet ' ELSE 'Item ' END) || dense_rank() OVER (ORDER BY t.item_id)
+    SELECT 284, 'Item ' || dense_rank() OVER (ORDER BY t.item_id)
             || ' · ' || t.context, t.consumables_by_item::text
     FROM warehouse_consumable_breakdown t
     WHERE t.hero_id=@hero

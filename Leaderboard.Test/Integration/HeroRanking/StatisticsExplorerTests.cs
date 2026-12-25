@@ -52,6 +52,7 @@ public sealed class StatisticsExplorerTests
         using var account = await client.GetAsync(accountPath, token);
         account.EnsureSuccessStatusCode();
         Assert.True(account.Headers.CacheControl?.NoStore);
+        Assert.DoesNotContain("conditionFr", await account.Content.ReadAsStringAsync(token));
         var objectives = await account.Content.ReadFromJsonAsync<HeroAchievements>(token);
         Assert.NotNull(objectives);
         Assert.Null(objectives.AsOf);
@@ -66,7 +67,7 @@ public sealed class StatisticsExplorerTests
             Assert.Null(item.GrantedAt);
             Assert.Null(item.UnlockRate);
         });
-        using var response = await client.GetAsync($"{root}/statistics/explorer", token);
+        using var response = await client.GetAsync($"{root}/statistics/explorer?locale=fr", token);
         response.EnsureSuccessStatusCode();
         Assert.True(response.Headers.CacheControl?.NoStore);
         var catalogue = await response.Content.ReadFromJsonAsync<StatisticsExplorer>(token);
@@ -83,6 +84,7 @@ public sealed class StatisticsExplorerTests
         using var targets = await client.GetAsync($"{root}/achievements", token);
         targets.EnsureSuccessStatusCode();
         Assert.True(targets.Headers.CacheControl?.NoStore);
+        Assert.DoesNotContain("conditionFr", await targets.Content.ReadAsStringAsync(token));
         var achievements = await targets.Content.ReadFromJsonAsync<HeroAchievements>(token);
         Assert.NotNull(achievements);
         Assert.Equal(44, achievements.Items.Count);
@@ -126,7 +128,7 @@ public sealed class StatisticsExplorerTests
             .ToArray();
         for (int category = 1; category <= StatisticsRequest.CategoryCount; category++)
         {
-            var result = await queries.GetExplorerAsync(new(Player, Hero, category, "fr"), token);
+            var result = await queries.GetExplorerAsync(new(Player, Hero, category), token);
             Assert.Equal(Hero, result.HeroId);
             Assert.NotNull(result.AsOf);
             Assert.Equal(category, result.Category);
@@ -147,8 +149,8 @@ public sealed class StatisticsExplorerTests
         Assert.Equal(6, all.Count(x => x.Scope == "wallet"));
         ExplorerStatistic Metric(int number) => all.Single(item => item.Number == number);
         string Scalar(int number) => Assert.Single(Metric(number).Values).Value;
-        Assert.Equal("Classement", Metric(1).Family);
-        Assert.Equal("XP cumulée", Metric(2).Label);
+        Assert.Equal("Ranking", Metric(1).Family);
+        Assert.Equal("Total XP", Metric(2).Label);
         Assert.Equal("1000", Scalar(2));
         Assert.Equal("available", Metric(2).Status);
         Assert.Equal("unavailable", Metric(4).Status);
@@ -183,7 +185,7 @@ public sealed class StatisticsExplorerTests
             BaseAddress = new Uri("https://player.test"),
         };
         var queries = new HeroRankingQueries(db, profiles: new PlayerHeroProfilesClient(http));
-        var result = await queries.GetExplorerAsync(new(Player, Hero, 16, "en"), token);
+        var result = await queries.GetExplorerAsync(new(Player, Hero, 16), token);
         Assert.All(result.Items.Where(x => x.Scope == "account"), item =>
             Assert.Equal("unavailable", item.Status)
         );

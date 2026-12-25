@@ -38,7 +38,7 @@ WITH runs AS MATERIALIZED (
         (88,CASE WHEN known_results>0 THEN first_try::text END,gaps)
     ) v(number,value,partial)
     UNION ALL
-    SELECT v.number,CASE WHEN @locale='fr' THEN 'Difficulté ' ELSE 'Difficulty ' END||d.run_difficulty,
+    SELECT v.number,'Difficulty '||d.run_difficulty,
         v.value,s.gaps
     FROM (
         SELECT run_difficulty,count(*) FILTER (WHERE win) AS wins,avg(win::int) AS win_rate

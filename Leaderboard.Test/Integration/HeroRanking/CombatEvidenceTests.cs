@@ -54,7 +54,7 @@ public sealed class CombatEvidenceTests
         async Task<string> Reading(int category, int number)
         {
             var result = await queries.GetExplorerAsync(
-                new(Guid.Parse(heroes[0].PlayerId), Guid.Parse(healer), category, "en"),
+                new(Guid.Parse(heroes[0].PlayerId), Guid.Parse(healer), category),
                 token
             );
             return Assert.Single(result.Items.Single(item => item.Number == number).Values).Value;

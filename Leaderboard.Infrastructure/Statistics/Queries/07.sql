@@ -32,7 +32,7 @@ WITH gaps AS (
     ) v(number,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, (CASE WHEN @locale='fr' THEN 'Étage ' ELSE 'Floor ' END) || t.floor, v.value
+    SELECT v.number, 'Floor ' || t.floor, v.value
     FROM warehouse_ranking_combat_floors t
     CROSS JOIN LATERAL (VALUES
         (130, t.knockout_floor::text),

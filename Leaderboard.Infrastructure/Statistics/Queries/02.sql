@@ -57,18 +57,18 @@ WITH runs AS MATERIALIZED (
     ) v(number,suffix,value)
     UNION ALL
     SELECT 49,CASE personal_outcome
-        WHEN 'victory' THEN CASE WHEN @locale='fr' THEN 'Victoire' ELSE 'Victory' END
-        WHEN 'defeat' THEN CASE WHEN @locale='fr' THEN 'Défaite' ELSE 'Defeat' END
-        WHEN 'abandoned' THEN CASE WHEN @locale='fr' THEN 'Abandon' ELSE 'Abandoned' END
-        ELSE CASE WHEN @locale='fr' THEN 'Toutes les issues' ELSE 'All outcomes' END
+        WHEN 'victory' THEN 'Victory'
+        WHEN 'defeat' THEN 'Defeat'
+        WHEN 'abandoned' THEN 'Abandoned'
+        ELSE 'All outcomes'
     END,avg(final_floor)::text,count(final_floor)<count(*)
     FROM runs WHERE status='complete' GROUP BY GROUPING SETS ((),(personal_outcome))
     UNION ALL
     SELECT 53,CASE WHEN grouping(difficulty)=1 THEN
-        CASE WHEN @locale='fr' THEN 'Toutes les victoires' ELSE 'All wins' END
-        ELSE CASE WHEN @locale='fr' THEN 'Difficulté ' ELSE 'Difficulty ' END||difficulty||
-             CASE WHEN @locale='fr' THEN ' · Groupe de ' ELSE ' · Party of ' END||party_size||
-             CASE WHEN @locale='fr' THEN ' · Générateur v' ELSE ' · Generator v' END||generator END,
+        'All wins'
+        ELSE 'Difficulty '||difficulty||
+             ' · Party of '||party_size||
+             ' · Generator v'||generator END,
         extract(epoch FROM min(run_duration))::text,false
     FROM runs WHERE personal_outcome='victory'
     GROUP BY GROUPING SETS ((),(difficulty,party_size,generator))

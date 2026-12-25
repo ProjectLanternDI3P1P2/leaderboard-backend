@@ -1,6 +1,6 @@
 -- Only reconciled account wallets. Keep separate balances even for the same currency.
 WITH wallets AS MATERIALIZED (
-    SELECT w.*, (CASE WHEN @locale='fr' THEN 'Portefeuille ' ELSE 'Wallet ' END)
+    SELECT w.*, 'Wallet '
         || row_number() OVER (ORDER BY coverage_start,wallet_id) AS name
     FROM warehouse_wallet_statistics w
     WHERE owner_kind='player' AND owner_id=@player AND currency='gold'

@@ -1,6 +1,6 @@
 namespace Leaderboard.Application.Features.HeroRanking;
 
-public sealed record StatisticsRequest(Guid PlayerId, Guid HeroId, int Category, string Locale)
+public sealed record StatisticsRequest(Guid PlayerId, Guid HeroId, int Category)
 {
     public const int CategoryCount = 17;
     public const int AccountCategory = 16;

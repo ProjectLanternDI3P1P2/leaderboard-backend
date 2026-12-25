@@ -93,7 +93,6 @@ public sealed partial class HeroRankingQueries
         command.CommandText = ExplorerCatalogue.Query(request.Category);
         command.Parameters.Add(new NpgsqlParameter("hero", request.HeroId.ToString("D")));
         command.Parameters.Add(new NpgsqlParameter("player", request.PlayerId.ToString("D")));
-        command.Parameters.Add(new NpgsqlParameter("locale", request.Locale));
         await using var reader = await command.ExecuteReaderAsync(token);
         while (await reader.ReadAsync(token))
         {

@@ -64,7 +64,7 @@ public sealed class HybridVictoryTests
             catalogue.AddRange(definitions.Where(a => a.HeroClass == hero.ClassCode));
         }
         var stats = await queries.GetExplorerAsync(
-            new(Guid.Parse(Ari), Guid.Parse(shaman.Id), 17, "en"),
+            new(Guid.Parse(Ari), Guid.Parse(shaman.Id), 17),
             token
         );
         Assert.Equal(44, stats.Items.Single(i => i.Number == 330).Values.Count);
@@ -84,7 +84,7 @@ public sealed class HybridVictoryTests
         {
             Assert.True(a.Target > 0);
             Assert.False(string.IsNullOrWhiteSpace(a.LabelEn));
-            Assert.False(string.IsNullOrWhiteSpace(a.ConditionFr));
+            Assert.Equal(a.Label, a.LabelEn);
             Assert.False(string.IsNullOrWhiteSpace(a.ConditionEn));
         });
         var played = Assert.Single(account.Items, i => i.AchievementId == "all_classes_played");
@@ -156,7 +156,7 @@ public sealed class HybridVictoryTests
         Assert.All(items, item => Assert.Equal("player", item.Scope));
         var wins = Assert.Single(items, item => item.AchievementId == "all_classes_victory");
         Assert.Null(wins.HeroClass);
-        Assert.False(string.IsNullOrWhiteSpace(wins.ConditionFr));
+        Assert.Equal("Master of all three classes", wins.Label);
         Assert.False(string.IsNullOrWhiteSpace(wins.ConditionEn));
         Assert.Equal(3, wins.Target);
         Assert.Equal((long)expected.Length, wins.Value);
