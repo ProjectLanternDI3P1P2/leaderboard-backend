@@ -132,7 +132,26 @@ public sealed partial class HeroRankingQueries
             )
             .SingleAsync(token);
 
-    public async Task<HeroAchievements> GetAchievementsAsync(string heroId, CancellationToken token)
+    public Task<HeroAchievements> GetAchievementsAsync(string heroId, CancellationToken token) =>
+        GetAchievementsAsync(heroId, null, token);
+
+    public Task<HeroAchievements> GetAchievementsAsync(
+        string heroId,
+        string? heroClass,
+        CancellationToken token
+    ) => ReadAchievementsAsync(heroId, "hero", heroClass, token);
+
+    public Task<HeroAchievements> GetPlayerAchievementsAsync(
+        Guid playerId,
+        CancellationToken token
+    ) => ReadAchievementsAsync(playerId.ToString("D"), "player", null, token);
+
+    private async Task<HeroAchievements> ReadAchievementsAsync(
+        string ownerId,
+        string scope,
+        string? heroClass,
+        CancellationToken token
+    )
     {
         if (useDemoRanking || !dbContext.Database.IsNpgsql())
             return new([], null);
@@ -146,13 +165,13 @@ public sealed partial class HeroRankingQueries
         var items = await dbContext
             .Database.SqlQuery<HeroAchievement>(
                 $"""
-                SELECT a.achievement_id AS "AchievementId",a.version AS "Version",a.label AS "Label",
-                       a.stat_key AS "StatKey",a.target AS "Target",a.value AS "Value",a.complete AS "Complete",
-                       a.achievement_unlocked_at AS "GrantedAt",a.retired AS "Retired",a.achievement_unlock_rate AS "UnlockRate"
-                FROM warehouse_ranking_achievements a JOIN warehouse_hero_rankings h ON a.hero_id=h.hero_id
-                JOIN warehouse_state s ON s.active_generation_id=h.generation_id
-                WHERE h.hero_id={heroId}
-                ORDER BY a.achievement_unlocked_at DESC NULLS LAST,a.achievement_id
+                SELECT achievement_id AS "AchievementId",version AS "Version",label AS "Label",
+                       stat_key AS "StatKey",target AS "Target",value AS "Value",complete AS "Complete",
+                       granted_at AS "GrantedAt",retired AS "Retired",unlock_rate AS "UnlockRate",
+                       scope AS "Scope",hero_class AS "HeroClass",label_en AS "LabelEn",
+                       condition_fr AS "ConditionFr",condition_en AS "ConditionEn",class_progress AS "ClassProgress"
+                FROM warehouse_achievement_journal({ownerId},{scope},{heroClass}::text)
+                ORDER BY "GrantedAt" DESC NULLS LAST,"AchievementId"
                 """
             )
             .ToListAsync(token);

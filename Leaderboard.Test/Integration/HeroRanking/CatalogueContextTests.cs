@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Leaderboard.Contracts.Collection.V1;
 using Leaderboard.Domain.Entities;
+using Leaderboard.Infrastructure.Persistence.Repositories;
 using Leaderboard.Infrastructure.Warehouse;
 using Leaderboard.Test.Collection;
 using Leaderboard.Test.Integration.Warehouse;
@@ -16,6 +17,10 @@ public sealed class CatalogueContextTests
         .Load("run-started.json")
         .DungeonRunStarted.Participants[0]
         .HeroId;
+
+    private static readonly Guid Player = Guid.Parse(
+        EventFixtures.Load("run-started.json").DungeonRunStarted.Participants[0].PlayerId
+    );
 
     private static RawEvent Publication(string file, object body, DateTimeOffset? received = null)
     {
@@ -76,6 +81,14 @@ public sealed class CatalogueContextTests
                 )
                 .ToArrayAsync(token);
         Assert.Equal([1m], await Rates());
+        var bestiary = await new HeroRankingQueries(db).GetExplorerAsync(
+            new(Player, Guid.Parse(Hero), 8, "en"),
+            token
+        );
+        Assert.Equal(
+            "v2 · 1/1",
+            Assert.Single(bestiary.Items.Single(i => i.Number == 166).Values).Label
+        );
         var next = Bestiary(
             3,
             [Species(monster), Species(Guid.NewGuid().ToString())],
@@ -199,6 +212,26 @@ public sealed class CatalogueContextTests
                 """
             )
             .ToArrayAsync(token);
+        var queries = new HeroRankingQueries(db);
+        var collection = await queries.GetExplorerAsync(
+            new(Player, Guid.Parse(Hero), 13, "fr"),
+            token
+        );
+        var rates = collection.Items.Single(i => i.Number == 268).Values;
+        Assert.Equal(
+            results,
+            rates.Select(r =>
+                decimal.Parse(r.Value, System.Globalization.CultureInfo.InvariantCulture)
+            )
+        );
+        var equipment = await queries.GetExplorerAsync(
+            new(Player, Guid.Parse(Hero), 14, "fr"),
+            token
+        );
+        Assert.Equal(
+            "rare",
+            Assert.Single(equipment.Items.Single(i => i.Number == 275).Values).Value
+        );
         Assert.Equal([1m, 0.5m], results);
         Assert.Equal(
             "rare",

@@ -194,6 +194,7 @@ public sealed class WarehouseRebuildRunner(
             rebuild,
             cancellationToken
         );
+        await transaction.ApplyAccountDeletionsAsync(batch, cancellationToken);
         IReadOnlySet<Guid> newMessageIds = await transaction.RegisterMessagesAsync(
             [.. distinctEvents.Select(actions => actions[0].MessageId)],
             cancellationToken

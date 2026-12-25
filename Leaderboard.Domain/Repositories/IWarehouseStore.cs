@@ -50,6 +50,12 @@ public interface IWarehouseStore
 /// <summary>One batch of a rebuild: either everything is committed, or nothing is.</summary>
 public interface IWarehouseBatch : IAsyncDisposable
 {
+    /// <summary>Replay account erasures independently of gameplay counters.</summary>
+    Task ApplyAccountDeletionsAsync(
+        IReadOnlyCollection<RawEvent> receipts,
+        CancellationToken cancellationToken
+    );
+
     /// <summary>
     /// Records the message IDs as counted in this generation.
     /// </summary>

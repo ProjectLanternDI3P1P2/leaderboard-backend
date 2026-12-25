@@ -1,6 +1,6 @@
-using Leaderboard.Contracts.Collection.V1;
 using Leaderboard.Domain.Entities;
 using Leaderboard.Infrastructure.Persistence;
+using Leaderboard.Infrastructure.Persistence.Warehouse;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,11 +18,13 @@ public sealed class MatchEndTrigger(IServiceScopeFactory scopeFactory) : IDispos
     public async Task NotifyAsync(IEnumerable<RawEvent> events, CancellationToken token)
     {
         var ends = events
-            .Where(item =>
-                item
+            .Select(item => (Receipt: item, Erasure: AccountErasure.Read(item)))
+            .Where(signal =>
+                signal.Erasure is not null
+                || signal.Receipt
                     is {
                         ParseStatus: "Valid",
-                        Type: "dungeon.dungeon-run-ended" or "player.account-deleted",
+                        Type: "dungeon.dungeon-run-ended",
                         Version: 1,
                         MessageId: not null
                     }
@@ -31,43 +33,16 @@ public sealed class MatchEndTrigger(IServiceScopeFactory scopeFactory) : IDispos
         if (ends.Length == 0)
             return;
 
-        Guid[] ids = ends.Select(item => item.MessageId!.Value).ToArray();
-        DateTimeOffset[] receipts = ends.Select(item => item.ReceivedAt).ToArray();
+        Guid[] ids = ends.Select(item => item.Receipt.MessageId!.Value).ToArray();
+        DateTimeOffset[] receipts = ends.Select(item => item.Receipt.ReceivedAt).ToArray();
         await using var scope = scopeFactory.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<LeaderboardDbContext>();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
-        string[] deletedPlayers = ends.Where(item => item.Type == "player.account-deleted")
-            .Select(item =>
-                GameEventEnvelope.Parser.ParseFrom(item.Payload).PlayerAccountDeleted.PlayerId
-            )
-            .Distinct()
-            .ToArray();
-        if (deletedPlayers.Length > 0)
-        {
-            await dbContext
-                .HeroRankingSnapshots.Where(hero =>
-                    hero.PlayerId != null && deletedPlayers.Contains(hero.PlayerId)
-                )
-                .ExecuteUpdateAsync(
-                    update =>
-                        update
-                            .SetProperty(hero => hero.HeroName, "Anonymous hero")
-                            .SetProperty(hero => hero.PlayerName, (string?)null)
-                            .SetProperty(hero => hero.PublicHandle, (string?)null),
-                    token
-                );
-            await dbContext
-                .HeroRankings.Where(hero =>
-                    hero.PlayerId != null && deletedPlayers.Contains(hero.PlayerId)
-                )
-                .ExecuteUpdateAsync(
-                    update =>
-                        update
-                            .SetProperty(hero => hero.HeroName, "Anonymous hero")
-                            .SetProperty(hero => hero.PlayerName, (string?)null),
-                    token
-                );
-        }
+        await AccountErasure.ApplyAsync(
+            dbContext,
+            ends.Select(item => item.Erasure).OfType<AccountErasure>(),
+            token
+        );
         await dbContext.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO warehouse_match_ends (message_id, received_at)

@@ -51,6 +51,15 @@ public sealed class CombatEvidenceTests
                 .Items.Single(x => x.StatKey == "flawless_combat_wins")
                 .GrantedAt.HasValue;
 
+        async Task<string> Reading(int category, int number)
+        {
+            var result = await queries.GetExplorerAsync(
+                new(Guid.Parse(heroes[0].PlayerId), Guid.Parse(healer), category, "en"),
+                token
+            );
+            return Assert.Single(result.Items.Single(item => item.Number == number).Values).Value;
+        }
+
         // C10 promises five effects, but the boss's hit is missing. Neither hero
         // qualifies until the hole in C08 is filled, including the untouched hero.
         Assert.False(await IsFlawlessAsync(healer));
@@ -63,6 +72,10 @@ public sealed class CombatEvidenceTests
         await harness.RunAsync(4, token);
 
         Assert.True(await IsFlawlessAsync(healer));
+        Assert.Equal("1", await Reading(7, 141));
+        Assert.Equal("2", await Reading(9, 167));
+        Assert.Equal("100", await Reading(10, 187));
+        Assert.Equal("10", await Reading(11, 214));
         Assert.False(await IsFlawlessAsync(ally));
         Assert.True(
             await db

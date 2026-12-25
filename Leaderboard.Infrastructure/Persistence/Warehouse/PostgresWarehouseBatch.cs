@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Leaderboard.Domain.Entities;
 using Leaderboard.Domain.Repositories;
 using Leaderboard.Domain.ValueObjects;
 using Leaderboard.Infrastructure.Persistence.Configurations;
@@ -79,6 +80,24 @@ public sealed class PostgresWarehouseBatch(
             first_seen_at = least(s.first_seen_at, excluded.first_seen_at),
             last_activity_at = greatest(s.last_activity_at, excluded.last_activity_at)
         """;
+
+    public async Task ApplyAccountDeletionsAsync(
+        IReadOnlyCollection<RawEvent> receipts,
+        CancellationToken cancellationToken
+    )
+    {
+        var deletions = receipts.Select(AccountErasure.Read).OfType<AccountErasure>().ToArray();
+        if (deletions.Length == 0)
+            return;
+
+        // Register these receipts for the scheduler, without adding a player action.
+        // A replay must restore the erasure marker even when there is no account yet.
+        await RegisterMessagesAsync(
+            [.. deletions.Select(d => d.Receipt.MessageId!.Value)],
+            cancellationToken
+        );
+        await AccountErasure.ApplyAsync(dbContext, deletions, cancellationToken);
+    }
 
     public async Task<IReadOnlySet<Guid>> RegisterMessagesAsync(
         IReadOnlyCollection<Guid> messageIds,

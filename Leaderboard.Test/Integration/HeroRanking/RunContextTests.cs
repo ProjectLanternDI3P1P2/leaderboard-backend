@@ -1,4 +1,5 @@
 using Google.Protobuf.WellKnownTypes;
+using Leaderboard.Infrastructure.Persistence.Repositories;
 using Leaderboard.Test.Collection;
 using Leaderboard.Test.Integration.Warehouse;
 using Microsoft.EntityFrameworkCore;
@@ -174,6 +175,22 @@ public sealed class RunContextTests
                 """
             )
             .ToListAsync(token);
+        var queries = new HeroRankingQueries(db);
+        var player = Guid.Parse(
+            EventFixtures.Load("run-started.json").DungeonRunStarted.Participants[0].PlayerId
+        );
+        var stats = await queries.GetExplorerAsync(new(player, Guid.Parse(First), 2, "fr"), token);
+        var active = Assert.Single(stats.Items.Single(item => item.Number == 55).Values);
+        Assert.Equal(
+            900m,
+            decimal.Parse(active.Value, System.Globalization.CultureInfo.InvariantCulture)
+        );
+        Assert.EndsWith(" · v2", active.Label);
+        var gate = await queries.GetExplorerAsync(new(player, Guid.Parse(First), 12, "fr"), token);
+        Assert.Equal(
+            "0",
+            Assert.Single(gate.Items.Single(item => item.Number == 249).Values).Value
+        );
         Assert.Equal(new[] { TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(20) }, times);
         Assert.Equal(
             Second,

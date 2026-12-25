@@ -56,7 +56,13 @@ public sealed record HeroAchievement(
     bool Complete,
     DateTimeOffset? GrantedAt,
     bool Retired,
-    double? UnlockRate
+    double? UnlockRate,
+    string Scope = "hero",
+    string? HeroClass = null,
+    string? LabelEn = null,
+    string? ConditionFr = null,
+    string? ConditionEn = null,
+    string[]? ClassProgress = null
 );
 
 public sealed record HeroAchievements(IReadOnlyList<HeroAchievement> Items, DateTimeOffset? AsOf);
@@ -213,7 +219,14 @@ public interface IHeroRankingQueries
         CancellationToken token
     );
 
-    Task<HeroAchievements> GetAchievementsAsync(string heroId, CancellationToken token);
+    Task<HeroAchievements> GetAchievementsAsync(
+        string heroId,
+        string? heroClass,
+        CancellationToken token
+    );
+
+    Task<HeroAchievements> GetPlayerAchievementsAsync(Guid playerId, CancellationToken token);
+    Task<StatisticsExplorer> GetExplorerAsync(StatisticsRequest request, CancellationToken token);
     Task<HeroStatistics> GetStatisticsAsync(string heroId, CancellationToken cancellationToken);
 
     /// <summary>
