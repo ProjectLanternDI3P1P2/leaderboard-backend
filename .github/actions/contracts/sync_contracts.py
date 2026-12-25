@@ -19,6 +19,7 @@ from contract_versions import (
 )
 
 DOCKERFILE = "Dockerfile.dev"
+MANIFEST = "contracts.json"
 
 # Change one literal attribute, preserving aliases, comments and project layout.
 REFERENCE = re.compile(r"<!--.*?-->|<PackageReference\b[^>]*>", re.DOTALL)
@@ -86,20 +87,28 @@ def pack(match, package, current, target):
 def update(files, package, current, target):
     """Update all consumer projects and the same project's local Compose pack step."""
 
+    if dependencies(files).get(package) != current:
+        raise ValueError(f"Could not update all references to {package} from {current}")
     result = {}
+    if MANIFEST in files:
+        import contract_graph as graph
+
+        manifest = graph.update_manifest(files[MANIFEST], package, current, target)
+        declarations = graph.parse(manifest)["dependencies"]
     for path, text in files.items():
-        if path == DOCKERFILE:
+        if path == MANIFEST:
+            updated = manifest
+        elif path == DOCKERFILE:
+            if not any(Path(m[1]).name == f"{package}.csproj" for m in PACK.finditer(text)):
+                raise ValueError(f"Cannot identify the local pack command for {package}")
             updated = PACK.sub(lambda m: pack(m, package, current, target), text)
+        elif MANIFEST in files and graph.GROUP in text:
+            project = Path(path).parent.name.split(".")[-1]
+            updated = graph.render_project(text, project, declarations)
         else:
             updated = REFERENCE.sub(lambda m: edit(m, package, current, target), text)
         if updated != text:
             result[path] = updated
-    if (
-        DOCKERFILE in files
-        and DOCKERFILE not in result
-        and (not STABLE.fullmatch(target) or current in files[DOCKERFILE])
-    ):
-        raise ValueError(f"Cannot identify the local pack command for {package}")
     if dependencies(files | result).get(package) != target:
         raise ValueError(f"Could not update all references to {package}")
     return result
@@ -124,49 +133,159 @@ def contract_tree(repo, package, revision):
     return files
 
 
-def candidate(registry, package, current, requested_pr=None):
-    """Never adopt an unrelated PR or move an existing stable pin to a preview implicitly."""
-    if requested_pr:
-        version = registry.preview(package, requested_pr)
-        if not version or (
-            STABLE.fullmatch(current) and int(version.split(".")[0]) <= int(current.split(".")[0])
-        ):
-            raise ValueError("No newer published preview for that producer PR")
-        return version
+def stable_commit(package, version):
+    """Resolve the producer's release tag, including annotated tags, on main."""
+    if package not in PRODUCERS or not STABLE.fullmatch(version):
+        raise ValueError("Invalid contract release")
+    root = f"repos/{OWNER}/{PRODUCERS[package]}"
+    prefix = "leaderboard-contracts" if package == "Leaderboard.Contracts" else "contracts"
+    obj = api(f"{root}/git/ref/tags/{prefix}-v{version}")["object"]
+    if obj["type"] == "tag":
+        obj = api(f"{root}/git/tags/{obj['sha']}")["object"]
+    if obj["type"] != "commit" or not re.fullmatch(r"[a-f0-9]{40}", obj["sha"]):
+        raise ValueError("Contract tag does not resolve to a commit")
+    sha = obj["sha"]
+    if api(f"{root}/compare/{sha}...main?per_page=1")["merge_base_commit"]["sha"] != sha:
+        raise ValueError(f"{package} {version} release is not on main")
+    return sha
 
-    if STABLE.fullmatch(current):
+
+def stable_candidate(registry, package, current):
+    """Validate the producer tag and prove lineage when replacing a preview."""
+    stable_pin = STABLE.fullmatch(current)
+    if stable_pin:
+        version = registry.next_stable(package, current)
+    else:
+        try:
+            version = registry.stable(package, current)
+        except SchemaMismatch as mismatch:
+            # A descendant still needs a CI-tested PR when the schema changed.
+            version = mismatch.version
+            print(mismatch)
+
+    if not version:
         return None
-    try:
-        version = registry.stable(package, current)
-    except SchemaMismatch as mismatch:
-        # Even with an intervening contract change, a descendant is eligible
-        # for a CI-tested upgrade PR. It still needs the normal code review.
-        version = mismatch.version
-        print(mismatch)
-
-    if version:
-        source = registry.commit(package, current)
-        release = registry.commit(package, version)
-        repo = f"repos/{OWNER}/{PRODUCERS[package]}"
-        comparison = api(f"{repo}/compare/{source}...{release}?per_page=1")
-        if comparison["merge_base_commit"]["sha"] != source and (
-            contract_tree(repo, package, source) != contract_tree(repo, package, release)
-        ):
-            raise ValueError(f"{package} {version} does not contain the preview commit")
+    release = registry.commit(package, version)
+    if release != stable_commit(package, version):
+        raise ValueError(f"{package} {version} package commit differs from the release tag")
+    if stable_pin:
         return version
+    source = registry.commit(package, current)
+    repo = f"repos/{OWNER}/{PRODUCERS[package]}"
+    comparison = api(f"{repo}/compare/{source}...{release}?per_page=1")
+    if comparison["merge_base_commit"]["sha"] != source and (
+        contract_tree(repo, package, source) != contract_tree(repo, package, release)
+    ):
+        raise ValueError(f"{package} {version} does not contain the preview commit")
+    return version
 
+
+def requested_preview(registry, package, current, requested_pr):
+    """Keep the selected producer and reject a lower major or build number."""
+    version = registry.preview(package, requested_pr)
+    selected = PR.fullmatch(version or "")
+    match = PR.fullmatch(current)
+    minimum = int(current.split(".")[0]) + (1 if STABLE.fullmatch(current) else 0)
+    if (
+        not selected
+        or selected[2] != str(requested_pr)
+        or int(selected[1]) < minimum
+        or (match and match[2] != selected[2])
+        or (match and match[1] == selected[1] and int(selected[3]) < int(match[3]))
+    ):
+        raise ValueError("No newer published preview for that producer PR")
+    return version
+
+
+def candidate(registry, package, current, requested_pr=None):
+    """Prefer a verified release, even if a preview was requested concurrently."""
+    if version := stable_candidate(registry, package, current):
+        return version
+    if requested_pr:
+        return requested_preview(registry, package, current, requested_pr)
     if match := PR.fullmatch(current):
         latest = registry.preview(package, int(match[2]))
-        if (
-            latest
-            and PR.fullmatch(latest)[1] == match[1]
-            and int(PR.fullmatch(latest)[3]) > int(match[3])
-        ):
+        build = PR.fullmatch(latest or "")
+        if build and build[1] == match[1] and int(build[3]) > int(match[3]):
             return latest
     return None
 
 
-def sync_branch(repo, base, branch, title, changes, pulls):
+def find_pull(repo, base, branch):
+    """Look up open and declined proposals. REST head=owner:branch can miss slash refs."""
+    owner, name = repo.split("/")
+    query = """
+      query($owner:String!, $name:String!, $base:String!, $head:String!) {
+        repository(owner:$owner, name:$name) {
+          pullRequests(first:100, baseRefName:$base, headRefName:$head,
+                       states:[OPEN,CLOSED,MERGED], orderBy:{field:CREATED_AT,direction:DESC}) {
+            pageInfo { hasNextPage }
+            nodes {
+              number title state author { login }
+              headRepository { nameWithOwner } headRefOid headRefName baseRefName
+            }
+          }
+        }
+      }
+    """
+    response = api(
+        "graphql",
+        "POST",
+        query=query,
+        variables={"owner": owner, "name": name, "base": base, "head": branch},
+    )
+    if response.get("errors") or not (response.get("data") or {}).get("repository"):
+        raise ValueError("Could not verify existing PRs")
+    result = response["data"]["repository"]["pullRequests"]
+    if result["pageInfo"]["hasNextPage"]:
+        raise ValueError("Incomplete PR history")
+    matches = [
+        row
+        for row in result["nodes"]
+        if (row["headRepository"] or {}).get("nameWithOwner") == repo
+        and row["baseRefName"] == base
+        and row["headRefName"] == branch
+    ]
+    if not matches:
+        return None
+    opened = [row for row in matches if row["state"] == "OPEN"]
+    if len(opened) > 1:
+        raise ValueError("Ambiguous PR history")
+    row = (opened or matches)[0]
+    return {
+        "number": row["number"],
+        "title": row["title"],
+        "state": "open" if opened else "closed",
+        "merged": row["state"] == "MERGED",
+        "user": row["author"] or {},
+        "head": {"sha": row["headRefOid"], "repo": {"full_name": repo}},
+    }
+
+
+def verify_bot_commit(branch, title, pulls, commit):
+    """A bot-owned preview can only advance within the selected producer PR."""
+    prefix = title.rsplit(" to ", 1)[0] + " to "
+    message = commit["commit"]["message"]
+    bot = api("user")["login"]
+    if (
+        (commit.get("author") or {}).get("login") != bot
+        or (pulls and pulls[0]["user"].get("login") != bot)
+        or not message.startswith(prefix)
+    ):
+        raise ValueError(f"Refusing to overwrite edits on {branch}")
+    selected = PR.fullmatch(title.removeprefix(prefix))
+    if not pulls or not selected:
+        return
+    pending = PR.fullmatch(message.removeprefix(prefix))
+    if (
+        not pending
+        or pending[2] != selected[2]
+        or (int(pending[1]), int(pending[3])) > (int(selected[1]), int(selected[3]))
+    ):
+        raise ValueError(f"Refusing to replace a different or newer proposal on {branch}")
+
+
+def sync_branch(repo, base, branch, title, changes, pulls, base_ref="dev"):
     root = f"repos/{repo}"
     heads = api(f"{root}/git/matching-refs/heads/{branch}")
     previous = next((h["object"]["sha"] for h in heads if h["ref"] == f"refs/heads/{branch}"), None)
@@ -176,23 +295,20 @@ def sync_branch(repo, base, branch, title, changes, pulls):
         raise ValueError("Unexpected PR head")
     if previous:
         commit = api(f"{root}/commits/{previous}")
-        prefix = title.rsplit(" to ", 1)[0] + " to "
-        if (commit.get("author") or {}).get("login") != api("user")["login"] or not commit[
-            "commit"
-        ]["message"].startswith(prefix):
-            raise ValueError(f"Refusing to overwrite edits on {branch}")
+        verify_bot_commit(branch, title, pulls, commit)
 
-    if api(f"{root}/git/ref/heads/dev")["object"]["sha"] != base:
-        raise ValueError("dev moved during resolution, retry on the next run")
+    if api(f"{root}/git/ref/heads/{base_ref}")["object"]["sha"] != base:
+        raise ValueError(f"{base_ref} moved during resolution, retry on the next run")
     if not previous or commit["commit"]["message"] != title or commit["parents"][0]["sha"] != base:
-        publish_commit(root, branch, base, previous, title, changes)
+        return publish_commit(root, branch, base, previous, title, changes)
+    return previous
 
 
 def publish_commit(root, branch, base, previous, title, changes):
     tree = api(
         f"{root}/git/trees",
         "POST",
-        base_tree=subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
+        base_tree=api(f"{root}/git/commits/{base}")["tree"]["sha"],
         tree=[
             {"path": path, "mode": "100644", "type": "blob", "content": text}
             for path, text in changes.items()
@@ -209,40 +325,78 @@ def publish_commit(root, branch, base, previous, title, changes):
         api(f"{root}/git/refs/heads/{branch}", "PATCH", sha=tip, force=False)
     else:
         api(f"{root}/git/refs", "POST", ref=f"refs/heads/{branch}", sha=tip)
+    return tip
+
+
+def dependency_branch(package, current):
+    return f"automation/contracts/{package.lower()}-from-{current}"
 
 
 def propose(repo, base, package, current, target, changes):
-    """One bot-owned branch per original pin. Never force-push or reopen a declined PR."""
-    if not os.environ.get("GH_TOKEN"):
-        raise ValueError("BOT_TOKEN is required to trigger CI on dependency PRs")
-    root = f"repos/{repo}"
-    branch = f"automation/contracts/{package.lower()}-from-{current}"
+    branch = dependency_branch(package, current)
     title = f"build(deps): update {package} from {current} to {target}"
     body = (
         f"Passage de `{package}` de `{current}` à `{target}` depuis GitHub Packages.\n\n"
         "Vérifier la CI et les changements du contrat avant fusion dans `dev`. "
         "Les règles de revue habituelles s’appliquent."
     )
-    pulls = api(f"{root}/pulls?state=all&base=dev&head={OWNER}:{branch}")
-    if pulls and pulls[0]["state"] != "open":
+    return propose_changes(repo, base, branch, title, body, changes)
+
+
+def propose_changes(repo, base, branch, title, body, changes, base_ref="dev"):
+    """Create or refresh only bot-owned proposals. Use the remote repository's base tree."""
+    if not os.environ.get("GH_TOKEN"):
+        raise ValueError("BOT_TOKEN is required to trigger CI on dependency PRs")
+    if (
+        repo not in {f"{OWNER}/{r}" for r in (*PRODUCERS.values(), "frontend-game")}
+        or base_ref not in {"dev", "main"}
+        or not re.fullmatch(r"automation/[a-zA-Z0-9._/-]+", branch)
+        or ".." in branch
+        or " to " not in title
+        or not changes
+        or any(
+            not isinstance(content, str)
+            or "\\" in path
+            or any(part.lower() in {"", ".", "..", ".git", ".github"} for part in path.split("/"))
+            for path, content in changes.items()
+        )
+    ):
+        raise ValueError("Unexpected automation destination or file")
+    root = f"repos/{repo}"
+    pull = find_pull(repo, base_ref, branch)
+    if pull and pull["state"] != "open":
         print(f"{branch}: proposal already closed")
         return
 
-    sync_branch(repo, base, branch, title, changes, pulls)
-    if not pulls:
-        print(
-            api(f"{root}/pulls", "POST", title=title, body=body, head=branch, base="dev")[
-                "html_url"
-            ]
-        )
-    elif pulls[0]["title"] != title:
-        api(f"{root}/pulls/{pulls[0]['number']}", "PATCH", title=title, body=body)
+    tip = sync_branch(repo, base, branch, title, changes, [pull] if pull else [], base_ref)
+    if pull:
+        if pull["title"] != title:
+            api(f"{root}/pulls/{pull['number']}", "PATCH", title=title, body=body)
+        return tip
+    try:
+        created = api(f"{root}/pulls", "POST", title=title, body=body, head=branch, base=base_ref)
+        print(created["html_url"])
+    except subprocess.CalledProcessError:
+        # A concurrent request can win the race (HTTP 422). Suppress the error
+        # only if the bot's exact proposal now exists at the expected commit.
+        concurrent = find_pull(repo, base_ref, branch)
+        if (
+            not concurrent
+            or concurrent["state"] != "open"
+            or concurrent["title"] != title
+            or concurrent["head"]["sha"] != tip
+            or concurrent["user"].get("login") != api("user")["login"]
+        ):
+            raise
+        print(f"{branch}: proposal already open #{concurrent['number']}")
+    return tip
 
 
 def consumer_files():
-    return {
-        str(p): p.read_bytes().decode() for p in [*Path(".").glob("*/*.csproj"), Path(DOCKERFILE)]
-    }
+    files = [*Path(".").glob("*/*.csproj"), Path(DOCKERFILE)]
+    if Path(MANIFEST).is_file():
+        files.append(Path(MANIFEST))
+    return {str(p): p.read_bytes().decode() for p in files}
 
 
 def main():
@@ -266,12 +420,35 @@ def main():
     reconcile(repo, files, pins, requested_pr)
 
 
+def pending_preview(repo, package, current):
+    """Keep the original opt-in while its dependency PR awaits reviews or a fresh dev."""
+    pull = find_pull(repo, "dev", dependency_branch(package, current))
+    if not pull or pull["state"] != "open":
+        return None
+    prefix = f"build(deps): update {package} from {current} to "
+    # sync_branch checks the bot author and producer number on the actual commit again.
+    if (
+        pull["title"].startswith(prefix)
+        and (match := PR.fullmatch(pull["title"][len(prefix) :]))
+        and pull["user"].get("login") == api("user")["login"]
+    ):
+        return int(match[2])
+    return None
+
+
 def reconcile(repo, files, pins, requested_pr):
     registry = Registry()
     failures = []
     for name, current in pins.items():
         try:
             target = candidate(registry, name, current, requested_pr)
+            if (
+                not target
+                and not requested_pr
+                and STABLE.fullmatch(current)
+                and (number := pending_preview(repo, name, current))
+            ):
+                target = candidate(registry, name, current, number)
             if target and target != current:
                 edits = update(files, name, current, target)
                 print(f"{name} {current} -> {target}: {sorted(edits)}")

@@ -1,0 +1,23 @@
+{
+  "service": "Leaderboard",
+  "dependencies": {
+    "Player.Contracts": {
+      "projects": {
+        "Infrastructure": {}
+      },
+      "version": "9.0.0"
+    },
+    "Reward.Contracts": {
+      "projects": {
+        "Infrastructure": {}
+      },
+      "version": "13.0.0"
+    },
+    "Dungeon.Contracts": {
+      "projects": {
+        "Infrastructure": {}
+      },
+      "version": "14.0.0"
+    }
+  }
+}
