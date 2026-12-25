@@ -2,9 +2,15 @@ name: Lantern contract lifecycle
 description: Verify, publish and consume the official NuGet contracts of a Lantern service.
 inputs:
   operation:
-    description: One of plan, publish, comment, sync, audit, cleanup or test.
+    description: Lifecycle operation for the checked-out backend.
     required: true
 outputs:
+  expected_contracts:
+    description: Versions and SHA-256 digests of the resolved release dependencies.
+    value: ${{ steps.run.outputs.expected_contracts }}
+  restore:
+    description: Whether this revision must pass the application release checks.
+    value: ${{ steps.run.outputs.restore }}
   build:
     description: Whether the preview needs a new package.
     value: ${{ steps.run.outputs.build }}
@@ -31,7 +37,14 @@ runs:
         set -euo pipefail
         case "$OPERATION" in
           plan|publish|comment) python3 -B "$GITHUB_ACTION_PATH/preview.py" "$OPERATION" ;;
-          sync) python3 -B "$GITHUB_ACTION_PATH/sync_contracts.py" ;;
+          compatibility) python3 -B "$GITHUB_ACTION_PATH/compatibility.py" ;;
+          check)
+            python3 -B "$GITHUB_ACTION_PATH/contract_graph.py"
+            python3 -B "$GITHUB_ACTION_PATH/release_guard.py" --plan
+            ;;
+          release) python3 -B "$GITHUB_ACTION_PATH/release_guard.py" ;;
+          sync) python3 -B "$GITHUB_ACTION_PATH/promotions.py" ;;
+          merge) python3 -B "$GITHUB_ACTION_PATH/merge_contracts.py" ;;
           audit) python3 -B "$GITHUB_ACTION_PATH/cleanup.py" ;;
           cleanup)
             [[ "$GITHUB_REF" == refs/heads/dev && "$GITHUB_EVENT_NAME" == schedule ]]

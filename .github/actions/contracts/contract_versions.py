@@ -207,6 +207,17 @@ class Registry:
         """Return the producer commit declared by a verified package."""
         return self.package(package, version).commit
 
+    def next_stable(self, package: str, current: str) -> str | None:
+        """Release Please increments contract majors. Review each step independently."""
+        _require_package(package)
+        if len(current) > 128 or not STABLE.fullmatch(current):
+            raise RegistryError("Expected an existing stable pin.")
+        target = f"{int(current.split('.')[0]) + 1}.0.0"
+        if target not in self.versions(package):
+            return None
+        self.package(package, target)
+        return target
+
     def stable(self, package: str, current: str) -> str | None:
         """Promote only to the release-please major targeted by this preview."""
         _require_package(package)

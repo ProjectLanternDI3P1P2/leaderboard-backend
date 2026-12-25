@@ -1,0 +1,203 @@
+"""Propose isolated contract changes. Never promote unrelated dev work to main."""
+
+import base64
+import hashlib
+import json
+import os
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from xml.etree import ElementTree
+
+import contract_graph as graph
+import sync_contracts as sync
+from contract_versions import OWNER, PRODUCERS, STABLE, Registry
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args]).decode()
+
+
+def load_files(rev, folder=""):
+    """Read blobs only. No checkout or execution of the proposed branch."""
+    result = {}
+    for entry in git("ls-tree", "-rz", rev, "--", folder or ".").split("\0"):
+        if not entry:
+            continue
+        attributes, path = entry.split("\t", 1)
+        if (
+            folder
+            or path in (graph.MANIFEST, sync.DOCKERFILE)
+            or (path.count("/") == 1 and path.endswith(".csproj"))
+        ):
+            if not attributes.startswith("100644 blob "):
+                raise ValueError(f"Expected a regular contract file at {path}")
+            result[path] = git("show", f"{rev}:{path}")
+    return result
+
+
+@dataclass
+class Proposal:
+    branch: str
+    title: str
+    changes: dict
+
+    def __post_init__(self):
+        # A second producer commit can change the proposal without moving its main base.
+        revision = hashlib.sha256(json.dumps(self.changes, sort_keys=True).encode()).hexdigest()[
+            :10
+        ]
+        self.title += f" ({revision})"
+
+    def open(self, repo, base, base_ref):
+        print(f"{repo}: {self.title} ({sorted(self.changes)})")
+        if os.environ.get("DRY_RUN") != "true":
+            sync.propose_changes(
+                repo,
+                base,
+                self.branch,
+                self.title,
+                "Mise à jour générée depuis les déclarations de contrats validées sur dev. "
+                "La CI et les revues habituelles restent requises.",
+                self.changes,
+                base_ref=base_ref,
+            )
+
+
+def producer_promotion(service, released, development):
+    """Only copy changed contract sources, never application code or release metadata."""
+    folder = service + ".Contracts"
+    project = f"{folder}/{folder}.csproj"
+
+    def version(files):
+        return ElementTree.fromstring(files[project]).findtext(".//Version")
+
+    if version(released) != version(development):
+        print("Waiting for the release back-merge")
+        return None
+    changed = {
+        path: content
+        for path, content in development.items()
+        if path.endswith((".csproj", ".cs", ".proto", ".props", ".targets"))
+        and released.get(path) != content
+    }
+    if released.keys() - development.keys():
+        raise ValueError("Contract deletions need a reviewed manual promotion")
+    if not changed:
+        return None
+    return Proposal(
+        f"automation/promote/{service.lower()}-contracts-from-{version(released)}",
+        f"feat(contracts): promote {folder} to main",
+        changed,
+    )
+
+
+def pin_promotion(released, development):
+    # Reapply only version edits to the target files. Do not copy entire projects from dev.
+    if graph.MANIFEST not in released:
+        print("Waiting for the first promotion of the workflow and contracts.json to main")
+        return None
+    current, wanted = sync.dependencies(released), sync.dependencies(development)
+    if not all(STABLE.fullmatch(v) for v in wanted.values()):
+        print("Wait for stable versions of all dev dependencies")
+        return None
+    files = released.copy()
+    for package, version in sorted(current.items()):
+        target = wanted.get(package)
+        if not target or target == version:
+            continue
+        if int(target.split(".")[0]) < int(version.split(".")[0]):
+            raise ValueError("Refusing to downgrade a main dependency")
+        files.update(sync.update(files, package, version, target))
+    edits = {p: new for p, new in files.items() if new != released[p]}
+    if not edits or not all(STABLE.fullmatch(v) for v in sync.dependencies(files).values()):
+        return None
+    # Keep one branch for all promotions from this set of pins, even if dev advances.
+    digest = hashlib.sha256(json.dumps(current, sort_keys=True).encode()).hexdigest()[:12]
+    return Proposal(
+        f"automation/promote/stable-contracts-{digest}",
+        "fix(deps): promote stable contracts to main",
+        edits,
+    )
+
+
+def main_proposal(service, head, main):
+    folder = service + ".Contracts"
+    if git("merge-base", main, head).strip() != main:
+        print("Waiting for dev to contain main")
+        return None
+    return producer_promotion(service, load_files(main, folder), load_files(head, folder)) or (
+        pin_promotion(load_files(main), load_files(head))
+    )
+
+
+def compose_proposal(data):
+    repo = f"{OWNER}/frontend-game"
+    base = sync.api(f"repos/{repo}/git/ref/heads/dev")["object"]["sha"]
+    blob = sync.api(f"repos/{repo}/contents/{graph.COMPOSE}?ref={base}")
+    content = base64.b64decode(blob["content"]).decode()
+    updated = graph.render_compose(content, data)
+    if updated != content:
+        name = data["service"].lower()
+        digest = hashlib.sha256(",".join(data["dependencies"]).encode()).hexdigest()[:12]
+        Proposal(
+            f"automation/compose/{name}-{digest}",
+            f"build(contracts): align {name} contexts to dev",
+            {graph.COMPOSE: updated},
+        ).open(repo, base, "dev")
+
+
+def selected_preview(package):
+    """One explicit opt-in on the producer PR, never adopt an arbitrary development build."""
+    repo = f"{OWNER}/{PRODUCERS[package]}"
+    pulls = sync.api(f"repos/{repo}/pulls?state=open&base=dev&per_page=100")
+    if len(pulls) == 100:
+        raise ValueError("Incomplete producer PR list")
+    eligible = [
+        p["number"]
+        for p in pulls
+        if not p["draft"]
+        and (p["head"]["repo"] or {}).get("full_name") == repo
+        and any(label["name"] == "contracts:preview" for label in p["labels"])
+    ]
+    if len(eligible) > 1:
+        raise ValueError(
+            f"Multiple producers selected for {package}. Keep one contracts:preview label."
+        )
+    return eligible[0] if eligible else None
+
+
+def discover(repo, files):
+    registry = Registry()
+    for package, version in sync.dependencies(files).items():
+        if not STABLE.fullmatch(version) or registry.next_stable(package, version):
+            continue
+        number = selected_preview(package)
+        if number and registry.preview(package, number):
+            sync.reconcile(repo, files, {package: version}, number)
+
+
+def main():
+    repo = os.environ["GITHUB_REPOSITORY"]
+    head = os.environ["GITHUB_SHA"]
+    data = graph.parse(Path(graph.MANIFEST).read_text())
+    service = data["service"]
+    if (
+        repo != f"{OWNER}/{PRODUCERS[service + '.Contracts']}"
+        or os.environ["GITHUB_REF"] != "refs/heads/dev"
+        or git("rev-parse", "HEAD").strip() != head
+    ):
+        raise ValueError("Expected the owning repository and its dev checkout")
+    graph.generate(Path.cwd())
+    sync.main()
+    if os.environ.get("PREVIEW"):
+        return
+    base = git("rev-parse", "origin/main").strip()
+    if proposal := main_proposal(service, head, base):
+        proposal.open(repo, base, "main")
+    compose_proposal(data)
+    discover(repo, sync.consumer_files())
+
+
+if __name__ == "__main__":
+    main()
