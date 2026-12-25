@@ -20,7 +20,7 @@ Dans un espace de travail où les dépôts sont côte à côte, depuis la racine
 python3 -B ../leaderboard-backend/.github/actions/contracts/contract_graph.py --write
 ```
 
-Le générateur entretient le groupe MSBuild `LanternContracts` et la zone balisée de `Dockerfile.dev`. Sans `--write`, il détecte toute dérive comme en CI. L'option `--compose ../frontend-game/compose.backend.dev.yaml` permet de préparer ou vérifier les contextes locaux. Sur `dev`, le robot propose une PR dans frontend-game uniquement si les contextes diffèrent. Celle-ci suit le circuit de revue du jeu. Le jeton du robot doit pouvoir lire les cinq backends et ouvrir des PR dans les dépôts concernés.
+Le générateur entretient le groupe MSBuild `LanternContracts` et la zone balisée de `Dockerfile.dev`. Sans `--write`, il détecte toute dérive comme en CI. L'option `--compose` permet de préparer ou vérifier les contextes du dépôt voisin dans `../frontend-game/compose.backend.dev.yaml`. Sur `dev`, le robot propose une PR dans frontend-game uniquement si les contextes diffèrent. Celle-ci suit le circuit de revue du jeu. Le jeton du robot doit pouvoir lire les cinq backends et ouvrir des PR dans les dépôts concernés.
 
 Docker Compose compile les sources de chaque dépôt voisin. Avant un essai local, positionner chaque clone producteur sur le commit ou le tag voulu. Le numéro passé à `dotnet pack` ne sélectionne aucune source.
 
