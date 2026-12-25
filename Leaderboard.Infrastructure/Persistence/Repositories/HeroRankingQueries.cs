@@ -79,12 +79,10 @@ public sealed partial class HeroRankingQueries(
         // The authenticated player's identity is represented by the Player route alias.
         List<HeroRankingEntry> matching = Search(RankWithTrend(data, heroClass, sort), search)
             .Select(entry =>
-                playerId is not null && entry.PlayerId == playerId
-                    ? entry with
-                    {
-                        PlayerId = "me",
-                    }
-                    : entry
+                entry with
+                {
+                    PlayerId = playerId is not null && entry.PlayerId == playerId ? "me" : null,
+                }
             )
             .ToList();
 
@@ -166,12 +164,16 @@ public sealed partial class HeroRankingQueries(
                 hero.AllTimeXp % HeroRanking.XpPerLevel,
                 HeroRanking.XpPerLevel
             );
+        PublicPlayer? owner =
+            isLive && hero.PlayerId is { } playerId
+                ? await ReadOwnerAsync(playerId, heroId, cancellationToken)
+                : null;
         return new HeroRankingDetail(
             hero.HeroId,
             hero.HeroName,
             hero.HeroClass,
             hero.Level,
-            hero.Level / 30,
+            owner?.NewGamePlusLevel,
             isLive ? await ReadCreationAsync(heroId, cancellationToken) : hero.CreatedAt,
             progress.IntoLevel,
             progress.ForNextLevel,
@@ -182,8 +184,35 @@ public sealed partial class HeroRankingQueries(
             !isLive
         )
         {
-            BossesCovered = !isLive || await HasBossCoverageAsync(cancellationToken),
+            ProfileRef = owner?.PublicHandle,
+            BossesCovered = !isLive || await HasBossCoverageAsync([heroId], cancellationToken),
         };
+    }
+
+    private async Task<PublicPlayer?> ReadOwnerAsync(
+        string playerId,
+        string heroId,
+        CancellationToken cancellationToken
+    )
+    {
+        if (profiles?.IsConfigured != true)
+            return null;
+        try
+        {
+            var owner = await profiles.ReadPublicPlayerAsync(playerId, cancellationToken);
+            return owner?.Heroes.Any(h => h.HeroId.ToString("D") == heroId) == true ? owner : null;
+        }
+        catch (Exception ex)
+            when (ex
+                    is HttpRequestException
+                        or System.Text.Json.JsonException
+                        or InvalidDataException
+                || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested
+            )
+        {
+            // An unavailable or inconsistent profile cannot supply account statistics.
+            return null;
+        }
     }
 
     public async Task<IReadOnlyList<HeroLiveProgress>> GetProgressAsync(
@@ -710,17 +739,7 @@ public sealed partial class HeroRankingQueries(
                         item.Hero.HeroClass,
                         item.Hero.Level,
                         item.Xp,
-                        item.Xp == item.Hero.AllTimeXp
-                        || item.Hero.Runs == 0
-                        || item.Hero.AllTimeXp == 0
-                            ? item.Hero.Runs
-                            : Math.Max(
-                                1,
-                                (int)
-                                    Math.Round(
-                                        item.Hero.Runs * (double)item.Xp / item.Hero.AllTimeXp
-                                    )
-                            ),
+                        item.Hero.Runs,
                         item.Hero.WinRate,
                         item.Hero.LastActivityAt,
                         item.Hero.PlayerId,

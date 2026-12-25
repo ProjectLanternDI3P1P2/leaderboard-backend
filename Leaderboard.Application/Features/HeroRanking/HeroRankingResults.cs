@@ -56,7 +56,13 @@ public sealed record HeroAchievement(
     bool Complete,
     DateTimeOffset? GrantedAt,
     bool Retired,
-    double? UnlockRate
+    double? UnlockRate,
+    string Scope = "hero",
+    string? HeroClass = null,
+    string? LabelEn = null,
+    string? ConditionFr = null,
+    string? ConditionEn = null,
+    string[]? ClassProgress = null
 );
 
 public sealed record HeroAchievements(IReadOnlyList<HeroAchievement> Items, DateTimeOffset? AsOf);
@@ -107,7 +113,7 @@ public sealed record HeroRun(
     long FinalFloor,
     long Xp,
     DateTimeOffset EndedAt,
-    int PartySize = 1,
+    int? PartySize = null,
     IReadOnlyList<RunTeammate>? Teammates = null
 )
 {
@@ -121,7 +127,7 @@ public sealed record HeroRankingDetail(
     string HeroName,
     string HeroClass,
     int Level,
-    int NgTier,
+    int? NgTier,
     DateTimeOffset? CreatedAt,
     long XpIntoLevel,
     long XpForNextLevel,
@@ -132,6 +138,7 @@ public sealed record HeroRankingDetail(
     bool IsDemo = false
 )
 {
+    public string? ProfileRef { get; init; }
     public bool BossesCovered { get; init; } = IsDemo;
 }
 
@@ -165,7 +172,8 @@ public sealed record WalletStatistics(
     string GoldSpent,
     string GoldBalance,
     string LargestGoldGain,
-    string PeakGoldBalance
+    string PeakGoldBalance,
+    string WalletId
 );
 
 /// <summary>The filters and the page asked of the authenticated ranking.</summary>
@@ -211,7 +219,14 @@ public interface IHeroRankingQueries
         CancellationToken token
     );
 
-    Task<HeroAchievements> GetAchievementsAsync(string heroId, CancellationToken token);
+    Task<HeroAchievements> GetAchievementsAsync(
+        string heroId,
+        string? heroClass,
+        CancellationToken token
+    );
+
+    Task<HeroAchievements> GetPlayerAchievementsAsync(Guid playerId, CancellationToken token);
+    Task<StatisticsExplorer> GetExplorerAsync(StatisticsRequest request, CancellationToken token);
     Task<HeroStatistics> GetStatisticsAsync(string heroId, CancellationToken cancellationToken);
 
     /// <summary>

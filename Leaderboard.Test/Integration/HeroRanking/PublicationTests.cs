@@ -33,6 +33,61 @@ public sealed class PublicationTests
     }
 
     [Fact]
+    public async Task Imported_level_and_late_departure_do_not_create_activity_or_regress_a_victory()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var harness = await WarehouseTestHarness.CreateAsync(token);
+        var hero = Guid.NewGuid().ToString();
+        RawEvent Decision(string reason, uint after, int minute)
+        {
+            var e = EventFixtures.Load("dungeon-progress-recorded.json");
+            e.MessageId = Guid.NewGuid().ToString();
+            e.OccurredAt = Timestamp.FromDateTimeOffset(Monday.AddMinutes(minute));
+            var p = e.DungeonProgressRecorded;
+            p.HeroId = hero;
+            p.PlayerId = Ari;
+            p.RunId = Guid.NewGuid().ToString();
+            p.DungeonLevelBefore = 3;
+            p.DungeonLevelAfter = after;
+            p.Reason = reason;
+            p.Eligible = reason == "victory";
+            if (reason == "baseline")
+            {
+                p.ClearRunId();
+                p.ClearGameSessionId();
+            }
+            Assert.Empty(GameEventContract.Validate(e));
+            return FromEnvelope(e, Monday.AddMinutes(minute));
+        }
+        await harness.RawEventStore.AppendAsync(
+            [Decision("baseline", 3, 1), Decision("victory", 4, 2), Decision("left", 3, 3)],
+            token
+        );
+        await PublishAsync(harness, Monday.AddMinutes(4), token);
+        await using var db = harness.CreateDbContext();
+        Assert.True(
+            await db
+                .Database.SqlQuery<bool>(
+                    $"""
+                    SELECT dungeon_level=4 AND difficulty_levels_gained=1 AS "Value"
+                    FROM warehouse_ranking_hero_progression WHERE hero_id={hero}
+                    """
+                )
+                .SingleAsync(token)
+        );
+        Assert.Equal(
+            2L,
+            await db
+                .Database.SqlQuery<long>(
+                    $"""
+                    SELECT total_actions AS "Value" FROM warehouse_player_statistics WHERE player_id={Ari}
+                    """
+                )
+                .SingleAsync(token)
+        );
+    }
+
+    [Fact]
     public async Task Priority_contract_exposes_52_SQL_sources_and_two_Player_profile_fields()
     {
         var token = TestContext.Current.CancellationToken;
@@ -249,6 +304,27 @@ public sealed class PublicationTests
             (await queries.GetDetailAsync(winner.HeroId, token))!.CreatedAt
         );
         var items = (await queries.GetAchievementsAsync(winner.HeroId, token)).Items;
+        async Task<string> Scalar(int category, int number)
+        {
+            var result = await queries.GetExplorerAsync(
+                new(Guid.Parse(winner.PlayerId), Guid.Parse(winner.HeroId), category, "en"),
+                token
+            );
+            return Assert.Single(result.Items.Single(item => item.Number == number).Values).Value;
+        }
+        Assert.Equal("1", await Scalar(2, 29));
+        Assert.Equal("5", await Scalar(4, 80));
+        Assert.Equal("1", await Scalar(5, 96));
+        var journal = await queries.GetExplorerAsync(
+            new(Guid.Parse(winner.PlayerId), Guid.Parse(winner.HeroId), 17, "en"),
+            token
+        );
+        var dates = journal.Items.Single(i => i.Number == 325).Values;
+        var victory = Assert.Single(dates, reading => reading.Label == "Victorious return · v1");
+        Assert.Equal(
+            items.Single(i => i.StatKey == "dungeons_completed").GrantedAt,
+            DateTimeOffset.Parse(victory.Value)
+        );
         Assert.Equal(36, items.Count);
         Assert.Equal(
             unlocked,

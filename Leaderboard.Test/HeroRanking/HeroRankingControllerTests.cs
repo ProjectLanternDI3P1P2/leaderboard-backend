@@ -202,11 +202,11 @@ public sealed class HeroRankingControllerTests
 
     [Theory]
     [InlineData(OwnerId, "me")]
-    [InlineData(null, OwnerId)]
-    [InlineData(StatisticsHeroId, OwnerId)]
+    [InlineData(null, null)]
+    [InlineData(StatisticsHeroId, null)]
     public async Task Hero_detail_uses_me_alias_only_for_the_resolved_owner(
         string? resolved,
-        string expected
+        string? expected
     )
     {
         var queries = QueriesWithHero();
@@ -254,7 +254,7 @@ public sealed class HeroRankingControllerTests
                     cancellationToken
                 )
             )
-            .ReturnsAsync(HeroOwnership.Owned);
+            .ReturnsAsync(new HeroAccess(HeroOwnership.Owned, "mage"));
         var statistics = new HeroStatistics(
             StatisticsHeroId,
             null,
@@ -277,7 +277,7 @@ public sealed class HeroRankingControllerTests
         Assert.Same(statistics, Assert.IsType<OkObjectResult>(result).Value);
         var achievements = new HeroAchievements([], null);
         queries
-            .Setup(q => q.GetAchievementsAsync(StatisticsHeroId, cancellationToken))
+            .Setup(q => q.GetAchievementsAsync(StatisticsHeroId, "mage", cancellationToken))
             .ReturnsAsync(achievements);
         Assert.Same(
             achievements,
@@ -312,7 +312,7 @@ public sealed class HeroRankingControllerTests
                     cancellationToken
                 )
             )
-            .ReturnsAsync(result);
+            .ReturnsAsync(new HeroAccess(result));
         var controller = CreateController(
             Mock.Of<IHeroRankingQueries>(MockBehavior.Strict),
             ownership.Object
@@ -504,7 +504,7 @@ public sealed class HeroRankingControllerTests
     }
 
     [Fact]
-    public async Task Wallet_statistics_resolve_the_authenticated_player_and_do_not_accept_a_requested_owner()
+    public async Task Account_reads_resolve_the_authenticated_player_and_do_not_accept_a_requested_owner()
     {
         var ct = TestContext.Current.CancellationToken;
         var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
@@ -513,6 +513,10 @@ public sealed class HeroRankingControllerTests
             .ReturnsAsync(Array.Empty<WalletStatistics>());
         var controller = CreateController(queries.Object, identities: Lookup(OwnerId));
         controller.Request.Headers["X-User-Id"] = "keycloak-subject";
+        queries
+            .Setup(q => q.GetPlayerAchievementsAsync(Guid.Parse(OwnerId), ct))
+            .ReturnsAsync(new HeroAchievements([], null));
+        Assert.IsType<OkObjectResult>(await controller.GetPlayerAchievements(ct));
         Assert.IsType<OkObjectResult>(await controller.GetWalletStatistics(ct));
         queries.VerifyAll();
         var method = typeof(HeroRankingController).GetMethod(
@@ -527,10 +531,7 @@ public sealed class HeroRankingControllerTests
     [Theory]
     [InlineData(true, 403)]
     [InlineData(false, 503)]
-    public async Task Wallet_statistics_fail_closed_when_identity_is_unknown(
-        bool available,
-        int status
-    )
+    public async Task Account_reads_fail_closed_when_identity_is_unknown(bool available, int status)
     {
         var ct = TestContext.Current.CancellationToken;
         var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
@@ -544,12 +545,104 @@ public sealed class HeroRankingControllerTests
             status,
             Assert.IsType<StatusCodeResult>(await controller.GetWalletStatistics(ct)).StatusCode
         );
+        Assert.Equal(
+            status,
+            Assert.IsType<StatusCodeResult>(await controller.GetPlayerAchievements(ct)).StatusCode
+        );
         controller.Request.Headers.Clear();
         Assert.IsType<UnauthorizedResult>(await controller.GetWalletStatistics(ct));
+        Assert.IsType<UnauthorizedResult>(await controller.GetPlayerAchievements(ct));
         controller.Request.Headers["X-User-Id"] = new Microsoft.Extensions.Primitives.StringValues(
             new[] { "first", "second" }
         );
         Assert.IsType<UnauthorizedResult>(await controller.GetWalletStatistics(ct));
+        Assert.IsType<UnauthorizedResult>(await controller.GetPlayerAchievements(ct));
+    }
+
+    [Fact]
+    public async Task Explorer_authenticates_the_hero_and_resolves_the_account_independently()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var hero = Guid.Parse(StatisticsHeroId);
+        var ownership = new Mock<IPlayerHeroOwnershipClient>(MockBehavior.Strict);
+        ownership
+            .Setup(o => o.CheckAsync("keycloak-subject", hero, token))
+            .ReturnsAsync(new HeroAccess(HeroOwnership.Owned, "mage"));
+        var queries = new Mock<IHeroRankingQueries>(MockBehavior.Strict);
+        var request = new StatisticsRequest(Guid.Parse(OwnerId), hero, 15, "fr");
+        var result = new StatisticsExplorer(hero, null, 15, []);
+        queries.Setup(q => q.GetExplorerAsync(request, token)).ReturnsAsync(result);
+        var controller = CreateController(queries.Object, ownership.Object, Lookup(OwnerId));
+        controller.Request.Headers["X-User-Id"] = "keycloak-subject";
+        Assert.Same(
+            result,
+            Assert.IsType<OkObjectResult>(await controller.GetExplorer(hero, token, 15, "fr")).Value
+        );
+        ownership.VerifyAll();
+        queries.VerifyAll();
+        var method = typeof(HeroRankingController).GetMethod(
+            nameof(HeroRankingController.GetExplorer)
+        )!;
+        var cache = Assert.Single(
+            method.GetCustomAttributes(typeof(ResponseCacheAttribute), false)
+        );
+        Assert.True(((ResponseCacheAttribute)cache).NoStore);
+    }
+
+    [Fact]
+    public async Task Explorer_rejects_bad_requests_before_contacting_Player()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var hero = Guid.Parse(StatisticsHeroId);
+        var controller = CreateController(Mock.Of<IHeroRankingQueries>(MockBehavior.Strict));
+        Assert.IsType<UnauthorizedResult>(await controller.GetExplorer(hero, token));
+        controller.Request.Headers["X-User-Id"] = new Microsoft.Extensions.Primitives.StringValues(
+            new[] { "one", "two" }
+        );
+        Assert.IsType<UnauthorizedResult>(await controller.GetExplorer(hero, token));
+        controller.Request.Headers["X-User-Id"] = " ";
+        Assert.IsType<UnauthorizedResult>(await controller.GetExplorer(hero, token));
+        controller.Request.Headers["X-User-Id"] = "subject";
+        Assert.IsType<BadRequestResult>(await controller.GetExplorer(Guid.Empty, token));
+        Assert.IsType<BadRequestResult>(await controller.GetExplorer(hero, token, 0));
+        Assert.IsType<BadRequestResult>(await controller.GetExplorer(hero, token, 18));
+        Assert.IsType<BadRequestResult>(await controller.GetExplorer(hero, token, 1, "es"));
+    }
+
+    [Theory]
+    [InlineData(HeroOwnership.Denied, true, 403)]
+    [InlineData(HeroOwnership.Unavailable, true, 503)]
+    [InlineData(HeroOwnership.Owned, true, 403)]
+    [InlineData(HeroOwnership.Owned, false, 503)]
+    public async Task Explorer_never_falls_back_to_public_data(
+        HeroOwnership access,
+        bool available,
+        int expected
+    )
+    {
+        var token = TestContext.Current.CancellationToken;
+        var hero = Guid.Parse(StatisticsHeroId);
+        var ownership = new Mock<IPlayerHeroOwnershipClient>(MockBehavior.Strict);
+        ownership
+            .Setup(o => o.CheckAsync("subject", hero, token))
+            .ReturnsAsync(new HeroAccess(access));
+        var identities = new Mock<IPlayerIdentityClient>(MockBehavior.Strict);
+        if (access == HeroOwnership.Owned)
+            identities
+                .Setup(i => i.ResolveAsync("subject", token))
+                .ReturnsAsync(new PlayerIdentity(available, null));
+        var controller = CreateController(
+            Mock.Of<IHeroRankingQueries>(MockBehavior.Strict),
+            ownership.Object,
+            identities.Object
+        );
+        controller.Request.Headers["X-User-Id"] = "subject";
+        Assert.Equal(
+            expected,
+            Assert.IsType<StatusCodeResult>(await controller.GetExplorer(hero, token)).StatusCode
+        );
+        ownership.VerifyAll();
+        identities.VerifyAll();
     }
 
     private static IPlayerIdentityClient Lookup(string? owner)

@@ -19,7 +19,7 @@ public sealed class WalletStatisticsTests
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
-    private sealed class Ledger(Guid owner, string ownerKind = "player")
+    private sealed class Ledger(Guid owner, string ownerKind = "player", bool typed = false)
     {
         public Guid WalletId { get; } = Guid.NewGuid();
 
@@ -40,7 +40,7 @@ public sealed class WalletStatisticsTests
             message.TransactionId = id.ToString();
             message.CorrelationId = WalletId.ToString();
             message.OccurredAt = Timestamp.FromDateTimeOffset(Origin.AddSeconds(seq));
-            message.ContextRecord.RecordJson = JsonSerializer.Serialize(
+            var record = JsonSerializer.Serialize(
                 new
                 {
                     @event = "R11",
@@ -61,18 +61,26 @@ public sealed class WalletStatisticsTests
                 },
                 RecordOptions
             );
+            if (typed)
+                message.TypedContext = CollectionRecords.ReadContext(record);
+            else
+                message.ContextRecord.RecordJson = record;
             Assert.Empty(GameEventContract.Validate(message));
             return FromEnvelope(message, Origin.AddMinutes(1));
         }
     }
 
-    [Fact]
-    public async Task Owner_gets_exact_minor_units_and_only_final_gameplay_income_and_spending()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Owner_gets_exact_minor_units_and_only_final_gameplay_income_and_spending(
+        bool typed
+    )
     {
         var token = TestContext.Current.CancellationToken;
         await using var harness = await WarehouseTestHarness.CreateAsync(token);
         var owner = Guid.Parse(Ari);
-        var wallet = new Ledger(owner);
+        var wallet = new Ledger(owner, typed: typed);
         var reversedCredit = Guid.NewGuid();
         var reversedDebit = Guid.NewGuid();
         var grant = Guid.NewGuid();
@@ -107,6 +115,16 @@ public sealed class WalletStatisticsTests
         await using var db = harness.CreateDbContext();
         var queries = new HeroRankingQueries(db);
         var actual = Assert.Single(await queries.GetWalletStatisticsAsync(owner, token));
+        var explorer = await queries.GetExplorerAsync(new(owner, Guid.NewGuid(), 15, "fr"), token);
+        var gold = explorer
+            .Items.Where(i => i.Scope == "wallet")
+            .ToDictionary(i => i.Number, i => Assert.Single(i.Values));
+        Assert.Equal("12.00", gold[288].Value);
+        Assert.Equal("Portefeuille 1 · unclassified", gold[289].Label);
+        Assert.Equal("23.60", gold[290].Value);
+        Assert.Equal("2.00", gold[291].Value);
+        Assert.Equal("11.00", gold[292].Value);
+        Assert.Equal("41.50", gold[293].Value);
         // A reversal cancels the credit for income and largest gain. The gross
         // peak is still a balance that was genuinely observed before reversal.
         Assert.Equal(
@@ -119,12 +137,13 @@ public sealed class WalletStatisticsTests
                 "200",
                 "2360",
                 "1100",
-                "4150"
+                "4150",
+                wallet.WalletId.ToString()
             ),
             actual
         );
         Assert.Equal(
-            "gameplay:1200",
+            "unclassified:1200",
             await db
                 .Database.SqlQuery<string>(
                     $"""

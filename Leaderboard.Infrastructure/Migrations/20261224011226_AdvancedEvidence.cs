@@ -16,33 +16,6 @@ namespace Leaderboard.Infrastructure.Migrations
             return reader.ReadToEnd();
         }
 
-        // Reuse the immutable evaluator from the preceding migration. Only its
-        // source of measurements changes. Grants and version history stay intact.
-        private static string Evaluator(bool advanced)
-        {
-            var script = Read("Ranking.Achievements");
-            var start = script.IndexOf(
-                "CREATE FUNCTION warehouse_ranking_evaluate",
-                StringComparison.Ordinal
-            );
-            const string endMarker = "END $$;";
-            var end = script.IndexOf(endMarker, start, StringComparison.Ordinal) + endMarker.Length;
-            var evaluator = script[start..end]
-                .Replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION");
-            if (!advanced)
-                return evaluator;
-            const string source = "FROM measures m CROSS JOIN";
-            const string lookup = "to_jsonb(m)->>replace";
-            if (!evaluator.Contains(source) || !evaluator.Contains(lookup))
-                throw new InvalidOperationException("Unexpected achievement evaluator");
-            return evaluator
-                .Replace(
-                    source,
-                    "FROM measures m LEFT JOIN warehouse_advanced_progress p USING(hero_id) CROSS JOIN"
-                )
-                .Replace(lookup, "(to_jsonb(m) || coalesce(to_jsonb(p),'{}'::jsonb))->>replace");
-        }
-
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -50,13 +23,13 @@ namespace Leaderboard.Infrastructure.Migrations
                 var script in new[] { "Streams", "Combat", "Exploration", "Inventory", "Progress" }
             )
                 migrationBuilder.Sql(Read($"Evidence.{script}"));
-            migrationBuilder.Sql(Evaluator(true));
+            migrationBuilder.Sql(Read("Evidence.Evaluator"));
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql(Evaluator(false));
+            migrationBuilder.Sql(Read("Ranking.Evaluator"));
             // Foreign keys deliberately prevent rollback over a published grant or evaluation.
             migrationBuilder.Sql(
                 """

@@ -11,8 +11,14 @@ namespace Leaderboard.Test.Integration.HeroRanking;
 
 public sealed class CombatEvidenceTests
 {
-    [Fact]
-    public async Task Delayed_healing_keeps_its_author_and_flawless_requires_all_effects()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Delayed_healing_keeps_its_author_and_flawless_requires_all_effects(
+        bool typedBatch,
+        bool typedHit
+    )
     {
         var token = TestContext.Current.CancellationToken;
         await using var harness = await WarehouseTestHarness.CreateAsync(token);
@@ -23,7 +29,7 @@ public sealed class CombatEvidenceTests
         win.CombatCompleted.Heroes[1].HpEnd = 80;
         var healer = heroes[0].HeroId;
         var ally = heroes[1].HeroId;
-        var (batch, missingHit) = Details(win.CombatCompleted);
+        var (batch, missingHit) = Details(win.CombatCompleted, typedBatch, typedHit);
         Assert.Empty(GameEventContract.Validate(batch));
         Assert.Empty(GameEventContract.Validate(missingHit));
         var details = FromEnvelope(batch, Origin);
@@ -45,6 +51,15 @@ public sealed class CombatEvidenceTests
                 .Items.Single(x => x.StatKey == "flawless_combat_wins")
                 .GrantedAt.HasValue;
 
+        async Task<string> Reading(int category, int number)
+        {
+            var result = await queries.GetExplorerAsync(
+                new(Guid.Parse(heroes[0].PlayerId), Guid.Parse(healer), category, "en"),
+                token
+            );
+            return Assert.Single(result.Items.Single(item => item.Number == number).Values).Value;
+        }
+
         // C10 promises five effects, but the boss's hit is missing. Neither hero
         // qualifies until the hole in C08 is filled, including the untouched hero.
         Assert.False(await IsFlawlessAsync(healer));
@@ -57,6 +72,10 @@ public sealed class CombatEvidenceTests
         await harness.RunAsync(4, token);
 
         Assert.True(await IsFlawlessAsync(healer));
+        Assert.Equal("1", await Reading(7, 141));
+        Assert.Equal("2", await Reading(9, 167));
+        Assert.Equal("100", await Reading(10, 187));
+        Assert.Equal("10", await Reading(11, 214));
         Assert.False(await IsFlawlessAsync(ally));
         Assert.True(
             await db
@@ -93,7 +112,9 @@ public sealed class CombatEvidenceTests
     }
 
     private static (GameEventEnvelope Batch, GameEventEnvelope MissingHit) Details(
-        CombatCompleted completed
+        CombatCompleted completed,
+        bool typedBatch,
+        bool typedHit
     )
     {
         var batch = EventFixtures.Load("combat-evidence-batch.json");
@@ -248,6 +269,8 @@ public sealed class CombatEvidenceTests
                 revision = 1,
                 complete = true,
                 fighter_count = 4,
+                effects_verified = true,
+                expected_effect_count = 5,
             }
         );
         foreach (
@@ -268,10 +291,30 @@ public sealed class CombatEvidenceTests
         }
 
         rows.Remove(hit);
-        batch.EvidenceBatch.RecordsJson = JsonSerializer.Serialize(rows);
         var missing = batch.Clone();
         missing.MessageId = Guid.NewGuid().ToString();
-        missing.EvidenceBatch.RecordsJson = JsonSerializer.Serialize(new[] { hit });
+        SetRecords(batch, rows, typedBatch);
+        SetRecords(missing, [hit], typedHit);
         return (batch, missing);
+    }
+
+    private static void SetRecords(GameEventEnvelope envelope, List<JsonObject> rows, bool typed)
+    {
+        var anchor = envelope.EvidenceBatch;
+        if (!typed)
+        {
+            anchor.RecordsJson = JsonSerializer.Serialize(rows);
+            return;
+        }
+
+        envelope.TypedEvidence = new TypedEvidenceBatch
+        {
+            RunId = anchor.RunId,
+            CombatId = anchor.CombatId,
+            HeroId = anchor.HeroId,
+            PlayerId = anchor.PlayerId,
+            Records = { rows.Select(row => CollectionRecords.ReadEvidence(row.ToJsonString())) },
+        };
+        Assert.Null(envelope.EvidenceBatch);
     }
 }

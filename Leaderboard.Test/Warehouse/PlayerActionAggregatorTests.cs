@@ -13,6 +13,22 @@ public class PlayerActionAggregatorTests
         new(Guid.NewGuid(), playerId, type, value, Now.AddMinutes(minute));
 
     [Fact]
+    public void Import_is_an_observation_and_keeps_the_last_real_action()
+    {
+        var baseline = Action("ari", "player.dungeon-progress-recorded", 0, 15) with
+        {
+            IsBaseline = true,
+        };
+        var delta = PlayerActionAggregator.Aggregate([Action("ari", "login", 0, 3), baseline]);
+        delta
+            .Players.Should()
+            .ContainSingle()
+            .Which.Should()
+            .Be(new PlayerStatisticsDelta("ari", 1, Now.AddMinutes(3)));
+        delta.Actions.Should().ContainSingle().Which.ActionType.Should().Be("login");
+    }
+
+    [Fact]
     public void Aggregate_Actions_SumsPerPlayerAndPerActionType()
     {
         // Arrange

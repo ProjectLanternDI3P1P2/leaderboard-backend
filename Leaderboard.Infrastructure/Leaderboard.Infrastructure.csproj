@@ -6,14 +6,17 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Protobuf Include="Messaging/acceptance.proto" GrpcServices="None" />
-    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
+    <EmbeddedResource Include="Statistics/Queries/*.sql" />
+    <EmbeddedResource Include="Statistics/Catalogue.json" />
     <EmbeddedResource Include="Migrations/Ranking/*.sql" />
     <EmbeddedResource Include="Migrations/Evidence/*.sql" />
+    <EmbeddedResource Include="Migrations/Hybrid/*.sql" />
+    <EmbeddedResource Include="Migrations/Reliability/*.sql" />
     <EmbeddedResource Include="Migrations/Context/*.sql" />
     <PackageReference Include="Player.Contracts" Version="[9.0.0]" />
+    <PackageReference Include="Dungeon.Contracts" Version="[13.1.0-e.1]" />
     <PackageReference Include="Grpc.Net.ClientFactory" Version="2.85.0" />
-    <PackageReference Include="Reward.Contracts" Version="11.0.0" />
+    <PackageReference Include="Reward.Contracts" Version="[12.1.0-e.1]" />
     <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
     <PackageReference Include="MongoDB.Driver" Version="3.14.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.1" />

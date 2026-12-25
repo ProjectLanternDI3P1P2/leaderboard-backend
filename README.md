@@ -1,5 +1,7 @@
 # Leaderboard Backend
 
+[Consulter les 312 statistiques et les 100 succès de héros et de compte](docs/statistics-explorer.md)
+
 [Sessions, collections et économie du lot D](docs/statistics-context.md)
 
 [Exploration, combat, inventaire et succès du lot C](docs/statistics-advanced.md)
@@ -159,6 +161,8 @@ until the new one is complete.
 | `POST /api/leaderboard/v1/warehouse/rebuilds` | Requests a full rebuild (202, or 409 if one is pending or running) |
 | `POST /api/leaderboard/v1/warehouse/rebuilds/{id}/resume` | Resumes an interrupted or failed rebuild from its checkpoint |
 | `GET /api/leaderboard/v1/warehouse/rebuilds/{id}` | Report: status, events processed, applied, deduplicated, ignored, most recent one |
+| `GET /api/leaderboard/v1/players/me/heroes/{heroId}/statistics/explorer?category=1&locale=en` | Private catalogue and measurements for one family |
+| `GET /api/leaderboard/v1/players/me/heroes/{heroId}/achievements` | Private targets, progress and confirmed grants |
 | `GET /api/leaderboard/v1/players/{playerId}/statistics` | Statistics of a player, from the last consolidated generation |
 | `GET /api/leaderboard/v1/leaderboard?page=1&pageSize=20` | League table, from the last consolidated generation |
 | `GET /api/leaderboard/v1/public?page=1&pageSize=50` | Public hero ranking, 50 heroes per page by descending score, with stable hero-ID ties |

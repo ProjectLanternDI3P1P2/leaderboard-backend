@@ -7,14 +7,14 @@ namespace Leaderboard.Infrastructure.ExternalServices;
 
 public sealed class PlayerHeroOwnershipClient(HttpClient client) : IPlayerHeroOwnershipClient
 {
-    public async Task<HeroOwnership> CheckAsync(
+    public async Task<HeroAccess> CheckAsync(
         string externalUserId,
         Guid heroId,
         CancellationToken cancellationToken
     )
     {
         if (client.BaseAddress is null)
-            return HeroOwnership.Unavailable;
+            return new(HeroOwnership.Unavailable);
 
         using var request = new HttpRequestMessage(
             HttpMethod.Get,
@@ -32,28 +32,30 @@ public sealed class PlayerHeroOwnershipClient(HttpClient client) : IPlayerHeroOw
                     or HttpStatusCode.NotFound
                     or HttpStatusCode.Gone
             )
-                return HeroOwnership.Denied;
+                return new(HeroOwnership.Denied);
             if (response.StatusCode != HttpStatusCode.OK)
-                return HeroOwnership.Unavailable;
+                return new(HeroOwnership.Unavailable);
 
             PlayerHero? hero = await response.Content.ReadFromJsonAsync<PlayerHero>(
                 cancellationToken
             );
-            return hero?.Id == heroId ? HeroOwnership.Owned : HeroOwnership.Unavailable;
+            return hero?.Id == heroId
+                ? new(HeroOwnership.Owned, hero.ClassCode)
+                : new(HeroOwnership.Unavailable);
         }
         catch (HttpRequestException)
         {
-            return HeroOwnership.Unavailable;
+            return new(HeroOwnership.Unavailable);
         }
         catch (JsonException)
         {
-            return HeroOwnership.Unavailable;
+            return new(HeroOwnership.Unavailable);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return HeroOwnership.Unavailable;
+            return new(HeroOwnership.Unavailable);
         }
     }
 
-    private sealed record PlayerHero(Guid Id);
+    private sealed record PlayerHero(Guid Id, string? ClassCode);
 }

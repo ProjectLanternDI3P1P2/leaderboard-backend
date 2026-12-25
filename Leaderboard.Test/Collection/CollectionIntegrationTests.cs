@@ -17,6 +17,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Moq;
 using Moq.Protected;
+using Progression.Combat.V1;
 using RabbitMQ.Client;
 using Reward.Contracts.Events.V1;
 
@@ -130,7 +131,7 @@ public sealed class CollectionIntegrationTests
         {
             BaseAddress = new Uri("http://player"),
         };
-        var fact = new AcceptedCombat
+        var fact = new CombatResolved
         {
             MessageId = c.MessageId,
             CombatId = c.CombatId,
@@ -145,7 +146,7 @@ public sealed class CollectionIntegrationTests
             TimeOrigin = "combat",
             Participants =
             {
-                c.Participants.Select(p => new AcceptedFighter
+                c.Participants.Select(p => new CombatParticipant
                 {
                     HeroId = p.HeroId,
                     PlayerId = p.PlayerId,
@@ -199,7 +200,7 @@ public sealed class CollectionIntegrationTests
                 fact.ToByteArray(),
                 fact.ToByteArray(),
                 new byte[] { 255 },
-                new AcceptedCombat().ToByteArray(),
+                new CombatResolved().ToByteArray(),
             }
         )
             await stack.Channel.BasicPublishAsync(

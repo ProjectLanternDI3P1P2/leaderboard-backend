@@ -22,7 +22,7 @@ public static class PlayerActionAggregator
             else
                 all.Add(action);
         }
-        var playerActions = all.Where(a => !a.IsEvidenceBatch)
+        var playerActions = all.Where(a => !a.IsEvidenceBatch && !a.IsBaseline)
             .DistinctBy(action => (action.MessageId, action.PlayerId, action.ActionType))
             .ToList();
 
