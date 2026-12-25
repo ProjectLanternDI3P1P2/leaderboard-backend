@@ -17,7 +17,8 @@ WITH runs AS MATERIALIZED (
         count(*) FILTER (WHERE win AND party_size>1 AND classes=3 AND classes_known) AS mixed_wins,
         count(*) FILTER (WHERE win AND party_size>1 AND classes=1 AND classes_known) AS same_wins,
         count(*) FILTER (WHERE win AND party_size>1 AND classes_known IS NOT TRUE) AS missing_classes,
-        count(*) FILTER (WHERE states_known=false) AS missing_states
+        count(*) FILTER (WHERE states_known=false) AS missing_states,
+        bool_and(party_size IS NOT NULL AND party_size>0) AS party_sizes_known
     FROM runs HAVING count(*)>0
 ), recent AS (
     SELECT to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS "UTC"')||
@@ -73,8 +74,17 @@ WITH runs AS MATERIALIZED (
         bool_or(amount IS NULL OR status<>'complete')
     FROM runs r LEFT JOIN credits c ON c.run_id=r.dungeon_id AND c.session_id=r.game_session_id
     WHERE party_size>0 GROUP BY party_size=1
+), readings AS (
+    SELECT number,label,value,partial,false AS not_occurred FROM metrics WHERE value IS NOT NULL
+    UNION ALL
+    SELECT number,NULL,NULL,false,true
+    FROM totals CROSS JOIN (VALUES
+        (97,true),(100,true),(110,true),
+        (98,false),(101,false),(102,false),(103,false),(104,false),(111,false)
+    ) absent(number,solo_metric)
+    WHERE party_sizes_known AND NOT disputed AND CASE WHEN solo_metric THEN solo=0 ELSE parties=0 END
 )
-SELECT number,label,value,partial FROM metrics WHERE value IS NOT NULL AND EXISTS (
+SELECT number,label,value,partial,not_occurred FROM readings WHERE EXISTS (
     SELECT FROM warehouse_hero_rankings h JOIN warehouse_state s ON h.generation_id=s.active_generation_id
     WHERE h.hero_id=@hero AND h.player_id=@player
 )

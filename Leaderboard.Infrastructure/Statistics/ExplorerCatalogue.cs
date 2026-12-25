@@ -5,7 +5,13 @@ using Leaderboard.Domain.ValueObjects;
 
 namespace Leaderboard.Infrastructure.Statistics;
 
-internal sealed record Observation(int Number, string? Label, string? Value, bool Partial = false);
+internal sealed record Observation(
+    int Number,
+    string? Label,
+    string? Value,
+    bool Partial = false,
+    bool NotOccurred = false
+);
 
 internal static class ExplorerCatalogue
 {
@@ -52,6 +58,7 @@ internal static class ExplorerCatalogue
         var items =
             from section in Categories
             from metric in section.Metrics
+            let requested = section.Category == request.Category
             let observations = readings[metric.Number]
             let values = observations
                 .Where(row => row.Value != null)
@@ -65,8 +72,9 @@ internal static class ExplorerCatalogue
                 section.Label,
                 section.Scope,
                 metric.Unit,
-                Status(section.Category == request.Category, values.Length, observations),
-                values
+                Status(requested, values.Length, observations),
+                values,
+                requested && values.Length == 0 && observations.Any(row => row.NotOccurred)
             );
         return new(request.HeroId, asOf, request.Category, items.ToArray());
     }

@@ -105,7 +105,12 @@ WITH history AS MATERIALIZED (
     END) AS partial
     FROM readings CROSS JOIN gaps
 )
-SELECT number,label,value,partial FROM assessed
+SELECT number,label,value,partial,false AS not_occurred FROM assessed
 WHERE value IS NOT NULL
     AND NOT (partial AND value='0' AND number IN (269,270,271,272,273,274,285,286,287))
+UNION ALL
+SELECT number,NULL,NULL,false,true
+FROM warehouse_run_starts s JOIN warehouse_run_statistics r USING(hero_id)
+CROSS JOIN (VALUES (276),(277),(285),(286),(287)) absent(number)
+WHERE s.hero_id=@hero AND s.disputed_runs+s.runs_awaiting_result=0 AND r.dungeons_completed=0
 ORDER BY 1,2

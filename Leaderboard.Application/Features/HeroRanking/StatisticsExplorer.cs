@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Leaderboard.Application.Features.HeroRanking;
 
 public sealed record StatisticsRequest(Guid PlayerId, Guid HeroId, int Category)
@@ -22,7 +24,9 @@ public sealed record ExplorerStatistic(
     string Scope,
     string Unit,
     string Status,
-    IReadOnlyList<StatisticReading> Values
+    IReadOnlyList<StatisticReading> Values,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        bool NotOccurred = false
 );
 
 /// <summary>Text preserves decimal amounts and counters larger than JavaScript's safe integers.</summary>

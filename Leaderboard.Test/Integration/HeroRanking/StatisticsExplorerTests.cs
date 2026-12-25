@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using Google.Protobuf.WellKnownTypes;
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Application.Ports;
 using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence.Repositories;
+using Leaderboard.Test.Collection;
 using Leaderboard.Test.Integration.Warehouse;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -172,6 +174,75 @@ public sealed class StatisticsExplorerTests
         Assert.Equal("1000", Scalar(312));
         Assert.Equal(36, int.Parse(Scalar(323)) + int.Parse(Scalar(327)));
         Assert.NotEmpty(Metric(324).Values);
+    }
+
+    [Theory]
+    [InlineData("lost", "unavailable", true)]
+    [InlineData("pending", "unavailable", false)]
+    [InlineData("won", "available", false)]
+    public async Task A_confirmed_absence_requires_the_relevant_run_evidence(
+        string outcome,
+        string firstVictory,
+        bool confirmedNoVictory
+    )
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var harness = await WarehouseTestHarness.CreateAsync(token);
+        var start = EventFixtures.Load("run-started.json");
+        start.OccurredAt = Timestamp.FromDateTimeOffset(Origin);
+        var run = start.DungeonRunStarted;
+        var actor = run.Participants[0];
+        run.Participants.RemoveAt(1);
+        await harness.RawEventStore.AppendAsync(
+            [FromEnvelope(start, Origin), XpAwarded(actor.PlayerId, actor.HeroId, 10, Origin)],
+            token
+        );
+        if (outcome != "pending")
+        {
+            var finishedAt = Origin.AddMinutes(2);
+            var end = EventFixtures.Load($"run-ended-{outcome}.json");
+            end.OccurredAt = Timestamp.FromDateTimeOffset(finishedAt);
+            end.DungeonRunEnded.DungeonId = run.DungeonId;
+            end.DungeonRunEnded.Participants.RemoveAt(1);
+            await harness.RawEventStore.AppendAsync([FromEnvelope(end, finishedAt)], token);
+        }
+        await harness.StartAsync(token);
+        await harness.RunAsync(2, token);
+        await using var db = harness.CreateDbContext();
+        var queries = new HeroRankingQueries(db);
+
+        async Task<ExplorerStatistic> Read(int category, int number)
+        {
+            var request = new StatisticsRequest(
+                Guid.Parse(actor.PlayerId),
+                Guid.Parse(actor.HeroId),
+                category
+            );
+            return (await queries.GetExplorerAsync(request, token)).Items.Single(item =>
+                item.Number == number
+            );
+        }
+
+        var victory = await Read(2, 42);
+        Assert.Equal(firstVictory, victory.Status);
+        Assert.Equal(confirmedNoVictory, victory.NotOccurred);
+        Assert.Equal(firstVictory == "available" ? 1 : 0, victory.Values.Count);
+        var difficulty = await Read(4, 82);
+        Assert.Equal("unavailable", difficulty.Status);
+        Assert.Equal(confirmedNoVictory, difficulty.NotOccurred);
+        Assert.True((await Read(5, 98)).NotOccurred);
+        var combats = await Read(7, 125);
+        Assert.Equal("unavailable", combats.Status);
+        Assert.False(combats.NotOccurred);
+        if (confirmedNoVictory)
+        {
+            var wins = await Read(2, 29);
+            Assert.Equal("available", wins.Status);
+            Assert.Equal("0", Assert.Single(wins.Values).Value);
+            Assert.True((await Read(3, 76)).NotOccurred);
+            Assert.True((await Read(12, 242)).NotOccurred);
+            Assert.True((await Read(14, 276)).NotOccurred);
+        }
     }
 
     [Fact]

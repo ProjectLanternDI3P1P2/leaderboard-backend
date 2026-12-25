@@ -64,7 +64,12 @@ WITH gaps AS (
         ELSE false END) AS partial
     FROM readings CROSS JOIN gaps
 )
-SELECT number,label,value,partial FROM assessed
+SELECT number,label,value,partial,false AS not_occurred FROM assessed
 WHERE value IS NOT NULL
     AND NOT (partial AND value::numeric=0 AND (number BETWEEN 141 AND 146))
+UNION ALL
+SELECT number,NULL,NULL,false,true
+FROM warehouse_ranking_combat_statistics CROSS JOIN gaps CROSS JOIN (VALUES (139),(140)) absent(number)
+WHERE hero_id=@hero AND complete AND NOT combat_gap AND combats_won=0
+    AND NOT EXISTS (SELECT FROM warehouse_hero_runs WHERE hero_id=@hero AND status<>'complete')
 ORDER BY 1,2

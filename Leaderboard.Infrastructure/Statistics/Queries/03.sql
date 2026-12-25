@@ -96,5 +96,12 @@ WITH hero AS (
         (77,active_days::text),(78,current_streak::text),(79,best_streak::text)
     ) v(number,value)
 )
-SELECT number,label,value,partial FROM metrics WHERE value IS NOT NULL AND EXISTS (SELECT FROM hero)
+SELECT number,label,value,partial,false AS not_occurred
+FROM metrics WHERE value IS NOT NULL AND EXISTS (SELECT FROM hero)
+UNION ALL
+SELECT absent.number,NULL,NULL,false,true
+FROM warehouse_run_starts s JOIN warehouse_run_statistics r USING(hero_id)
+CROSS JOIN LATERAL (VALUES (67,r.runs_lost),(68,r.runs_abandoned),(76,r.dungeons_completed)) absent(number,outcomes)
+WHERE s.hero_id=@hero AND s.disputed_runs+s.runs_awaiting_result=0 AND absent.outcomes=0
+    AND EXISTS (SELECT FROM hero)
 ORDER BY number,label DESC;

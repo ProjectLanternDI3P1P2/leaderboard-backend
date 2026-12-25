@@ -74,5 +74,9 @@ WITH runs AS MATERIALIZED (
     GROUP BY GROUPING SETS ((),(difficulty,party_size,generator))
     HAVING grouping(difficulty)=1 OR (difficulty ~ '^[0-9]+$' AND party_size>0 AND generator ~ '^[0-9]+$')
 )
-SELECT number,label,value,partial FROM metrics WHERE value IS NOT NULL
+SELECT number,label,value,partial,false AS not_occurred FROM metrics WHERE value IS NOT NULL
+UNION ALL
+SELECT number,NULL,NULL,false,true
+FROM results CROSS JOIN (VALUES (41),(42),(43),(52),(53)) absent(number)
+WHERE NOT gaps AND dungeons_completed=0
 ORDER BY number,label DESC;

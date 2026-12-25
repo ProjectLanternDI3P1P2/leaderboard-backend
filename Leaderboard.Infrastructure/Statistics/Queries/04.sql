@@ -13,7 +13,8 @@ WITH runs AS MATERIALIZED (
         bool_or(win AND level_at_start IS NULL) AS missing_personal,
         count(*) FILTER (WHERE win AND run_difficulty IS NOT NULL AND level_at_start IS NOT NULL) AS comparable,
         count(*) FILTER (WHERE status='complete' AND run_difficulty IS NOT NULL) AS known_results,
-        count(*) FILTER (WHERE win) AS wins
+        count(*) FILTER (WHERE win) AS wins,
+        bool_and(status='complete') AS outcomes_complete
     FROM runs HAVING count(*)>0
 ), recent AS (
     SELECT to_char(started_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS "UTC"')||
@@ -45,8 +46,14 @@ WITH runs AS MATERIALIZED (
         FROM runs WHERE status='complete' AND run_difficulty IS NOT NULL GROUP BY run_difficulty
     ) d CROSS JOIN statistics s
     CROSS JOIN LATERAL (VALUES (84,d.wins::text),(85,d.win_rate::text)) v(number,value)
+), readings AS (
+    SELECT number,label,value,partial,false AS not_occurred FROM metrics WHERE value IS NOT NULL
+    UNION ALL
+    SELECT number,NULL,NULL,false,true
+    FROM statistics CROSS JOIN (VALUES (82),(87)) absent(number)
+    WHERE outcomes_complete AND wins=0
 )
-SELECT number,label,value,partial FROM metrics WHERE value IS NOT NULL AND EXISTS (
+SELECT number,label,value,partial,not_occurred FROM readings WHERE EXISTS (
     SELECT FROM warehouse_hero_rankings h JOIN warehouse_state s ON h.generation_id=s.active_generation_id
     WHERE h.hero_id=@hero AND h.player_id=@player
 )

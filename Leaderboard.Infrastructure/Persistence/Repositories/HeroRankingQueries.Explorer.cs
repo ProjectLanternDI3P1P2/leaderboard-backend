@@ -101,7 +101,8 @@ public sealed partial class HeroRankingQueries
                     reader.GetInt32(0),
                     reader.IsDBNull(1) ? null : reader.GetString(1),
                     reader.IsDBNull(2) ? null : reader.GetString(2),
-                    !reader.IsDBNull(3) && reader.GetBoolean(3)
+                    !reader.IsDBNull(3) && reader.GetBoolean(3),
+                    reader.FieldCount > 4 && !reader.IsDBNull(4) && reader.GetBoolean(4)
                 )
             );
         }
