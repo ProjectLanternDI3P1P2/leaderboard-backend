@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.9.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.8.0...v2.9.0) (2026-12-25)
+
+
+### Added
+
+* **contracts:** publish typed collection payloads and validate exact effect values ([88e60ec](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/88e60ec5f6f6a8b7c012d5b1c422ea8da0f229ad))
+* **leaderboard:** expose 312 private statistics and all 36 achievement targets ([be60c80](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/be60c8064045af6e5c90751e343858027502f12d))
+* **leaderboard:** publish 312 statistics and 100 hero and account achievements ([4a324c6](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/4a324c63064c6a6b1e9f61f5034c247fe0931c7d))
+* **leaderboard:** publish separate hero, class and account achievements ([eefbfe3](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/eefbfe3ce6b56a06839801b377ddb3a77bd65219))
+* **statistics:** validate native contracts and reconcile achievement evidence ([3ffaedb](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/3ffaedbcb5a487e52ed026ba81aefce16b691abc))
+
+
+### Fixed
+
+* **ci:** allow GitHub to validate the shared contract maintenance jobs ([2d75e86](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/2d75e867cceaf1d0cb8068b3084dee513b1e9953))
+* **ci:** unblock contract dependency updates on dev ([ad5cf78](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/ad5cf78207180129c6dd4dc4f046b09ef3a6c6e7))
+* **contracts:** identify the five official repositories even when forked from the template ([c55d94a](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/c55d94ad32fe62dcf4739ed56910bec281dc3e66))
+* **leaderboard:** detect hero renames between games ([bf50c8c](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/bf50c8cf316b5fc1e6154fffe50b3fc16e493354))
+* **leaderboard:** refresh rankings after a hero rename ([17b24dd](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/17b24dd3b35ebdf8d396ef72d2f787ffc7f9c029))
+* **ranking:** mask other accounts and verify simulated results stay out of scoring ([040c5ca](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/040c5cae163d0910608dbf24b9a55159bd93aa8b))
+* **warehouse:** reconcile coverage, progression and achievement evidence ([94c4091](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/94c409183c95a7f8df250575f169d0857f3aead9))
+
 ## [2.8.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.7.0...v2.8.0) (2026-12-24)
 
 
