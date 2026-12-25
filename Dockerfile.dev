@@ -9,7 +9,7 @@ COPY --from=reward-contracts Reward.Contracts Reward.Contracts
 RUN dotnet pack Reward.Contracts/Reward.Contracts.csproj \
     --configuration Release --output /local-packages -p:PackageVersion=12.1.0-e.1
 COPY --from=dungeon-contracts Dungeon.Contracts Dungeon.Contracts
-RUN dotnet pack Dungeon.Contracts/Dungeon.Contracts.csproj --configuration Release --output /local-packages -p:PackageVersion=13.1.0-e.1
+RUN dotnet pack Dungeon.Contracts/Dungeon.Contracts.csproj --configuration Release --output /local-packages
 
 FROM --platform=${DOTNET_SDK_PLATFORM} mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
