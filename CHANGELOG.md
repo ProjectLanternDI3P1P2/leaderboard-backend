@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.10.1](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.10.0...v2.10.1) (2026-12-26)
+
+
+### Fixed
+
+* **leaderboard:** serve statistics and achievements in English ([0082b5c](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/0082b5c9192d2d0086e2d16fbac263367a1305ea))
+* **statistics:** distinguish missing data from confirmed absence ([453cbad](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/453cbad8f318cf1140c669952d3320ebf868e083))
+
+
+### Changed
+
+* **statistics:** match explorer readings by metric key ([57d199c](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/57d199c9a745d119e8fa2d9291e12ed00947f920))
+* **statistics:** remove explorer metric numbers ([34ee151](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/34ee1516630d59bf8420d5ce6329861ab0511ccf))
+* **statistics:** use catalogue labels for score and breakdowns ([038611f](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/038611f6c274b8ee790d3cb4f6e978990536c76a))
+
 ## [2.10.0](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.9.0...v2.10.0) (2026-12-25)
 
 
