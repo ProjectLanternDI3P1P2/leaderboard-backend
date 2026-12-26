@@ -59,10 +59,16 @@ public sealed class HeroRankingController(
             return Ok(result);
 
         var looks = await visuals.ReadAsync(
-            result.Me.Select(entry => entry.HeroId),
+            result.Entries.Concat(result.Me).Select(entry => entry.HeroId),
             cancellationToken
         );
-        return Ok(result with { Me = WithVisuals(result.Me, looks) });
+        return Ok(
+            result with
+            {
+                Entries = WithVisuals(result.Entries, looks),
+                Me = WithVisuals(result.Me, looks),
+            }
+        );
     }
 
     [HttpGet("public")]

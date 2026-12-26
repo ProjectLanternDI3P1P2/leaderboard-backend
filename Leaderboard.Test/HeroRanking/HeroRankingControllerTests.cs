@@ -317,6 +317,13 @@ public sealed class HeroRankingControllerTests
             "Ari",
             false
         );
+        var otherEntry = entry with
+        {
+            Rank = 2,
+            HeroId = "hero-2",
+            HeroName = "Merlin",
+            PlayerId = null,
+        };
         var page = new HeroRankingPage(
             null,
             "live",
@@ -324,8 +331,8 @@ public sealed class HeroRankingControllerTests
             new RankingSeason("all-time", "All time", DateTimeOffset.UnixEpoch, null),
             1,
             50,
-            1,
-            [entry],
+            2,
+            [entry, otherEntry],
             [entry]
         );
         queries
@@ -354,10 +361,18 @@ public sealed class HeroRankingControllerTests
             )
             .ReturnsAsync(new ProfileResult(profile));
         var visual = new HeroVisual(new PublicHeroAppearance("male", 8, "bald", null), []);
+        var otherVisual = new HeroVisual(
+            new PublicHeroAppearance("female", 3, "dap1", 5),
+            [new PublicHeroEquipmentItem("WEAPON", "Moonblade", "RARE")]
+        );
         var reader = new Mock<IHeroVisualReader>();
         reader
             .Setup(client => client.ReadAsync(It.IsAny<IEnumerable<string>>(), token))
-            .ReturnsAsync(new Dictionary<string, HeroVisual> { ["hero-1"] = visual });
+            .ReturnsAsync(
+                (IEnumerable<string> ids, CancellationToken _) =>
+                    ids.Distinct()
+                        .ToDictionary(id => id, id => id == "hero-1" ? visual : otherVisual)
+            );
         var controller = new HeroRankingController(
             queries.Object,
             Mock.Of<IPlayerHeroOwnershipClient>(),
@@ -372,6 +387,10 @@ public sealed class HeroRankingControllerTests
             includeVisuals: true
         );
         var ranking = Assert.IsType<HeroRankingPage>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(
+            [entry with { Visual = visual }, otherEntry with { Visual = otherVisual }],
+            ranking.Entries
+        );
         Assert.Equal(visual, Assert.Single(ranking.Me).Visual);
 
         result = await controller.GetHero(
