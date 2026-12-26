@@ -154,6 +154,8 @@ public sealed class StatisticsExplorerTests
         Assert.Equal("Ranking", Metric(1).Family);
         Assert.Equal("Total XP", Metric(2).Label);
         Assert.Equal("1000", Scalar(2));
+        Assert.Contains(new StatisticReading("Total XP (1000 × 1)", "1000"), Metric(12).Values);
+        Assert.Contains(new StatisticReading("Dungeons won (0 × 50)", "0"), Metric(12).Values);
         Assert.Equal("available", Metric(2).Status);
         Assert.Equal("unavailable", Metric(4).Status);
         Assert.EndsWith("+00:00", Scalar(5));
@@ -227,6 +229,18 @@ public sealed class StatisticsExplorerTests
         Assert.Equal(firstVictory, victory.Status);
         Assert.Equal(confirmedNoVictory, victory.NotOccurred);
         Assert.Equal(firstVictory == "available" ? 1 : 0, victory.Values.Count);
+        if (outcome != "pending")
+        {
+            var floors = await Read(2, 49);
+            Assert.Equal(
+                ["All outcomes", outcome == "won" ? "Victory" : "Defeat"],
+                floors.Values.Select(value => value.Label).Order(StringComparer.Ordinal)
+            );
+            var party = Assert.Single((await Read(5, 99)).Values);
+            Assert.Equal(new StatisticReading("Solo", outcome == "won" ? "1" : "0"), party);
+        }
+        if (outcome == "won")
+            Assert.Equal("All wins", Assert.Single((await Read(2, 53)).Values).Label);
         var difficulty = await Read(4, 82);
         Assert.Equal("unavailable", difficulty.Status);
         Assert.Equal(confirmedNoVictory, difficulty.NotOccurred);

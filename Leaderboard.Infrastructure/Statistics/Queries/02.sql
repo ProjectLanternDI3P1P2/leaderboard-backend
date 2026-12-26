@@ -56,19 +56,11 @@ WITH runs AS MATERIALIZED (
         (55,' · v'||a.policy_version,extract(epoch FROM a.active_run_time)::text)
     ) v(number,suffix,value)
     UNION ALL
-    SELECT 49,CASE personal_outcome
-        WHEN 'victory' THEN 'Victory'
-        WHEN 'defeat' THEN 'Defeat'
-        WHEN 'abandoned' THEN 'Abandoned'
-        ELSE 'All outcomes'
-    END,avg(final_floor)::text,count(final_floor)<count(*)
+    SELECT 49,coalesce(@labels->'outcomes'->>personal_outcome,@labels->'outcomes'->>'default'),
+        avg(final_floor)::text,count(final_floor)<count(*)
     FROM runs WHERE status='complete' GROUP BY GROUPING SETS ((),(personal_outcome))
     UNION ALL
-    SELECT 53,CASE WHEN grouping(difficulty)=1 THEN
-        'All wins'
-        ELSE 'Difficulty '||difficulty||
-             ' · Party of '||party_size||
-             ' · Generator v'||generator END,
+    SELECT 53,format(@labels->'winGroups'->>grouping(difficulty)::text,difficulty,party_size,generator),
         extract(epoch FROM min(run_duration))::text,false
     FROM runs WHERE personal_outcome='victory'
     GROUP BY GROUPING SETS ((),(difficulty,party_size,generator))

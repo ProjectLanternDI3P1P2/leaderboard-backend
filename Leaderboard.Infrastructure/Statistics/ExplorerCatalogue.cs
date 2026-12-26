@@ -13,9 +13,17 @@ internal sealed record Observation(
     bool NotOccurred = false
 );
 
+internal sealed record ExplorerQuery(string Sql, string? Labels);
+
 internal static class ExplorerCatalogue
 {
-    private sealed record Section(int Category, string Label, string Scope, Metric[] Metrics);
+    private sealed record Section(
+        int Category,
+        string Label,
+        string Scope,
+        Metric[] Metrics,
+        Dictionary<string, Dictionary<string, string>>? BreakdownLabels
+    );
 
     private sealed record Metric(int Number, string Key, string Label, string Unit);
 
@@ -23,10 +31,28 @@ internal static class ExplorerCatalogue
         Read("Catalogue.json"),
         JsonSerializerOptions.Web
     )!;
-    private static readonly Dictionary<int, string> Queries = Categories.ToDictionary(
+    private static readonly Dictionary<int, ExplorerQuery> Queries = Categories.ToDictionary(
         section => section.Category,
-        section => Read($"Queries.{section.Category:D2}.sql")
+        CreateQuery
     );
+
+    private static ExplorerQuery CreateQuery(Section section)
+    {
+        var labels = section.BreakdownLabels;
+        if (section.Category == StatisticsRequest.RankingCategory)
+        {
+            labels = labels == null ? [] : new(labels);
+            labels["scoreComponents"] = RankingCatalogue.Default.Statistics.ToDictionary(
+                statistic => statistic.Key,
+                statistic => statistic.Label
+            );
+        }
+
+        return new(
+            Read($"Queries.{section.Category:D2}.sql"),
+            labels == null ? null : JsonSerializer.Serialize(labels)
+        );
+    }
 
     private static string Read(string resource)
     {
@@ -37,7 +63,7 @@ internal static class ExplorerCatalogue
         return reader.ReadToEnd();
     }
 
-    public static string Query(int category) => Queries[category];
+    public static ExplorerQuery Query(int category) => Queries[category];
 
     public static Dictionary<string, int> MissingCounters(int category, List<Observation> rows) =>
         Categories

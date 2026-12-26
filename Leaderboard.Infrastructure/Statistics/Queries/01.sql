@@ -4,19 +4,7 @@ WITH hero AS MATERIALIZED (
     FROM warehouse_hero_rankings h JOIN warehouse_state s ON h.generation_id=s.active_generation_id
     WHERE h.hero_id=@hero AND h.player_id=@player
 ), components AS MATERIALIZED (
-    SELECT c.*,CASE key
-        WHEN 'total-xp' THEN 'XP'
-        WHEN 'level' THEN 'Level'
-        WHEN 'dungeons_completed' THEN 'Wins'
-        WHEN 'dungeons_started' THEN 'Dungeons started'
-        WHEN 'games_completed' THEN 'Games completed'
-        WHEN 'bosses_killed' THEN 'Boss'
-        WHEN 'secondary_bosses_killed' THEN 'Mini-boss'
-        WHEN 'lobbies_joined' THEN 'Lobbies joined'
-        WHEN 'runs_solo' THEN 'Solo'
-        WHEN 'runs_in_party' THEN 'Party'
-    END AS component
-    FROM warehouse_score_components c WHERE hero_id=@hero
+    SELECT * FROM warehouse_score_components WHERE hero_id=@hero
 ), coverage AS (
     SELECT coalesce(bool_and(covered OR weight=0),false)
         AND sum(points)=(SELECT score FROM hero) AS reliable FROM components
@@ -24,11 +12,7 @@ WITH hero AS MATERIALIZED (
     SELECT r.snapshot_id,r.period_id,r.kind,r.scope,r.cutoff_at,r.start_at,r.end_at,r.rank,r.population,
         r.revision,r.complete,r.final,l.snapshot_id=r.snapshot_id AS latest,
         r.start_at<=h.consolidated_until AND h.consolidated_until<r.end_at AS current_period,
-        CASE r.kind
-            WHEN 'all-time' THEN 'All time'
-            WHEN 'week' THEN 'Week'
-            WHEN 'season' THEN 'Season'
-        END AS period_name
+        @labels->'periods'->>r.kind AS period_name
     FROM warehouse_ranking_snapshots r JOIN warehouse_ranking_latest l USING(period_id)
     JOIN hero h ON r.hero_id=h.hero_id AND r.rule_version=h.ranking_rules
     WHERE r.hero_id=@hero AND r.sort_key='score' AND r.cutoff_at<=h.consolidated_until
@@ -71,8 +55,8 @@ WITH hero AS MATERIALIZED (
         (13,a.score_per_run::text,NOT c.reliable)
     ) v(number,value,partial)
     UNION ALL
-    SELECT 12,component||' ('||value||' × '||weight||')',points::text,NOT covered
-    FROM components WHERE component IS NOT NULL
+    SELECT 12,names.label||' ('||c.value||' × '||c.weight||')',c.points::text,NOT c.covered
+    FROM components c JOIN jsonb_each_text(@labels->'scoreComponents') AS names(key,label) USING (key)
     UNION ALL
     SELECT v.number,p.period_name,v.value,NOT p.complete
     FROM warehouse_ranking_current_periods c JOIN positions p USING(snapshot_id)
@@ -88,11 +72,8 @@ WITH hero AS MATERIALIZED (
     WHERE p.scope='global' AND p.current_period AND p.latest
     UNION ALL
     SELECT CASE WHEN scope='global' THEN 20 ELSE 21 END,
-        CASE scope
-            WHEN 'mage' THEN 'Mage · '
-            WHEN 'warrior' THEN 'Warrior · '
-            WHEN 'shaman' THEN 'Shaman · '
-            ELSE '' END||period_name||' · '||to_char(cutoff_at AT TIME ZONE 'UTC','YYYY-MM-DD')||
+        coalesce((@labels->'classes'->>scope)||' · ','')||
+        period_name||' · '||to_char(cutoff_at AT TIME ZONE 'UTC','YYYY-MM-DD')||
         ' · of '||population,rank::text,false
     FROM records WHERE scope IN ('global','mage','warrior','shaman')
     UNION ALL

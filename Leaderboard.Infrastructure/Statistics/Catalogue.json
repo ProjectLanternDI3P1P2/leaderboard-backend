@@ -1,5 +1,9 @@
 [
   {"category": 1, "label": "Ranking", "scope": "hero",
+   "breakdownLabels": {
+     "periods": {"all-time": "All time", "week": "Week", "season": "Season"},
+     "classes": {"mage": "Mage", "warrior": "Warrior", "shaman": "Shaman"}
+   },
    "metrics": [
     {"number": 1, "key": "score", "label": "Published score", "unit": "number"},
     {"number": 2, "key": "total-xp", "label": "Total XP", "unit": "number"},
@@ -29,6 +33,10 @@
     {"number": 26, "key": "best_rank_gain", "label": "Best weekly rank gain", "unit": "number"}
    ]},
   {"category": 2, "label": "Dungeons", "scope": "hero",
+   "breakdownLabels": {
+     "outcomes": {"victory": "Victory", "defeat": "Defeat", "abandoned": "Abandoned", "default": "All outcomes"},
+     "winGroups": {"0": "Difficulty %s · Party of %s · Generator v%s", "1": "All wins"}
+   },
    "metrics": [
     {"number": 27, "key": "dungeons_started", "label": "Dungeons started", "unit": "number"},
     {"number": 28, "key": "games_completed", "label": "Games completed", "unit": "number"},
@@ -101,6 +109,9 @@
     {"number": 89, "key": "difficulty_levels_gained", "label": "Dungeon levels gained", "unit": "number"}
    ]},
   {"category": 5, "label": "Cooperation", "scope": "hero",
+   "breakdownLabels": {
+     "partySizes": {"1": "Solo", "default": "Party of %s"}
+   },
    "metrics": [
     {"number": 90, "key": "runs_solo", "label": "Solo runs started", "unit": "number"},
     {"number": 91, "key": "runs_in_party", "label": "Group runs started", "unit": "number"},
@@ -127,6 +138,9 @@
     {"number": 112, "key": "hosted_wins", "label": "Wins as lobby creator", "unit": "number"}
    ]},
   {"category": 6, "label": "Lobbies", "scope": "hero",
+   "breakdownLabels": {
+     "departures": {"1": "Voluntary departure", "2": "Removed", "3": "Lobby closed", "default": "Unknown reason"}
+   },
    "metrics": [
     {"number": 113, "key": "lobbies_joined", "label": "Lobbies joined", "unit": "number"},
     {"number": 114, "key": "lobbies_created", "label": "Lobbies created", "unit": "number"},
@@ -167,6 +181,9 @@
     {"number": 146, "key": "no_timeout_wins", "label": "Wins without timeouts", "unit": "number"}
    ]},
   {"category": 8, "label": "Bestiary", "scope": "hero",
+   "breakdownLabels": {
+     "creatureKinds": {"true": "Boss %s", "false": "Monster %s"}
+   },
    "metrics": [
     {"number": 147, "key": "bosses_killed", "label": "Bosses killed", "unit": "number"},
     {"number": 148, "key": "secondary_bosses_killed", "label": "Mini-bosses killed", "unit": "number"},

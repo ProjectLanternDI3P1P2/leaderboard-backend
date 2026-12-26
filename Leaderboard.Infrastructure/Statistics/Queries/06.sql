@@ -26,12 +26,8 @@ WITH hero AS (
         (116,distinct_lobbies::text),(117,lobby_rejoins::text)
     ) v(number,value) WHERE hero_id=@hero
     UNION ALL
-    SELECT 118,CASE leave_reason
-        WHEN 1 THEN 'Voluntary departure'
-        WHEN 2 THEN 'Removed'
-        WHEN 3 THEN 'Lobby closed'
-        ELSE 'Unknown reason'
-    END,lobby_departures::text,EXISTS (
+    SELECT 118,coalesce(@labels->'departures'->>leave_reason::text,@labels->'departures'->>'default'),
+        lobby_departures::text,EXISTS (
         SELECT FROM warehouse_action_facts f JOIN warehouse_state s ON s.history_generation_id=f.generation_id
         WHERE f.hero_id=@hero AND f.action_type='player.game-session-participant-left'
             AND (f.evidence->>'phase' IS NULL

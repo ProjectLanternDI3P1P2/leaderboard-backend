@@ -1,9 +1,8 @@
 -- The combat contract contains monster type IDs but no display names.
 -- Use a shared local index across the two breakdowns, never the underlying UUID.
 WITH monsters AS MATERIALIZED (
-    SELECT monster_type, (CASE WHEN boss THEN 'Boss '
-        ELSE 'Monster ' END)
-        || row_number() OVER (ORDER BY monster_type) AS name
+    SELECT monster_type, format(@labels->'creatureKinds'->>coalesce(boss,false)::text,
+        row_number() OVER (ORDER BY monster_type)) AS name
     FROM warehouse_ranking_bestiary WHERE hero_id=@hero
 ),
 gaps AS (

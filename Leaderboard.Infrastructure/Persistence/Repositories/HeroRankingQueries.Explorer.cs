@@ -4,6 +4,7 @@ using Leaderboard.Infrastructure.Statistics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace Leaderboard.Infrastructure.Persistence.Repositories;
 
@@ -90,9 +91,14 @@ public sealed partial class HeroRankingQueries
     {
         await using var command = dbContext.Database.GetDbConnection().CreateCommand();
         command.Transaction = tx.GetDbTransaction();
-        command.CommandText = ExplorerCatalogue.Query(request.Category);
+        var query = ExplorerCatalogue.Query(request.Category);
+        command.CommandText = query.Sql;
         command.Parameters.Add(new NpgsqlParameter("hero", request.HeroId.ToString("D")));
         command.Parameters.Add(new NpgsqlParameter("player", request.PlayerId.ToString("D")));
+        if (query.Labels is { } labels)
+            command.Parameters.Add(
+                new NpgsqlParameter("labels", NpgsqlDbType.Jsonb) { Value = labels }
+            );
         await using var reader = await command.ExecuteReaderAsync(token);
         while (await reader.ReadAsync(token))
         {
