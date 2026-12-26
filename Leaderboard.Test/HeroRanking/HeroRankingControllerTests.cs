@@ -298,6 +298,104 @@ public sealed class HeroRankingControllerTests
     }
 
     [Fact]
+    public async Task Opted_in_account_views_add_the_visuals_after_reading_the_ranking()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var queries = QueriesWithHero();
+        var entry = new HeroRankingEntry(
+            1,
+            null,
+            "hero-1",
+            "Aster",
+            "mage",
+            7,
+            42,
+            1,
+            0,
+            null,
+            "me",
+            "Ari",
+            false
+        );
+        var page = new HeroRankingPage(
+            null,
+            "live",
+            new RankingStatusDetail(),
+            new RankingSeason("all-time", "All time", DateTimeOffset.UnixEpoch, null),
+            1,
+            50,
+            1,
+            [entry],
+            [entry]
+        );
+        queries
+            .Setup(query =>
+                query.GetPageAsync(
+                    new HeroRankingRequest(OwnerId, null, "all-time", null, "score", 1, 50),
+                    token
+                )
+            )
+            .ReturnsAsync(page);
+        var profile = new PlayerProfile(
+            "Ari",
+            "ari-11111111",
+            0,
+            0,
+            [new ProfileHero("hero-1", "Aster", "mage", 7, 42, 1, 1, 1, 0)],
+            [],
+            0,
+            1,
+            20,
+            false
+        );
+        queries
+            .Setup(query =>
+                query.GetProfileAsync(new ProfileRequest(OwnerId, null, null, 1), token)
+            )
+            .ReturnsAsync(new ProfileResult(profile));
+        var visual = new HeroVisual(new PublicHeroAppearance("male", 8, "bald", null), []);
+        var reader = new Mock<IHeroVisualReader>();
+        reader
+            .Setup(client => client.ReadAsync(It.IsAny<IEnumerable<string>>(), token))
+            .ReturnsAsync(new Dictionary<string, HeroVisual> { ["hero-1"] = visual });
+        var controller = new HeroRankingController(
+            queries.Object,
+            Mock.Of<IPlayerHeroOwnershipClient>(),
+            Lookup(OwnerId),
+            reader.Object
+        );
+
+        var result = await controller.GetHeroes(
+            new RankingPaging(),
+            token,
+            authenticatedPlayer: "keycloak-subject",
+            includeVisuals: true
+        );
+        var ranking = Assert.IsType<HeroRankingPage>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(visual, Assert.Single(ranking.Me).Visual);
+
+        result = await controller.GetHero(
+            "hero-1",
+            "keycloak-subject",
+            token,
+            includeVisuals: true
+        );
+        var hero = Assert.IsType<HeroRankingDetail>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(visual, hero.Visual);
+
+        result = await controller.GetPlayerProfile(
+            "me",
+            token,
+            authenticatedPlayer: "keycloak-subject",
+            includeVisuals: true
+        );
+        var currentProfile = Assert.IsType<PlayerProfile>(
+            Assert.IsType<OkObjectResult>(result).Value
+        );
+        Assert.Equal(visual, Assert.Single(currentProfile.Heroes).Visual);
+    }
+
+    [Fact]
     public async Task Hero_detail_unknown_id_answers_not_found()
     {
         var controller = CreateController(Mock.Of<IHeroRankingQueries>());
