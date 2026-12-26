@@ -34,56 +34,56 @@ WITH hero AS MATERIALIZED (
         count(*) FILTER(WHERE rank=1) AS wins
     FROM positions WHERE scope='global' AND kind='season' AND latest AND final AND complete
     HAVING count(*)>0
-), metrics(number,label,value,partial) AS (
-    SELECT v.number,NULL::text,v.value,v.partial
+), metrics(metric_key,label,value,partial) AS (
+    SELECT v.metric_key,NULL::text,v.value,v.partial
     FROM hero h CROSS JOIN coverage c
     LEFT JOIN warehouse_rank_statistics r ON r.hero_id=h.hero_id
     LEFT JOIN warehouse_run_statistics g ON g.hero_id=h.hero_id
     LEFT JOIN warehouse_ranking_run_scores a ON a.hero_id=h.hero_id
     CROSS JOIN LATERAL (VALUES
-        (1,h.score::text,NOT c.reliable),
-        (2,h.total_xp::text,false),
-        (3,h.level::text,false),
-        (4,(g.dungeons_completed::numeric/nullif(g.games_completed,0))::text,false),
-        (5,to_char(h.last_activity_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),false),
-        (6,r.rank::text,NOT c.reliable),
-        (7,r.class_rank::text,NOT c.reliable),
-        (8,r.ranked_heroes::text,NOT c.reliable),
-        (9,((r.ranked_heroes-r.rank)::numeric/nullif(r.ranked_heroes-1,0))::text,NOT c.reliable),
-        (10,r.points_to_next::text,NOT c.reliable),
-        (11,r.points_to_top_50::text,NOT c.reliable),
-        (13,a.score_per_run::text,NOT c.reliable)
-    ) v(number,value,partial)
+        ('score',h.score::text,NOT c.reliable),
+        ('total-xp',h.total_xp::text,false),
+        ('level',h.level::text,false),
+        ('win-rate',(g.dungeons_completed::numeric/nullif(g.games_completed,0))::text,false),
+        ('last-activity',to_char(h.last_activity_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),false),
+        ('rank',r.rank::text,NOT c.reliable),
+        ('class_rank',r.class_rank::text,NOT c.reliable),
+        ('ranked_heroes',r.ranked_heroes::text,NOT c.reliable),
+        ('share_outranked',((r.ranked_heroes-r.rank)::numeric/nullif(r.ranked_heroes-1,0))::text,NOT c.reliable),
+        ('points_to_next',r.points_to_next::text,NOT c.reliable),
+        ('points_to_top_50',r.points_to_top_50::text,NOT c.reliable),
+        ('score_per_run',a.score_per_run::text,NOT c.reliable)
+    ) v(metric_key,value,partial)
     UNION ALL
-    SELECT 12,names.label||' ('||c.value||' × '||c.weight||')',c.points::text,NOT c.covered
+    SELECT 'score_breakdown',names.label||' ('||c.value||' × '||c.weight||')',c.points::text,NOT c.covered
     FROM components c JOIN jsonb_each_text(@labels->'scoreComponents') AS names(key,label) USING (key)
     UNION ALL
-    SELECT v.number,p.period_name,v.value,NOT p.complete
+    SELECT v.metric_key,p.period_name,v.value,NOT p.complete
     FROM warehouse_ranking_current_periods c JOIN positions p USING(snapshot_id)
     CROSS JOIN LATERAL (VALUES
-        (14,c.period_score::text),(15,c.period_xp::text),(16,c.period_wins::text),
-        (17,c.period_runs::text),(18,(c.period_wins::numeric/nullif(c.period_runs,0))::text)
-    ) v(number,value)
+        ('period_score',c.period_score::text),('period_xp',c.period_xp::text),('period_wins',c.period_wins::text),
+        ('period_runs',c.period_runs::text),('period_win_rate',(c.period_wins::numeric/nullif(c.period_runs,0))::text)
+    ) v(metric_key,value)
     WHERE c.hero_id=@hero AND p.scope='global' AND p.kind IN ('week','season')
     UNION ALL
-    SELECT 19,p.period_name,(prior.rank-p.rank)::text,NOT (p.complete AND prior.complete)
+    SELECT 'rank_delta',p.period_name,(prior.rank-p.rank)::text,NOT (p.complete AND prior.complete)
     FROM positions p JOIN positions prior ON prior.period_id=p.period_id AND prior.scope=p.scope
         AND prior.revision=p.revision-1
     WHERE p.scope='global' AND p.current_period AND p.latest
     UNION ALL
-    SELECT CASE WHEN scope='global' THEN 20 ELSE 21 END,
+    SELECT CASE WHEN scope='global' THEN 'best_rank' ELSE 'best_class_rank' END,
         coalesce((@labels->'classes'->>scope)||' · ','')||
         period_name||' · '||to_char(cutoff_at AT TIME ZONE 'UTC','YYYY-MM-DD')||
         ' · of '||population,rank::text,false
     FROM records WHERE scope IN ('global','mage','warrior','shaman')
     UNION ALL
-    SELECT v.number,NULL,v.value,false FROM seasons
-    CROSS JOIN LATERAL (VALUES (22,top_fifty::text),(23,podiums::text),(24,wins::text)) v(number,value)
+    SELECT v.metric_key,NULL,v.value,false FROM seasons
+    CROSS JOIN LATERAL (VALUES ('top_50_finishes',top_fifty::text),('podium_finishes',podiums::text),('seasons_won',wins::text)) v(metric_key,value)
     UNION ALL
-    SELECT 25,NULL,(count(*) FILTER(WHERE rank<=50))::text,NOT bool_and(complete)
+    SELECT 'top_50_days',NULL,(count(*) FILTER(WHERE rank<=50))::text,NOT bool_and(complete)
     FROM daily HAVING count(*)>0
     UNION ALL
-    SELECT 26,NULL,max(gain)::text,false FROM weekly
+    SELECT 'best_rank_gain',NULL,max(gain)::text,false FROM weekly
 )
-SELECT number,label,value,partial FROM metrics WHERE value IS NOT NULL AND EXISTS (SELECT FROM hero)
-ORDER BY number,label;
+SELECT metric_key,label,value,partial FROM metrics WHERE value IS NOT NULL AND EXISTS (SELECT FROM hero)
+ORDER BY metric_key,label;

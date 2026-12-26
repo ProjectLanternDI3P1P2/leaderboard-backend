@@ -21,70 +21,70 @@ gaps AS (
     FROM combat_acceptances a LEFT JOIN warehouse_fight_proof p
         ON p.run_id=a.run_id::text AND p.combat_id=a.combat_id::text AND p.hero_id=@hero
     WHERE a.published AND a.hero_id=CAST(@hero AS uuid)
-), readings(number,label,value) AS (
-    SELECT v.number, NULL::text, v.value
+), readings(metric_key,label,value) AS (
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_ranking_combat_statistics t
     CROSS JOIN LATERAL (VALUES
-        (147, t.bosses_killed::text),
-        (148, t.secondary_bosses_killed::text),
-        (149, t.monsters_defeated::text),
-        (150, t.normal_monsters_defeated::text),
-        (154, t.largest_pack_defeated::text),
-        (155, t.boss_fights::text),
-        (156, t.boss_win_rate::text),
-        (159, t.max_bosses_per_run::text)
-    ) v(number,value)
+        ('bosses_killed', t.bosses_killed::text),
+        ('secondary_bosses_killed', t.secondary_bosses_killed::text),
+        ('monsters_defeated', t.monsters_defeated::text),
+        ('normal_monsters_defeated', t.normal_monsters_defeated::text),
+        ('largest_pack_defeated', t.largest_pack_defeated::text),
+        ('boss_fights', t.boss_fights::text),
+        ('boss_win_rate', t.boss_win_rate::text),
+        ('max_bosses_per_run', t.max_bosses_per_run::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, NULL::text, v.value
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_ranking_monster_statistics t
     CROSS JOIN LATERAL (VALUES
-        (151, t.monster_types_defeated::text),
-        (153, t.highest_monster_level::text),
-        (157, t.distinct_bosses::text)
-    ) v(number,value)
+        ('monster_types_defeated', t.monster_types_defeated::text),
+        ('highest_monster_level', t.highest_monster_level::text),
+        ('distinct_bosses', t.distinct_bosses::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 152, m.name, t.monster_kills_by_type::text
+    SELECT 'monster_kills_by_type', m.name, t.monster_kills_by_type::text
     FROM warehouse_ranking_bestiary t
     JOIN monsters m USING (monster_type)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 158, m.name || ' · Difficulty '
+    SELECT 'fastest_boss', m.name || ' · Difficulty '
             || t.run_difficulty || ' · Party ' || t.party_size, extract(epoch FROM t.fastest_boss)::text
     FROM warehouse_ranking_fastest_boss t
     JOIN monsters m USING (monster_type)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, NULL::text, v.value
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_encounter_statistics t
     CROSS JOIN LATERAL (VALUES
-        (160, t.final_boss_wins::text),
-        (161, t.floor_guardians_defeated::text)
-    ) v(number,value)
+        ('final_boss_wins', t.final_boss_wins::text),
+        ('floor_guardians_defeated', t.floor_guardians_defeated::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, NULL::text, v.value
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_offense t
     CROSS JOIN LATERAL (VALUES
-        (162, t.killing_blows::text),
-        (163, t.boss_killing_blows::text),
-        (164, t.assists::text),
-        (165, t.max_kills_one_action::text)
-    ) v(number,value)
+        ('killing_blows', t.killing_blows::text),
+        ('boss_killing_blows', t.boss_killing_blows::text),
+        ('assists', t.assists::text),
+        ('max_kills_one_action', t.max_kills_one_action::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 166, format('v%s · %s/%s', t.version, t.defeated, t.available), t.bestiary_completion::text
+    SELECT 'bestiary_completion', format('v%s · %s/%s', t.version, t.defeated, t.available), t.bestiary_completion::text
     FROM warehouse_bestiary_collection t
     WHERE t.hero_id=@hero
 ), assessed AS (
-    SELECT number,label,value,(combat_gap OR CASE
-        WHEN number IN (160,161) THEN encounter_gap
-        WHEN number BETWEEN 162 AND 165 THEN effects_gap
+    SELECT metric_key,label,value,(combat_gap OR CASE
+        WHEN metric_key IN ('final_boss_wins','floor_guardians_defeated') THEN encounter_gap
+        WHEN metric_key IN ('killing_blows','boss_killing_blows','assists','max_kills_one_action') THEN effects_gap
         ELSE monsters_gap END) AS partial
     FROM readings CROSS JOIN gaps
 )
-SELECT number,label,value,partial FROM assessed
+SELECT metric_key,label,value,partial FROM assessed
 WHERE value IS NOT NULL
-    AND NOT (partial AND value::numeric=0 AND (number IN (155,160,161,166)))
+    AND NOT (partial AND value::numeric=0 AND (metric_key IN ('boss_fights','final_boss_wins','floor_guardians_defeated','bestiary_completion')))
 ORDER BY 1,2

@@ -57,8 +57,10 @@ public sealed partial class HeroRankingQueries
             return;
         var summary = await GetStatisticsAsync(request.HeroId.ToString("D"), token);
         foreach (var counter in summary.Statistics)
-            if (missing.TryGetValue(counter.Key, out int number))
-                rows.Add(new(number, null, counter.Value.ToString(CultureInfo.InvariantCulture)));
+            if (missing.Contains(counter.Key))
+                rows.Add(
+                    new(counter.Key, null, counter.Value.ToString(CultureInfo.InvariantCulture))
+                );
     }
 
     private async Task AddProfileAsync(
@@ -74,12 +76,12 @@ public sealed partial class HeroRankingQueries
         );
         if (owner == null)
             return;
-        void Add(int number, int value) =>
-            rows.Add(new(number, null, value.ToString(CultureInfo.InvariantCulture)));
-        Add(301, owner.Counters.CompletedSessionCount);
-        Add(302, owner.NewGamePlusLevel);
-        Add(307, owner.Heroes.Max(hero => hero.Level));
-        Add(308, owner.Heroes.Length);
+        void Add(string key, int value) =>
+            rows.Add(new(key, null, value.ToString(CultureInfo.InvariantCulture)));
+        Add("account_sessions", owner.Counters.CompletedSessionCount);
+        Add("account_ng_plus", owner.NewGamePlusLevel);
+        Add("account_max_level", owner.Heroes.Max(hero => hero.Level));
+        Add("active_heroes", owner.Heroes.Length);
     }
 
     private async Task ReadCategoryAsync(
@@ -104,7 +106,7 @@ public sealed partial class HeroRankingQueries
         {
             rows.Add(
                 new(
-                    reader.GetInt32(0),
+                    reader.GetString(0),
                     reader.IsDBNull(1) ? null : reader.GetString(1),
                     reader.IsDBNull(2) ? null : reader.GetString(2),
                     !reader.IsDBNull(3) && reader.GetBoolean(3),

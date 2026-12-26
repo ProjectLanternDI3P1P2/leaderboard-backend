@@ -7,57 +7,57 @@ WITH gaps AS (
     FROM combat_acceptances a LEFT JOIN warehouse_fight_proof p
         ON p.run_id=a.run_id::text AND p.combat_id=a.combat_id::text AND p.hero_id=@hero
     WHERE a.published AND a.hero_id=CAST(@hero AS uuid)
-), readings(number,label,value) AS (
-    SELECT v.number, NULL::text, v.value
+), readings(metric_key,label,value) AS (
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_offense t
     CROSS JOIN LATERAL (VALUES
-        (187, t.damage_dealt::text),
-        (189, t.max_hit::text),
-        (190, t.max_action_damage::text),
-        (191, t.max_combat_damage::text),
-        (192, t.max_run_damage::text),
-        (195, t.boss_damage::text),
-        (196, t.basic_attack_damage::text),
-        (197, t.skill_damage::text),
-        (199, t.hit_attempts::text),
-        (200, t.hits_landed::text),
-        (201, t.accuracy::text),
-        (202, t.critical_hits::text),
-        (203, t.critical_damage::text),
-        (204, t.critical_rate::text),
-        (205, t.best_critical_streak::text)
-    ) v(number,value)
+        ('damage_dealt', t.damage_dealt::text),
+        ('max_hit', t.max_hit::text),
+        ('max_action_damage', t.max_action_damage::text),
+        ('max_combat_damage', t.max_combat_damage::text),
+        ('max_run_damage', t.max_run_damage::text),
+        ('boss_damage', t.boss_damage::text),
+        ('basic_attack_damage', t.basic_attack_damage::text),
+        ('skill_damage', t.skill_damage::text),
+        ('hit_attempts', t.hit_attempts::text),
+        ('hits_landed', t.hits_landed::text),
+        ('accuracy', t.accuracy::text),
+        ('critical_hits', t.critical_hits::text),
+        ('critical_damage', t.critical_damage::text),
+        ('critical_rate', t.critical_rate::text),
+        ('best_critical_streak', t.best_critical_streak::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, NULL::text, v.value
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_defense t
     CROSS JOIN LATERAL (VALUES
-        (188, t.damage_taken::text),
-        (206, t.dodges::text),
-        (207, t.dodge_rate::text),
-        (208, t.best_dodge_streak::text),
-        (209, t.defended_hits::text),
-        (210, t.damage_prevented::text),
-        (211, t.max_survived_hit::text),
-        (212, t.min_hp_win_ratio::text)
-    ) v(number,value)
+        ('damage_taken', t.damage_taken::text),
+        ('dodges', t.dodges::text),
+        ('dodge_rate', t.dodge_rate::text),
+        ('best_dodge_streak', t.best_dodge_streak::text),
+        ('defended_hits', t.defended_hits::text),
+        ('damage_prevented', t.damage_prevented::text),
+        ('max_survived_hit', t.max_survived_hit::text),
+        ('min_hp_win_ratio', t.min_hp_win_ratio::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, NULL::text, v.value
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_damage_ratios t
     CROSS JOIN LATERAL (VALUES
-        (193, t.damage_per_turn::text),
-        (194, t.damage_per_combat::text)
-    ) v(number,value)
+        ('damage_per_turn', t.damage_per_turn::text),
+        ('damage_per_combat', t.damage_per_combat::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 198, NULL::text, t.damage_per_mana::text
+    SELECT 'damage_per_mana', NULL::text, t.damage_per_mana::text
     FROM warehouse_skill_statistics t
     WHERE t.hero_id=@hero
 ), assessed AS (
-    SELECT number,label,value,(combat_gap OR effects_gap OR (number=193 AND turns_gap) OR (number=198 AND skills_gap)) AS partial
+    SELECT metric_key,label,value,(combat_gap OR effects_gap OR (metric_key='damage_per_turn' AND turns_gap) OR (metric_key='damage_per_mana' AND skills_gap)) AS partial
     FROM readings CROSS JOIN gaps
 )
-SELECT number,label,value,partial FROM assessed
+SELECT metric_key,label,value,partial FROM assessed
 WHERE value IS NOT NULL
 ORDER BY 1,2

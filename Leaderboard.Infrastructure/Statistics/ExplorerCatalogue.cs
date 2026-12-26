@@ -6,7 +6,7 @@ using Leaderboard.Domain.ValueObjects;
 namespace Leaderboard.Infrastructure.Statistics;
 
 internal sealed record Observation(
-    int Number,
+    string Key,
     string? Label,
     string? Value,
     bool Partial = false,
@@ -65,14 +65,15 @@ internal static class ExplorerCatalogue
 
     public static ExplorerQuery Query(int category) => Queries[category];
 
-    public static Dictionary<string, int> MissingCounters(int category, List<Observation> rows) =>
+    public static HashSet<string> MissingCounters(int category, List<Observation> rows) =>
         Categories
             .Single(section => section.Category == category)
             .Metrics.Where(metric =>
                 HeroCounterDefinition.All.Any(counter => counter.Key == metric.Key)
-                && !rows.Exists(row => row.Number == metric.Number && row.Value != null)
+                && !rows.Exists(row => row.Key == metric.Key && row.Value != null)
             )
-            .ToDictionary(metric => metric.Key, metric => metric.Number);
+            .Select(metric => metric.Key)
+            .ToHashSet(StringComparer.Ordinal);
 
     public static StatisticsExplorer Build(
         StatisticsRequest request,
@@ -80,12 +81,12 @@ internal static class ExplorerCatalogue
         IEnumerable<Observation> rows
     )
     {
-        var readings = rows.ToLookup(row => row.Number);
+        var readings = rows.ToLookup(row => row.Key, StringComparer.Ordinal);
         var items =
             from section in Categories
             from metric in section.Metrics
             let requested = section.Category == request.Category
-            let observations = readings[metric.Number]
+            let observations = readings[metric.Key]
             let values = observations
                 .Where(row => row.Value != null)
                 .Select(row => new StatisticReading(row.Label, Format(metric.Unit, row.Value!)))
