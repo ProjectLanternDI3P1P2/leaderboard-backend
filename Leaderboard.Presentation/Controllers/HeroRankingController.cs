@@ -214,6 +214,7 @@ public sealed class HeroRankingController(
         var subjects = Request.Headers[UserIdHeader];
         if (subjects.Count != 1 || string.IsNullOrWhiteSpace(subjects[0]))
             return Unauthorized();
+        // Accept the legacy locale query so older clients can read the English catalogue.
         if (
             heroId == Guid.Empty
             || category is < 1 or > StatisticsRequest.CategoryCount
@@ -235,10 +236,7 @@ public sealed class HeroRankingController(
         if (identity.PlayerId is not Guid owner || owner == Guid.Empty)
             return StatusCode(StatusCodes.Status403Forbidden);
         return Ok(
-            await queries.GetExplorerAsync(
-                new StatisticsRequest(owner, heroId, category, locale),
-                token
-            )
+            await queries.GetExplorerAsync(new StatisticsRequest(owner, heroId, category), token)
         );
     }
 

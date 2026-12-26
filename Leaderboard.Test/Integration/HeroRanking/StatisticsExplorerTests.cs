@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using Google.Protobuf.WellKnownTypes;
 using Leaderboard.Application.Features.HeroRanking;
 using Leaderboard.Application.Ports;
 using Leaderboard.Infrastructure.ExternalServices;
 using Leaderboard.Infrastructure.Persistence.Repositories;
+using Leaderboard.Test.Collection;
 using Leaderboard.Test.Integration.Warehouse;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,6 +54,7 @@ public sealed class StatisticsExplorerTests
         using var account = await client.GetAsync(accountPath, token);
         account.EnsureSuccessStatusCode();
         Assert.True(account.Headers.CacheControl?.NoStore);
+        Assert.DoesNotContain("conditionFr", await account.Content.ReadAsStringAsync(token));
         var objectives = await account.Content.ReadFromJsonAsync<HeroAchievements>(token);
         Assert.NotNull(objectives);
         Assert.Null(objectives.AsOf);
@@ -66,9 +69,10 @@ public sealed class StatisticsExplorerTests
             Assert.Null(item.GrantedAt);
             Assert.Null(item.UnlockRate);
         });
-        using var response = await client.GetAsync($"{root}/statistics/explorer", token);
+        using var response = await client.GetAsync($"{root}/statistics/explorer?locale=fr", token);
         response.EnsureSuccessStatusCode();
         Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.DoesNotContain("\"number\":", await response.Content.ReadAsStringAsync(token));
         var catalogue = await response.Content.ReadFromJsonAsync<StatisticsExplorer>(token);
         Assert.NotNull(catalogue);
         Assert.Equal(312, catalogue.Items.Count);
@@ -83,6 +87,7 @@ public sealed class StatisticsExplorerTests
         using var targets = await client.GetAsync($"{root}/achievements", token);
         targets.EnsureSuccessStatusCode();
         Assert.True(targets.Headers.CacheControl?.NoStore);
+        Assert.DoesNotContain("conditionFr", await targets.Content.ReadAsStringAsync(token));
         var achievements = await targets.Content.ReadFromJsonAsync<HeroAchievements>(token);
         Assert.NotNull(achievements);
         Assert.Equal(44, achievements.Items.Count);
@@ -120,17 +125,17 @@ public sealed class StatisticsExplorerTests
         var queries = new HeroRankingQueries(db, profiles: new PlayerHeroProfilesClient(http));
 
         var all = new List<ExplorerStatistic>();
-        var numbers = Enumerable
-            .Range(1, 330)
-            .Where(n => n is not (226 or 250 or 251 or >= 294 and <= 300 or >= 315 and <= 322))
-            .ToArray();
         for (int category = 1; category <= StatisticsRequest.CategoryCount; category++)
         {
-            var result = await queries.GetExplorerAsync(new(Player, Hero, category, "fr"), token);
+            var result = await queries.GetExplorerAsync(new(Player, Hero, category), token);
             Assert.Equal(Hero, result.HeroId);
             Assert.NotNull(result.AsOf);
             Assert.Equal(category, result.Category);
-            Assert.Equal(numbers, result.Items.Select(x => x.Number));
+            Assert.Equal(312, result.Items.Count);
+            Assert.Equal(
+                ["score", "total-xp", "level", "win-rate", "last-activity"],
+                result.Items.Take(5).Select(item => item.Key)
+            );
             Assert.All(result.Items.Where(x => x.Category != category), item =>
             {
                 Assert.Equal("notRequested", item.Status);
@@ -145,31 +150,136 @@ public sealed class StatisticsExplorerTests
         Assert.Equal(292, all.Count(x => x.Scope == "hero"));
         Assert.Equal(14, all.Count(x => x.Scope == "account"));
         Assert.Equal(6, all.Count(x => x.Scope == "wallet"));
-        ExplorerStatistic Metric(int number) => all.Single(item => item.Number == number);
-        string Scalar(int number) => Assert.Single(Metric(number).Values).Value;
-        Assert.Equal("Classement", Metric(1).Family);
-        Assert.Equal("XP cumulée", Metric(2).Label);
-        Assert.Equal("1000", Scalar(2));
-        Assert.Equal("available", Metric(2).Status);
-        Assert.Equal("unavailable", Metric(4).Status);
-        Assert.EndsWith("+00:00", Scalar(5));
-        foreach (var counter in new[] { 27, 28, 29, 90, 91, 113 })
+        ExplorerStatistic Metric(string key) => all.Single(item => item.Key == key);
+        string Scalar(string key) => Assert.Single(Metric(key).Values).Value;
+        Assert.Equal("Ranking", Metric("score").Family);
+        Assert.Equal("Total XP", Metric("total-xp").Label);
+        Assert.Equal("1000", Scalar("total-xp"));
+        Assert.Contains(
+            new StatisticReading("Total XP (1000 × 1)", "1000"),
+            Metric("score_breakdown").Values
+        );
+        Assert.Contains(
+            new StatisticReading("Dungeons won (0 × 50)", "0"),
+            Metric("score_breakdown").Values
+        );
+        Assert.Equal("available", Metric("total-xp").Status);
+        Assert.Equal("unavailable", Metric("win-rate").Status);
+        Assert.EndsWith("+00:00", Scalar("last-activity"));
+        foreach (
+            var counter in new[]
+            {
+                "dungeons_started",
+                "games_completed",
+                "dungeons_completed",
+                "runs_solo",
+                "runs_in_party",
+                "lobbies_joined",
+            }
+        )
         {
             Assert.Equal("available", Metric(counter).Status);
             Assert.Equal("0", Scalar(counter));
         }
-        Assert.NotEmpty(Scalar(56));
+        Assert.NotEmpty(Scalar("xp_into_level"));
         Assert.Equal(
             1m,
-            decimal.Parse(Scalar(121), System.Globalization.CultureInfo.InvariantCulture)
+            decimal.Parse(
+                Scalar("matchmaking_percentile"),
+                System.Globalization.CultureInfo.InvariantCulture
+            )
         );
-        Assert.Equal("7", Scalar(301));
-        Assert.Equal("0", Scalar(302));
-        Assert.Equal("12", Scalar(307));
-        Assert.Equal("2", Scalar(308));
-        Assert.Equal("1000", Scalar(312));
-        Assert.Equal(36, int.Parse(Scalar(323)) + int.Parse(Scalar(327)));
-        Assert.NotEmpty(Metric(324).Values);
+        Assert.Equal("7", Scalar("account_sessions"));
+        Assert.Equal("0", Scalar("account_ng_plus"));
+        Assert.Equal("12", Scalar("account_max_level"));
+        Assert.Equal("2", Scalar("active_heroes"));
+        Assert.Equal("1000", Scalar("account_total_xp"));
+        Assert.Equal(
+            36,
+            int.Parse(Scalar("achievements_unlocked")) + int.Parse(Scalar("achievements_remaining"))
+        );
+        Assert.NotEmpty(Metric("achievement_progress").Values);
+    }
+
+    [Theory]
+    [InlineData("lost", "unavailable", true)]
+    [InlineData("pending", "unavailable", false)]
+    [InlineData("won", "available", false)]
+    public async Task A_confirmed_absence_requires_the_relevant_run_evidence(
+        string outcome,
+        string firstVictory,
+        bool confirmedNoVictory
+    )
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var harness = await WarehouseTestHarness.CreateAsync(token);
+        var start = EventFixtures.Load("run-started.json");
+        start.OccurredAt = Timestamp.FromDateTimeOffset(Origin);
+        var run = start.DungeonRunStarted;
+        var actor = run.Participants[0];
+        run.Participants.RemoveAt(1);
+        await harness.RawEventStore.AppendAsync(
+            [FromEnvelope(start, Origin), XpAwarded(actor.PlayerId, actor.HeroId, 10, Origin)],
+            token
+        );
+        if (outcome != "pending")
+        {
+            var finishedAt = Origin.AddMinutes(2);
+            var end = EventFixtures.Load($"run-ended-{outcome}.json");
+            end.OccurredAt = Timestamp.FromDateTimeOffset(finishedAt);
+            end.DungeonRunEnded.DungeonId = run.DungeonId;
+            end.DungeonRunEnded.Participants.RemoveAt(1);
+            await harness.RawEventStore.AppendAsync([FromEnvelope(end, finishedAt)], token);
+        }
+        await harness.StartAsync(token);
+        await harness.RunAsync(2, token);
+        await using var db = harness.CreateDbContext();
+        var queries = new HeroRankingQueries(db);
+
+        async Task<ExplorerStatistic> Read(int category, string key)
+        {
+            var request = new StatisticsRequest(
+                Guid.Parse(actor.PlayerId),
+                Guid.Parse(actor.HeroId),
+                category
+            );
+            return (await queries.GetExplorerAsync(request, token)).Items.Single(item =>
+                item.Key == key
+            );
+        }
+
+        var victory = await Read(2, "first_win_at");
+        Assert.Equal(firstVictory, victory.Status);
+        Assert.Equal(confirmedNoVictory, victory.NotOccurred);
+        Assert.Equal(firstVictory == "available" ? 1 : 0, victory.Values.Count);
+        if (outcome != "pending")
+        {
+            var floors = await Read(2, "avg_final_floor");
+            Assert.Equal(
+                ["All outcomes", outcome == "won" ? "Victory" : "Defeat"],
+                floors.Values.Select(value => value.Label).Order(StringComparer.Ordinal)
+            );
+            var party = Assert.Single((await Read(5, "wins_by_party_size")).Values);
+            Assert.Equal(new StatisticReading("Solo", outcome == "won" ? "1" : "0"), party);
+        }
+        if (outcome == "won")
+            Assert.Equal("All wins", Assert.Single((await Read(2, "fastest_win")).Values).Label);
+        var difficulty = await Read(4, "highest_difficulty_won");
+        Assert.Equal("unavailable", difficulty.Status);
+        Assert.Equal(confirmedNoVictory, difficulty.NotOccurred);
+        Assert.True((await Read(5, "party_win_rate")).NotOccurred);
+        var combats = await Read(7, "combats_fought");
+        Assert.Equal("unavailable", combats.Status);
+        Assert.False(combats.NotOccurred);
+        if (confirmedNoVictory)
+        {
+            var wins = await Read(2, "dungeons_completed");
+            Assert.Equal("available", wins.Status);
+            Assert.Equal("0", Assert.Single(wins.Values).Value);
+            Assert.True((await Read(3, "time_to_first_win")).NotOccurred);
+            Assert.True((await Read(12, "fewest_steps_win")).NotOccurred);
+            Assert.True((await Read(14, "wins_by_weapon")).NotOccurred);
+        }
     }
 
     [Fact]
@@ -183,7 +293,7 @@ public sealed class StatisticsExplorerTests
             BaseAddress = new Uri("https://player.test"),
         };
         var queries = new HeroRankingQueries(db, profiles: new PlayerHeroProfilesClient(http));
-        var result = await queries.GetExplorerAsync(new(Player, Hero, 16, "en"), token);
+        var result = await queries.GetExplorerAsync(new(Player, Hero, 16), token);
         Assert.All(result.Items.Where(x => x.Scope == "account"), item =>
             Assert.Equal("unavailable", item.Status)
         );

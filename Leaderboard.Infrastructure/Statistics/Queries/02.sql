@@ -18,61 +18,57 @@ WITH runs AS MATERIALIZED (
         (a.disputed_runs>0) AS disputed,(a.disputed_runs+a.runs_awaiting_result>0) AS gaps
     FROM warehouse_run_starts a LEFT JOIN warehouse_run_statistics g USING(hero_id)
     WHERE a.hero_id=@hero AND EXISTS (SELECT FROM runs)
-), metrics(number,label,value,partial) AS (
-    SELECT v.number,NULL::text,v.value,v.partial FROM results
+), metrics(metric_key,label,value,partial) AS (
+    SELECT v.metric_key,NULL::text,v.value,v.partial FROM results
     CROSS JOIN LATERAL (VALUES
-        (27,dungeons_started::text,disputed),
-        (28,games_completed::text,disputed),
-        (29,dungeons_completed::text,disputed),
-        (30,runs_lost::text,disputed),
-        (31,runs_abandoned::text,disputed),
-        (33,deepest_floor::text,disputed),
-        (35,to_char(last_run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),disputed),
-        (36,loss_rate::text,disputed),
-        (37,abandonment_rate::text,disputed),
-        (38,decided_win_rate::text,disputed),
-        (39,runs_awaiting_result::text,disputed),
-        (40,to_char(first_run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),disputed),
-        (41,to_char(last_win_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),disputed),
-        (42,to_char(first_win_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),disputed),
-        (43,attempts_to_first_win::text,gaps),
-        (44,current_win_streak::text,gaps),
-        (45,best_win_streak::text,gaps),
-        (46,recovery_wins::text,gaps),
-        (47,last_ten_win_rate::text,gaps),
-        (48,wins_per_day_best::text,disputed),
-        (51,extract(epoch FROM total_run_time)::text,disputed),
-        (52,extract(epoch FROM median_win_time)::text,disputed),
-        (54,extract(epoch FROM longest_run)::text,disputed)
-    ) v(number,value,partial)
+        ('dungeons_started',dungeons_started::text,disputed),
+        ('games_completed',games_completed::text,disputed),
+        ('dungeons_completed',dungeons_completed::text,disputed),
+        ('runs_lost',runs_lost::text,disputed),
+        ('runs_abandoned',runs_abandoned::text,disputed),
+        ('deepest_floor',deepest_floor::text,disputed),
+        ('last_run_at',to_char(last_run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),disputed),
+        ('loss_rate',loss_rate::text,disputed),
+        ('abandonment_rate',abandonment_rate::text,disputed),
+        ('decided_win_rate',decided_win_rate::text,disputed),
+        ('runs_awaiting_result',runs_awaiting_result::text,disputed),
+        ('first_run_at',to_char(first_run_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),disputed),
+        ('last_win_at',to_char(last_win_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),disputed),
+        ('first_win_at',to_char(first_win_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),disputed),
+        ('attempts_to_first_win',attempts_to_first_win::text,gaps),
+        ('current_win_streak',current_win_streak::text,gaps),
+        ('best_win_streak',best_win_streak::text,gaps),
+        ('recovery_wins',recovery_wins::text,gaps),
+        ('last_ten_win_rate',last_ten_win_rate::text,gaps),
+        ('wins_per_day_best',wins_per_day_best::text,disputed),
+        ('total_run_time',extract(epoch FROM total_run_time)::text,disputed),
+        ('median_win_time',extract(epoch FROM median_win_time)::text,disputed),
+        ('longest_run',extract(epoch FROM longest_run)::text,disputed)
+    ) v(metric_key,value,partial)
     UNION ALL
-    SELECT v.number,run_label||v.suffix,v.value,
-        truncated OR bool_or(v.value IS NULL) OVER (PARTITION BY v.number)
+    SELECT v.metric_key,run_label||v.suffix,v.value,
+        truncated OR bool_or(v.value IS NULL) OVER (PARTITION BY v.metric_key)
     FROM recent r LEFT JOIN warehouse_activity_runs a ON a.run_id=r.dungeon_id::text AND a.hero_id=r.hero_id
     CROSS JOIN LATERAL (VALUES
-        (32,'',final_floor::text),
-        (34,'',to_char(run_ended_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),
-        (50,'',extract(epoch FROM run_duration)::text),
-        (55,' · v'||a.policy_version,extract(epoch FROM a.active_run_time)::text)
-    ) v(number,suffix,value)
+        ('final_floor','',final_floor::text),
+        ('run_ended_at','',to_char(run_ended_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')),
+        ('run_duration','',extract(epoch FROM run_duration)::text),
+        ('active_run_time',' · v'||a.policy_version,extract(epoch FROM a.active_run_time)::text)
+    ) v(metric_key,suffix,value)
     UNION ALL
-    SELECT 49,CASE personal_outcome
-        WHEN 'victory' THEN CASE WHEN @locale='fr' THEN 'Victoire' ELSE 'Victory' END
-        WHEN 'defeat' THEN CASE WHEN @locale='fr' THEN 'Défaite' ELSE 'Defeat' END
-        WHEN 'abandoned' THEN CASE WHEN @locale='fr' THEN 'Abandon' ELSE 'Abandoned' END
-        ELSE CASE WHEN @locale='fr' THEN 'Toutes les issues' ELSE 'All outcomes' END
-    END,avg(final_floor)::text,count(final_floor)<count(*)
+    SELECT 'avg_final_floor',coalesce(@labels->'outcomes'->>personal_outcome,@labels->'outcomes'->>'default'),
+        avg(final_floor)::text,count(final_floor)<count(*)
     FROM runs WHERE status='complete' GROUP BY GROUPING SETS ((),(personal_outcome))
     UNION ALL
-    SELECT 53,CASE WHEN grouping(difficulty)=1 THEN
-        CASE WHEN @locale='fr' THEN 'Toutes les victoires' ELSE 'All wins' END
-        ELSE CASE WHEN @locale='fr' THEN 'Difficulté ' ELSE 'Difficulty ' END||difficulty||
-             CASE WHEN @locale='fr' THEN ' · Groupe de ' ELSE ' · Party of ' END||party_size||
-             CASE WHEN @locale='fr' THEN ' · Générateur v' ELSE ' · Generator v' END||generator END,
+    SELECT 'fastest_win',format(@labels->'winGroups'->>grouping(difficulty)::text,difficulty,party_size,generator),
         extract(epoch FROM min(run_duration))::text,false
     FROM runs WHERE personal_outcome='victory'
     GROUP BY GROUPING SETS ((),(difficulty,party_size,generator))
     HAVING grouping(difficulty)=1 OR (difficulty ~ '^[0-9]+$' AND party_size>0 AND generator ~ '^[0-9]+$')
 )
-SELECT number,label,value,partial FROM metrics WHERE value IS NOT NULL
-ORDER BY number,label DESC;
+SELECT metric_key,label,value,partial,false AS not_occurred FROM metrics WHERE value IS NOT NULL
+UNION ALL
+SELECT metric_key,NULL,NULL,false,true
+FROM results CROSS JOIN (VALUES ('last_win_at'),('first_win_at'),('attempts_to_first_win'),('median_win_time'),('fastest_win')) absent(metric_key)
+WHERE NOT gaps AND dungeons_completed=0
+ORDER BY metric_key,label DESC;

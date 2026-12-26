@@ -50,51 +50,59 @@ WITH hero AS (
     SELECT count(*) AS n,max(day) AS last_day
     FROM (SELECT day,day-row_number() OVER (ORDER BY day)::int AS series FROM days) t
     GROUP BY series
-), metrics(number,label,value,partial) AS (
-    SELECT v.number,NULL::text,v.value,false
+), metrics(metric_key,label,value,partial) AS (
+    SELECT v.metric_key,NULL::text,v.value,false
     FROM warehouse_hero_progress p
     CROSS JOIN LATERAL (VALUES
-        (56,xp_into_level::text),(57,xp_for_next_level::text),
-        (58,xp_remaining::text),(59,level_progress::text)
-    ) v(number,value) WHERE hero_id=@hero
+        ('xp_into_level',xp_into_level::text),('xp_for_next_level',xp_for_next_level::text),
+        ('xp_remaining',xp_remaining::text),('level_progress',level_progress::text)
+    ) v(metric_key,value) WHERE hero_id=@hero
     UNION ALL
-    SELECT v.number,NULL,v.value,missing_credits OR (v.number>=71 AND missing_levels)
+    SELECT v.metric_key,NULL,v.value,missing_credits OR (
+        v.metric_key IN ('levels_gained','max_levels_per_award','max_levels_per_run') AND missing_levels)
     FROM combat CROSS JOIN LATERAL (VALUES
-        (60,last_xp::text),(64,best_xp::text),(65,average_xp::text),(66,rewarded::text),
-        (70,(SELECT max(daily_total)::text FROM (
+        ('last_combat_xp',last_xp::text),('best_combat_xp',best_xp::text),('avg_combat_xp',average_xp::text),('rewarded_combats',rewarded::text),
+        ('best_day_xp',(SELECT max(daily_total)::text FROM (
             SELECT sum(amount) AS daily_total FROM credits GROUP BY (occurred_at AT TIME ZONE 'UTC')::date
         ) by_day)),
-        (71,levels::text),(72,highest_gain::text),(73,(SELECT max(levels)::text FROM awards))
-    ) v(number,value)
+        ('levels_gained',levels::text),('max_levels_per_award',highest_gain::text),('max_levels_per_run',(SELECT max(levels)::text FROM awards))
+    ) v(metric_key,value)
     UNION ALL
-    SELECT 61,run_label,run_xp::text,truncated OR bool_or(run_xp IS NULL) OVER () FROM recent
+    SELECT 'run_xp',run_label,run_xp::text,truncated OR bool_or(run_xp IS NULL) OVER () FROM recent
     UNION ALL
-    SELECT v.number,NULL,v.value,missing_credit FROM completed
+    SELECT v.metric_key,NULL,v.value,missing_credit FROM completed
     CROSS JOIN LATERAL (VALUES
-        (62,best_xp::text),(63,average_xp::text),(67,on_losses::text),
-        (68,on_abandonment::text),(69,per_hour::text)
-    ) v(number,value)
+        ('best_run_xp',best_xp::text),('avg_run_xp',average_xp::text),('xp_on_losses',on_losses::text),
+        ('xp_on_abandonment',on_abandonment::text),('xp_per_hour',per_hour::text)
+    ) v(metric_key,value)
     UNION ALL
-    SELECT 74,CASE WHEN @locale='fr' THEN 'Niveau ' ELSE 'Level ' END||target,
+    SELECT 'level_reached_at','Level '||target,
         to_char(min(occurred_at) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),false
     FROM credits CROSS JOIN LATERAL generate_series(previous_level+1,new_level) target
     GROUP BY target
     UNION ALL
-    SELECT 75,NULL,to_char(hero_created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),false
+    SELECT 'hero_created_at',NULL,to_char(hero_created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),false
     FROM warehouse_ranking_hero_progression WHERE hero_id=@hero
     UNION ALL
-    SELECT 76,NULL,extract(epoch FROM time_to_first_win)::text,disputed_runs>0
+    SELECT 'time_to_first_win',NULL,extract(epoch FROM time_to_first_win)::text,disputed_runs>0
     FROM warehouse_run_starts WHERE hero_id=@hero
     UNION ALL
-    SELECT v.number,NULL,v.value,false
+    SELECT v.metric_key,NULL,v.value,false
     FROM (
         SELECT sum(n) AS active_days,max(n) AS best_streak,
             coalesce(max(n) FILTER (WHERE last_day>=(now() AT TIME ZONE 'UTC')::date-1),0) AS current_streak
         FROM streaks HAVING count(*)>0
     ) activity
     CROSS JOIN LATERAL (VALUES
-        (77,active_days::text),(78,current_streak::text),(79,best_streak::text)
-    ) v(number,value)
+        ('active_days',active_days::text),('active_day_streak',current_streak::text),('best_active_day_streak',best_streak::text)
+    ) v(metric_key,value)
 )
-SELECT number,label,value,partial FROM metrics WHERE value IS NOT NULL AND EXISTS (SELECT FROM hero)
-ORDER BY number,label DESC;
+SELECT metric_key,label,value,partial,false AS not_occurred
+FROM metrics WHERE value IS NOT NULL AND EXISTS (SELECT FROM hero)
+UNION ALL
+SELECT absent.metric_key,NULL,NULL,false,true
+FROM warehouse_run_starts s JOIN warehouse_run_statistics r USING(hero_id)
+CROSS JOIN LATERAL (VALUES ('xp_on_losses',r.runs_lost),('xp_on_abandonment',r.runs_abandoned),('time_to_first_win',r.dungeons_completed)) absent(metric_key,outcomes)
+WHERE s.hero_id=@hero AND s.disputed_runs+s.runs_awaiting_result=0 AND absent.outcomes=0
+    AND EXISTS (SELECT FROM hero)
+ORDER BY metric_key,label DESC;

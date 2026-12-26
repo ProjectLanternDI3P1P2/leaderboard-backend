@@ -82,12 +82,12 @@ public sealed class CatalogueContextTests
                 .ToArrayAsync(token);
         Assert.Equal([1m], await Rates());
         var bestiary = await new HeroRankingQueries(db).GetExplorerAsync(
-            new(Player, Guid.Parse(Hero), 8, "en"),
+            new(Player, Guid.Parse(Hero), 8),
             token
         );
         Assert.Equal(
             "v2 · 1/1",
-            Assert.Single(bestiary.Items.Single(i => i.Number == 166).Values).Label
+            Assert.Single(bestiary.Items.Single(i => i.Key == "bestiary_completion").Values).Label
         );
         var next = Bestiary(
             3,
@@ -213,24 +213,18 @@ public sealed class CatalogueContextTests
             )
             .ToArrayAsync(token);
         var queries = new HeroRankingQueries(db);
-        var collection = await queries.GetExplorerAsync(
-            new(Player, Guid.Parse(Hero), 13, "fr"),
-            token
-        );
-        var rates = collection.Items.Single(i => i.Number == 268).Values;
+        var collection = await queries.GetExplorerAsync(new(Player, Guid.Parse(Hero), 13), token);
+        var rates = collection.Items.Single(i => i.Key == "item_collection_rate").Values;
         Assert.Equal(
             results,
             rates.Select(r =>
                 decimal.Parse(r.Value, System.Globalization.CultureInfo.InvariantCulture)
             )
         );
-        var equipment = await queries.GetExplorerAsync(
-            new(Player, Guid.Parse(Hero), 14, "fr"),
-            token
-        );
+        var equipment = await queries.GetExplorerAsync(new(Player, Guid.Parse(Hero), 14), token);
         Assert.Equal(
             "rare",
-            Assert.Single(equipment.Items.Single(i => i.Number == 275).Values).Value
+            Assert.Single(equipment.Items.Single(i => i.Key == "best_gear_rarity").Values).Value
         );
         Assert.Equal([1m, 0.5m], results);
         Assert.Equal(
