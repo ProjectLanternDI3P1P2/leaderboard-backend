@@ -16,7 +16,7 @@ La catégorie par défaut est 1. Les langues acceptées sont `en` par défaut et
 
 ## Catalogue et mesures
 
-La réponse contient `heroId`, `category`, `asOf` et les 312 entrées `items` triées par `number`. Le catalogue complet permet de chercher dans toutes les familles dès la première requête. Le serveur lit uniquement les valeurs de la famille demandée. Chaque ligne donne sa clé `key`, son libellé `label`, son numéro de catégorie `category`, sa famille `family`, sa portée `scope`, son unité `unit`, son état `status` et ses relevés `values`.
+La réponse contient `heroId`, `category`, `asOf` et les 312 entrées `items` dans l’ordre du catalogue. Le catalogue complet permet de chercher dans toutes les familles dès la première requête. Le serveur lit uniquement les valeurs de la famille demandée. Chaque ligne donne sa clé `key`, son libellé `label`, son numéro de catégorie `category`, sa famille `family`, sa portée `scope`, son unité `unit`, son état `status` et ses relevés `values`.
 
 | Catégorie | Famille | Portée | Mesures | Lecture |
 | ---: | --- | --- | ---: | --- |
@@ -49,7 +49,7 @@ An `unavailable` statistic can include `notOccurred: true` when verified records
 
 Un relevé contient un `label` de contexte, nul pour une mesure simple, et une `value` sous forme de chaîne. Les compteurs et montants restent exacts au-delà de la précision entière de JavaScript. Les unités sont `number`, `ratio` (0,125 représente 12,5 %), `seconds`, `date` (ISO 8601 UTC), `gold` (unité principale après application de l’échelle du registre) et `text`. Les valeurs par partie, étage, difficulté, origine ou version de collection sont séparées. Les listes par partie couvrent les 100 entrées les plus récentes et indiquent toute troncature. Les totaux portent sur l’historique consolidé disponible. En l’absence de nom dans les événements, les monstres, armes et objets sont numérotés dans le résultat. Ces numéros peuvent changer avec le contenu du catalogue.
 
-`asOf` correspond à la borne de consolidation du warehouse. Les requêtes d’une même réponse utilisent une transaction PostgreSQL en lecture répétable. Les six compteurs du résumé conservent les zéros publiés selon la version de projection. Les mesures 301, 302, 307 et 308 utilisent le profil courant de Player. Si le profil manque ou ne contient plus le héros, ces quatre valeurs restent indisponibles. Un portefeuille incomplet ne fournit aucun solde estimé.
+`asOf` correspond à la borne de consolidation du warehouse. Les requêtes d’une même réponse utilisent une transaction PostgreSQL en lecture répétable. Les six compteurs du résumé conservent les zéros publiés selon la version de projection. Les mesures `account_sessions`, `account_ng_plus`, `account_max_level` et `active_heroes` utilisent le profil courant de Player. Si le profil manque ou ne contient plus le héros, ces quatre valeurs restent indisponibles. Un portefeuille incomplet ne fournit aucun solde estimé.
 
 ## Succès
 

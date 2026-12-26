@@ -72,6 +72,7 @@ public sealed class StatisticsExplorerTests
         using var response = await client.GetAsync($"{root}/statistics/explorer?locale=fr", token);
         response.EnsureSuccessStatusCode();
         Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.DoesNotContain("\"number\":", await response.Content.ReadAsStringAsync(token));
         var catalogue = await response.Content.ReadFromJsonAsync<StatisticsExplorer>(token);
         Assert.NotNull(catalogue);
         Assert.Equal(312, catalogue.Items.Count);
@@ -124,17 +125,17 @@ public sealed class StatisticsExplorerTests
         var queries = new HeroRankingQueries(db, profiles: new PlayerHeroProfilesClient(http));
 
         var all = new List<ExplorerStatistic>();
-        var numbers = Enumerable
-            .Range(1, 330)
-            .Where(n => n is not (226 or 250 or 251 or >= 294 and <= 300 or >= 315 and <= 322))
-            .ToArray();
         for (int category = 1; category <= StatisticsRequest.CategoryCount; category++)
         {
             var result = await queries.GetExplorerAsync(new(Player, Hero, category), token);
             Assert.Equal(Hero, result.HeroId);
             Assert.NotNull(result.AsOf);
             Assert.Equal(category, result.Category);
-            Assert.Equal(numbers, result.Items.Select(x => x.Number));
+            Assert.Equal(312, result.Items.Count);
+            Assert.Equal(
+                ["score", "total-xp", "level", "win-rate", "last-activity"],
+                result.Items.Take(5).Select(item => item.Key)
+            );
             Assert.All(result.Items.Where(x => x.Category != category), item =>
             {
                 Assert.Equal("notRequested", item.Status);
@@ -149,33 +150,55 @@ public sealed class StatisticsExplorerTests
         Assert.Equal(292, all.Count(x => x.Scope == "hero"));
         Assert.Equal(14, all.Count(x => x.Scope == "account"));
         Assert.Equal(6, all.Count(x => x.Scope == "wallet"));
-        ExplorerStatistic Metric(int number) => all.Single(item => item.Number == number);
-        string Scalar(int number) => Assert.Single(Metric(number).Values).Value;
-        Assert.Equal("Ranking", Metric(1).Family);
-        Assert.Equal("Total XP", Metric(2).Label);
-        Assert.Equal("1000", Scalar(2));
-        Assert.Contains(new StatisticReading("Total XP (1000 × 1)", "1000"), Metric(12).Values);
-        Assert.Contains(new StatisticReading("Dungeons won (0 × 50)", "0"), Metric(12).Values);
-        Assert.Equal("available", Metric(2).Status);
-        Assert.Equal("unavailable", Metric(4).Status);
-        Assert.EndsWith("+00:00", Scalar(5));
-        foreach (var counter in new[] { 27, 28, 29, 90, 91, 113 })
+        ExplorerStatistic Metric(string key) => all.Single(item => item.Key == key);
+        string Scalar(string key) => Assert.Single(Metric(key).Values).Value;
+        Assert.Equal("Ranking", Metric("score").Family);
+        Assert.Equal("Total XP", Metric("total-xp").Label);
+        Assert.Equal("1000", Scalar("total-xp"));
+        Assert.Contains(
+            new StatisticReading("Total XP (1000 × 1)", "1000"),
+            Metric("score_breakdown").Values
+        );
+        Assert.Contains(
+            new StatisticReading("Dungeons won (0 × 50)", "0"),
+            Metric("score_breakdown").Values
+        );
+        Assert.Equal("available", Metric("total-xp").Status);
+        Assert.Equal("unavailable", Metric("win-rate").Status);
+        Assert.EndsWith("+00:00", Scalar("last-activity"));
+        foreach (
+            var counter in new[]
+            {
+                "dungeons_started",
+                "games_completed",
+                "dungeons_completed",
+                "runs_solo",
+                "runs_in_party",
+                "lobbies_joined",
+            }
+        )
         {
             Assert.Equal("available", Metric(counter).Status);
             Assert.Equal("0", Scalar(counter));
         }
-        Assert.NotEmpty(Scalar(56));
+        Assert.NotEmpty(Scalar("xp_into_level"));
         Assert.Equal(
             1m,
-            decimal.Parse(Scalar(121), System.Globalization.CultureInfo.InvariantCulture)
+            decimal.Parse(
+                Scalar("matchmaking_percentile"),
+                System.Globalization.CultureInfo.InvariantCulture
+            )
         );
-        Assert.Equal("7", Scalar(301));
-        Assert.Equal("0", Scalar(302));
-        Assert.Equal("12", Scalar(307));
-        Assert.Equal("2", Scalar(308));
-        Assert.Equal("1000", Scalar(312));
-        Assert.Equal(36, int.Parse(Scalar(323)) + int.Parse(Scalar(327)));
-        Assert.NotEmpty(Metric(324).Values);
+        Assert.Equal("7", Scalar("account_sessions"));
+        Assert.Equal("0", Scalar("account_ng_plus"));
+        Assert.Equal("12", Scalar("account_max_level"));
+        Assert.Equal("2", Scalar("active_heroes"));
+        Assert.Equal("1000", Scalar("account_total_xp"));
+        Assert.Equal(
+            36,
+            int.Parse(Scalar("achievements_unlocked")) + int.Parse(Scalar("achievements_remaining"))
+        );
+        Assert.NotEmpty(Metric("achievement_progress").Values);
     }
 
     [Theory]
@@ -213,7 +236,7 @@ public sealed class StatisticsExplorerTests
         await using var db = harness.CreateDbContext();
         var queries = new HeroRankingQueries(db);
 
-        async Task<ExplorerStatistic> Read(int category, int number)
+        async Task<ExplorerStatistic> Read(int category, string key)
         {
             var request = new StatisticsRequest(
                 Guid.Parse(actor.PlayerId),
@@ -221,41 +244,41 @@ public sealed class StatisticsExplorerTests
                 category
             );
             return (await queries.GetExplorerAsync(request, token)).Items.Single(item =>
-                item.Number == number
+                item.Key == key
             );
         }
 
-        var victory = await Read(2, 42);
+        var victory = await Read(2, "first_win_at");
         Assert.Equal(firstVictory, victory.Status);
         Assert.Equal(confirmedNoVictory, victory.NotOccurred);
         Assert.Equal(firstVictory == "available" ? 1 : 0, victory.Values.Count);
         if (outcome != "pending")
         {
-            var floors = await Read(2, 49);
+            var floors = await Read(2, "avg_final_floor");
             Assert.Equal(
                 ["All outcomes", outcome == "won" ? "Victory" : "Defeat"],
                 floors.Values.Select(value => value.Label).Order(StringComparer.Ordinal)
             );
-            var party = Assert.Single((await Read(5, 99)).Values);
+            var party = Assert.Single((await Read(5, "wins_by_party_size")).Values);
             Assert.Equal(new StatisticReading("Solo", outcome == "won" ? "1" : "0"), party);
         }
         if (outcome == "won")
-            Assert.Equal("All wins", Assert.Single((await Read(2, 53)).Values).Label);
-        var difficulty = await Read(4, 82);
+            Assert.Equal("All wins", Assert.Single((await Read(2, "fastest_win")).Values).Label);
+        var difficulty = await Read(4, "highest_difficulty_won");
         Assert.Equal("unavailable", difficulty.Status);
         Assert.Equal(confirmedNoVictory, difficulty.NotOccurred);
-        Assert.True((await Read(5, 98)).NotOccurred);
-        var combats = await Read(7, 125);
+        Assert.True((await Read(5, "party_win_rate")).NotOccurred);
+        var combats = await Read(7, "combats_fought");
         Assert.Equal("unavailable", combats.Status);
         Assert.False(combats.NotOccurred);
         if (confirmedNoVictory)
         {
-            var wins = await Read(2, 29);
+            var wins = await Read(2, "dungeons_completed");
             Assert.Equal("available", wins.Status);
             Assert.Equal("0", Assert.Single(wins.Values).Value);
-            Assert.True((await Read(3, 76)).NotOccurred);
-            Assert.True((await Read(12, 242)).NotOccurred);
-            Assert.True((await Read(14, 276)).NotOccurred);
+            Assert.True((await Read(3, "time_to_first_win")).NotOccurred);
+            Assert.True((await Read(12, "fewest_steps_win")).NotOccurred);
+            Assert.True((await Read(14, "wins_by_weapon")).NotOccurred);
         }
     }
 

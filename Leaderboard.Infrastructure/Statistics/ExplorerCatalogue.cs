@@ -25,7 +25,7 @@ internal static class ExplorerCatalogue
         Dictionary<string, Dictionary<string, string>>? BreakdownLabels
     );
 
-    private sealed record Metric(int Number, string Key, string Label, string Unit);
+    private sealed record Metric(string Key, string Label, string Unit);
 
     private static readonly Section[] Categories = JsonSerializer.Deserialize<Section[]>(
         Read("Catalogue.json"),
@@ -92,7 +92,6 @@ internal static class ExplorerCatalogue
                 .Select(row => new StatisticReading(row.Label, Format(metric.Unit, row.Value!)))
                 .ToArray()
             select new ExplorerStatistic(
-                metric.Number,
                 metric.Key,
                 metric.Label,
                 section.Category,

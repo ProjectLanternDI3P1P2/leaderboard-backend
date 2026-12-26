@@ -17,7 +17,6 @@ public sealed record StatisticsExplorer(
 );
 
 public sealed record ExplorerStatistic(
-    int Number,
     string Key,
     string Label,
     int Category,

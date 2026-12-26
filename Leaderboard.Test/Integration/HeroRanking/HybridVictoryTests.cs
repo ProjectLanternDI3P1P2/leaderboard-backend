@@ -67,8 +67,8 @@ public sealed class HybridVictoryTests
             new(Guid.Parse(Ari), Guid.Parse(shaman.Id), 17),
             token
         );
-        Assert.Equal(44, stats.Items.Single(i => i.Number == 330).Values.Count);
-        Assert.Contains(stats.Items.Single(i => i.Number == 325).Values, v =>
+        Assert.Equal(44, stats.Items.Single(i => i.Key == "achievement_unlock_rate").Values.Count);
+        Assert.Contains(stats.Items.Single(i => i.Key == "achievement_unlocked_at").Values, v =>
             v.Label == "The perfect team · v1"
         );
         var solo = (await queries.GetAchievementsAsync(otherShaman.Id, token)).Items;
