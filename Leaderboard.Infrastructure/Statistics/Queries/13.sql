@@ -24,56 +24,56 @@ WITH reward_runs AS (
         EXISTS (SELECT FROM claims WHERE recency=1 AND copies>1) AS conflicting_claim,
         (SELECT count(*) FROM claims WHERE recency=1 AND status='claimed') AS claimed
     FROM warehouse_grant_lines WHERE hero_id=@hero
-), readings(number,label,value) AS (
-    SELECT v.number, NULL::text, v.value
+), readings(metric_key,label,value) AS (
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_loot_statistics t
     CROSS JOIN LATERAL (VALUES
-        (252, t.rewards_earned::text),
-        (253, t.items_received::text),
-        (254, t.distinct_items::text),
-        (257, t.boss_loot::text),
-        (258, t.monster_loot::text),
-        (259, t.unique_party_loot::text),
-        (261, t.rare_or_better::text),
-        (262, t.epic_or_better::text),
-        (263, t.legendary_items::text),
-        (264, t.distinct_legendaries::text),
-        (266, t.best_loot_run::text)
-    ) v(number,value)
+        ('rewards_earned', t.rewards_earned::text),
+        ('items_received', t.items_received::text),
+        ('distinct_items', t.distinct_items::text),
+        ('boss_loot', t.boss_loot::text),
+        ('monster_loot', t.monster_loot::text),
+        ('unique_party_loot', t.unique_party_loot::text),
+        ('rare_or_better', t.rare_or_better::text),
+        ('epic_or_better', t.epic_or_better::text),
+        ('legendary_items', t.legendary_items::text),
+        ('distinct_legendaries', t.distinct_legendaries::text),
+        ('best_loot_run', t.best_loot_run::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, replace(v.dimension, '_', ' '), v.value
+    SELECT v.metric_key, replace(v.dimension, '_', ' '), v.value
     FROM warehouse_loot_breakdown t
     CROSS JOIN LATERAL (VALUES
-        (255, t.source, t.rewards_by_source::text),
-        (260, t.rarity, t.loot_by_rarity::text),
-        (265, t.category, t.items_by_category::text)
-    ) v(number,dimension,value)
+        ('rewards_by_source', t.source, t.rewards_by_source::text),
+        ('loot_by_rarity', t.rarity, t.loot_by_rarity::text),
+        ('items_by_category', t.category, t.items_by_category::text)
+    ) v(metric_key,dimension,value)
     WHERE t.hero_id=@hero AND v.dimension IS NOT NULL
     UNION ALL
-    SELECT v.number, NULL::text, v.value
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_claim_statistics t
     CROSS JOIN LATERAL (VALUES
-        (256, t.chest_claims::text),
-        (267, t.loot_pending_capacity::text)
-    ) v(number,value)
+        ('chest_claims', t.chest_claims::text),
+        ('loot_pending_capacity', t.loot_pending_capacity::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 268, format('v%s · %s/%s', t.version, t.obtained, t.available), t.item_collection_rate::text
+    SELECT 'item_collection_rate', format('v%s · %s/%s', t.version, t.obtained, t.available), t.item_collection_rate::text
     FROM warehouse_item_collection t
     WHERE t.hero_id=@hero
 ), assessed AS (
-    SELECT number,label,value,(CASE
-        WHEN number=267 THEN conflicting_claim
-        WHEN number=256 THEN conflicting_claim OR value::bigint<claimed
-        WHEN number IN (255,257,258) THEN grants OR sources
-        WHEN number=259 THEN grants OR distributions
-        WHEN number BETWEEN 260 AND 264 THEN grants OR rarities
-        WHEN number=265 THEN grants OR categories
+    SELECT metric_key,label,value,(CASE
+        WHEN metric_key='loot_pending_capacity' THEN conflicting_claim
+        WHEN metric_key='chest_claims' THEN conflicting_claim OR value::bigint<claimed
+        WHEN metric_key IN ('rewards_by_source','boss_loot','monster_loot') THEN grants OR sources
+        WHEN metric_key='unique_party_loot' THEN grants OR distributions
+        WHEN metric_key IN ('loot_by_rarity','rare_or_better','epic_or_better','legendary_items','distinct_legendaries') THEN grants OR rarities
+        WHEN metric_key='items_by_category' THEN grants OR categories
         ELSE grants END) AS partial
     FROM readings CROSS JOIN gaps
 )
-SELECT number,label,value,partial FROM assessed
+SELECT metric_key,label,value,partial FROM assessed
 WHERE value IS NOT NULL
-    AND NOT (partial AND value::numeric=0 AND (number IN (256,257,258,259,261,262,263,264,267,268)))
+    AND NOT (partial AND value::numeric=0 AND (metric_key IN ('chest_claims','boss_loot','monster_loot','unique_party_loot','rare_or_better','epic_or_better','legendary_items','distinct_legendaries','loot_pending_capacity','item_collection_rate')))
 ORDER BY 1,2

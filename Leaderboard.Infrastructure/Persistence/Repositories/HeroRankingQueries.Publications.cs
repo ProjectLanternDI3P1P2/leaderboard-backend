@@ -169,7 +169,7 @@ public sealed partial class HeroRankingQueries
                        stat_key AS "StatKey",target AS "Target",value AS "Value",complete AS "Complete",
                        granted_at AS "GrantedAt",retired AS "Retired",unlock_rate AS "UnlockRate",
                        scope AS "Scope",hero_class AS "HeroClass",label_en AS "LabelEn",
-                       condition_fr AS "ConditionFr",condition_en AS "ConditionEn",class_progress AS "ClassProgress"
+                       condition_en AS "ConditionEn",class_progress AS "ClassProgress"
                 FROM warehouse_achievement_journal({ownerId},{scope},{heroClass}::text)
                 ORDER BY "GrantedAt" DESC NULLS LAST,"AchievementId"
                 """

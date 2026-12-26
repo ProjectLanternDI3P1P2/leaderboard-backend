@@ -35,77 +35,86 @@ WITH history AS MATERIALIZED (
     LEFT JOIN warehouse_inventory_runs i ON i.run_id=r.run_id AND i.hero_id=@hero
     LEFT JOIN warehouse_initial_gear g ON g.run_id=r.run_id AND g.hero_id=@hero
     LEFT JOIN warehouse_detail_runs d ON d.run_id=r.run_id AND d.hero_id=@hero
-), readings(number,label,value) AS (
-    SELECT v.number, NULL::text, v.value
+), readings(metric_key,label,value) AS (
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_gear_statistics t
     CROSS JOIN LATERAL (VALUES
-        (269, t.equipment_changes::text),
-        (270, t.equipment_replacements::text),
-        (271, t.slots_used::text),
-        (272, t.items_unequipped::text),
-        (273, t.distinct_equipped_items::text),
-        (274, t.full_loadout::text)
-    ) v(number,value)
+        ('equipment_changes', t.equipment_changes::text),
+        ('equipment_replacements', t.equipment_replacements::text),
+        ('slots_used', t.slots_used::text),
+        ('items_unequipped', t.items_unequipped::text),
+        ('distinct_equipped_items', t.distinct_equipped_items::text),
+        ('full_loadout', t.full_loadout::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 275, NULL::text, t.best_gear_rarity::text
+    SELECT 'best_gear_rarity', NULL::text, t.best_gear_rarity::text
     FROM warehouse_gear_rarity t
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 276, (CASE WHEN @locale='fr' THEN 'Arme ' ELSE 'Weapon ' END) || dense_rank() OVER (ORDER BY t.weapon), t.wins_by_weapon::text
+    SELECT 'wins_by_weapon', 'Weapon ' || dense_rank() OVER (ORDER BY t.weapon), t.wins_by_weapon::text
     FROM warehouse_weapon_wins t
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 277, NULL::text, t.unarmed_wins::text
+    SELECT 'unarmed_wins', NULL::text, t.unarmed_wins::text
     FROM warehouse_unarmed t
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 278, NULL::text, t.consumables_used::text
+    SELECT 'consumables_used', NULL::text, t.consumables_used::text
     FROM warehouse_applied_items t
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, NULL::text, v.value
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_use_statistics t
     CROSS JOIN LATERAL (VALUES
-        (279, t.items_consumed::text),
-        (280, t.exploration_consumables::text),
-        (281, t.healing_potions::text),
-        (282, t.mana_potions::text),
-        (283, t.buff_potions::text)
-    ) v(number,value)
+        ('items_consumed', t.items_consumed::text),
+        ('exploration_consumables', t.exploration_consumables::text),
+        ('healing_potions', t.healing_potions::text),
+        ('mana_potions', t.mana_potions::text),
+        ('buff_potions', t.buff_potions::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 284, (CASE WHEN @locale='fr' THEN 'Objet ' ELSE 'Item ' END) || dense_rank() OVER (ORDER BY t.item_id)
+    SELECT 'consumables_by_item', 'Item ' || dense_rank() OVER (ORDER BY t.item_id)
             || ' · ' || t.context, t.consumables_by_item::text
     FROM warehouse_consumable_breakdown t
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, NULL::text, v.value
+    SELECT v.metric_key, NULL::text, v.value
     FROM (
         SELECT sum((NOT consumed)::int) AS no_consumable_wins,
             sum((healing=0)::int) AS no_heal_wins,sum((damage=0)::int) AS no_damage_wins
         FROM victories
     ) t
     CROSS JOIN LATERAL (VALUES
-        (285, t.no_consumable_wins::text),
-        (286, t.no_heal_wins::text),
-        (287, t.no_damage_wins::text)
-    ) v(number,value)
+        ('no_consumable_wins', t.no_consumable_wins::text),
+        ('no_heal_wins', t.no_heal_wins::text),
+        ('no_damage_wins', t.no_damage_wins::text)
+    ) v(metric_key,value)
 ), assessed AS (
-    SELECT number,label,value,(CASE
-        WHEN number<=274 THEN equipment
-        WHEN number=275 THEN equipment OR catalogue
-        WHEN number=276 THEN initial_weapon
-        WHEN number=277 THEN unarmed
-        WHEN number=278 THEN debits OR combat_uses IS DISTINCT FROM value::numeric
-        WHEN number<=284 THEN debits
-        WHEN number=285 THEN items
-        WHEN number=286 THEN healing
-        WHEN number=287 THEN damage
+    SELECT metric_key,label,value,(CASE
+        WHEN metric_key IN ('equipment_changes','equipment_replacements','slots_used','items_unequipped',
+            'distinct_equipped_items','full_loadout') THEN equipment
+        WHEN metric_key='best_gear_rarity' THEN equipment OR catalogue
+        WHEN metric_key='wins_by_weapon' THEN initial_weapon
+        WHEN metric_key='unarmed_wins' THEN unarmed
+        WHEN metric_key='consumables_used' THEN debits OR combat_uses IS DISTINCT FROM value::numeric
+        WHEN metric_key IN ('items_consumed','exploration_consumables','healing_potions',
+            'mana_potions','buff_potions','consumables_by_item') THEN debits
+        WHEN metric_key='no_consumable_wins' THEN items
+        WHEN metric_key='no_heal_wins' THEN healing
+        WHEN metric_key='no_damage_wins' THEN damage
     END) AS partial
     FROM readings CROSS JOIN gaps
 )
-SELECT number,label,value,partial FROM assessed
+SELECT metric_key,label,value,partial,false AS not_occurred FROM assessed
 WHERE value IS NOT NULL
-    AND NOT (partial AND value='0' AND number IN (269,270,271,272,273,274,285,286,287))
+    AND NOT (partial AND value='0' AND metric_key IN ('equipment_changes','equipment_replacements',
+        'slots_used','items_unequipped','distinct_equipped_items','full_loadout','no_consumable_wins',
+        'no_heal_wins','no_damage_wins'))
+UNION ALL
+SELECT metric_key,NULL,NULL,false,true
+FROM warehouse_run_starts s JOIN warehouse_run_statistics r USING(hero_id)
+CROSS JOIN (VALUES ('wins_by_weapon'),('unarmed_wins'),('no_consumable_wins'),('no_heal_wins'),('no_damage_wins')) absent(metric_key)
+WHERE s.hero_id=@hero AND s.disputed_runs+s.runs_awaiting_result=0 AND r.dungeons_completed=0
 ORDER BY 1,2

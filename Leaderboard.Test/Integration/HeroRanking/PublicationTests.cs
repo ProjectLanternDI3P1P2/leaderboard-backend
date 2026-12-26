@@ -304,22 +304,22 @@ public sealed class PublicationTests
             (await queries.GetDetailAsync(winner.HeroId, token))!.CreatedAt
         );
         var items = (await queries.GetAchievementsAsync(winner.HeroId, token)).Items;
-        async Task<string> Scalar(int category, int number)
+        async Task<string> Scalar(int category, string key)
         {
             var result = await queries.GetExplorerAsync(
-                new(Guid.Parse(winner.PlayerId), Guid.Parse(winner.HeroId), category, "en"),
+                new(Guid.Parse(winner.PlayerId), Guid.Parse(winner.HeroId), category),
                 token
             );
-            return Assert.Single(result.Items.Single(item => item.Number == number).Values).Value;
+            return Assert.Single(result.Items.Single(item => item.Key == key).Values).Value;
         }
-        Assert.Equal("1", await Scalar(2, 29));
-        Assert.Equal("5", await Scalar(4, 80));
-        Assert.Equal("1", await Scalar(5, 96));
+        Assert.Equal("1", await Scalar(2, "dungeons_completed"));
+        Assert.Equal("5", await Scalar(4, "dungeon_level"));
+        Assert.Equal("1", await Scalar(5, "party_wins"));
         var journal = await queries.GetExplorerAsync(
-            new(Guid.Parse(winner.PlayerId), Guid.Parse(winner.HeroId), 17, "en"),
+            new(Guid.Parse(winner.PlayerId), Guid.Parse(winner.HeroId), 17),
             token
         );
-        var dates = journal.Items.Single(i => i.Number == 325).Values;
+        var dates = journal.Items.Single(i => i.Key == "achievement_unlocked_at").Values;
         var victory = Assert.Single(dates, reading => reading.Label == "Victorious return · v1");
         Assert.Equal(
             items.Single(i => i.StatKey == "dungeons_completed").GrantedAt,

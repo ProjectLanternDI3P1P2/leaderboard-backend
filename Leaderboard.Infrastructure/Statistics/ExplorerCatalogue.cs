@@ -5,28 +5,54 @@ using Leaderboard.Domain.ValueObjects;
 
 namespace Leaderboard.Infrastructure.Statistics;
 
-internal sealed record Observation(int Number, string? Label, string? Value, bool Partial = false);
+internal sealed record Observation(
+    string Key,
+    string? Label,
+    string? Value,
+    bool Partial = false,
+    bool NotOccurred = false
+);
+
+internal sealed record ExplorerQuery(string Sql, string? Labels);
 
 internal static class ExplorerCatalogue
 {
     private sealed record Section(
         int Category,
-        string Fr,
-        string En,
+        string Label,
         string Scope,
-        Metric[] Metrics
+        Metric[] Metrics,
+        Dictionary<string, Dictionary<string, string>>? BreakdownLabels
     );
 
-    private sealed record Metric(int Number, string Key, string Fr, string En, string Unit);
+    private sealed record Metric(string Key, string Label, string Unit);
 
     private static readonly Section[] Categories = JsonSerializer.Deserialize<Section[]>(
         Read("Catalogue.json"),
         JsonSerializerOptions.Web
     )!;
-    private static readonly Dictionary<int, string> Queries = Categories.ToDictionary(
+    private static readonly Dictionary<int, ExplorerQuery> Queries = Categories.ToDictionary(
         section => section.Category,
-        section => Read($"Queries.{section.Category:D2}.sql")
+        CreateQuery
     );
+
+    private static ExplorerQuery CreateQuery(Section section)
+    {
+        var labels = section.BreakdownLabels;
+        if (section.Category == StatisticsRequest.RankingCategory)
+        {
+            labels = labels == null ? [] : new(labels);
+            labels["scoreComponents"] = RankingCatalogue.Default.Statistics.ToDictionary(
+                statistic => statistic.Key,
+                statistic => statistic.Label
+            );
+        }
+
+        return new(
+            Read($"Queries.{section.Category:D2}.sql"),
+            labels == null ? null : JsonSerializer.Serialize(labels)
+        );
+    }
 
     private static string Read(string resource)
     {
@@ -37,16 +63,17 @@ internal static class ExplorerCatalogue
         return reader.ReadToEnd();
     }
 
-    public static string Query(int category) => Queries[category];
+    public static ExplorerQuery Query(int category) => Queries[category];
 
-    public static Dictionary<string, int> MissingCounters(int category, List<Observation> rows) =>
+    public static HashSet<string> MissingCounters(int category, List<Observation> rows) =>
         Categories
             .Single(section => section.Category == category)
             .Metrics.Where(metric =>
                 HeroCounterDefinition.All.Any(counter => counter.Key == metric.Key)
-                && !rows.Exists(row => row.Number == metric.Number && row.Value != null)
+                && !rows.Exists(row => row.Key == metric.Key && row.Value != null)
             )
-            .ToDictionary(metric => metric.Key, metric => metric.Number);
+            .Select(metric => metric.Key)
+            .ToHashSet(StringComparer.Ordinal);
 
     public static StatisticsExplorer Build(
         StatisticsRequest request,
@@ -54,26 +81,26 @@ internal static class ExplorerCatalogue
         IEnumerable<Observation> rows
     )
     {
-        var readings = rows.ToLookup(row => row.Number);
-        bool french = request.Locale == "fr";
+        var readings = rows.ToLookup(row => row.Key, StringComparer.Ordinal);
         var items =
             from section in Categories
             from metric in section.Metrics
-            let observations = readings[metric.Number]
+            let requested = section.Category == request.Category
+            let observations = readings[metric.Key]
             let values = observations
                 .Where(row => row.Value != null)
                 .Select(row => new StatisticReading(row.Label, Format(metric.Unit, row.Value!)))
                 .ToArray()
             select new ExplorerStatistic(
-                metric.Number,
                 metric.Key,
-                french ? metric.Fr : metric.En,
+                metric.Label,
                 section.Category,
-                french ? section.Fr : section.En,
+                section.Label,
                 section.Scope,
                 metric.Unit,
-                Status(section.Category == request.Category, values.Length, observations),
-                values
+                Status(requested, values.Length, observations),
+                values,
+                requested && values.Length == 0 && observations.Any(row => row.NotOccurred)
             );
         return new(request.HeroId, asOf, request.Category, items.ToArray());
     }

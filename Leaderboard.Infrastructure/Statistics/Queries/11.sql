@@ -11,40 +11,40 @@ WITH gaps AS (
     FROM combat_acceptances a LEFT JOIN warehouse_fight_proof p
         ON p.run_id=a.run_id::text AND p.combat_id=a.combat_id::text AND p.hero_id=@hero
     WHERE a.published AND a.hero_id=CAST(@hero AS uuid)
-), readings(number,label,value) AS (
-    SELECT v.number, NULL::text, v.value
+), readings(metric_key,label,value) AS (
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_resource_statistics t
     CROSS JOIN LATERAL (VALUES
-        (213, t.healing_done::text),
-        (215, t.self_healing::text),
-        (216, t.healing_received::text),
-        (221, t.mana_restored::text)
-    ) v(number,value)
+        ('healing_done', t.healing_done::text),
+        ('self_healing', t.self_healing::text),
+        ('healing_received', t.healing_received::text),
+        ('mana_restored', t.mana_restored::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, NULL::text, v.value
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_offense t
     CROSS JOIN LATERAL (VALUES
-        (214, t.ally_healing::text),
-        (217, t.max_heal::text),
-        (218, t.max_ally_healing_combat::text),
-        (219, t.allies_healed::text),
-        (220, t.emergency_heals::text),
-        (223, t.support_wins::text),
-        (224, t.overhealing::text),
-        (225, t.buffs_applied::text)
-    ) v(number,value)
+        ('ally_healing', t.ally_healing::text),
+        ('max_heal', t.max_heal::text),
+        ('max_ally_healing_combat', t.max_ally_healing_combat::text),
+        ('allies_healed', t.allies_healed::text),
+        ('emergency_heals', t.emergency_heals::text),
+        ('support_wins', t.support_wins::text),
+        ('overhealing', t.overhealing::text),
+        ('buffs_applied', t.buffs_applied::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT 222, NULL::text, t.healing_per_mana::text
+    SELECT 'healing_per_mana', NULL::text, t.healing_per_mana::text
     FROM warehouse_skill_statistics t
     WHERE t.hero_id=@hero
 ), assessed AS (
-    SELECT number,label,value,(combat_gap OR effects_gap OR (number=222 AND skills_gap)
-        OR (number IN (213,215,216,221) AND exploration_gap)) AS partial
+    SELECT metric_key,label,value,(combat_gap OR effects_gap OR (metric_key='healing_per_mana' AND skills_gap)
+        OR (metric_key IN ('healing_done','self_healing','healing_received','mana_restored') AND exploration_gap)) AS partial
     FROM readings CROSS JOIN gaps
 )
-SELECT number,label,value,partial FROM assessed
+SELECT metric_key,label,value,partial FROM assessed
 WHERE value IS NOT NULL
-    AND NOT (partial AND value::numeric=0 AND (number IN (213,215,216,221)))
+    AND NOT (partial AND value::numeric=0 AND (metric_key IN ('healing_done','self_healing','healing_received','mana_restored')))
 ORDER BY 1,2

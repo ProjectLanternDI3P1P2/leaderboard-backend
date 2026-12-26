@@ -7,7 +7,7 @@ Le site et le jeu partagent les mêmes lectures privées. Le [catalogue embarqu�
 Le journal du compte reste accessible sans héros actif. Pour les lectures par héros, le joueur connecté choisit un de ses héros, même si celui-ci n’est pas encore classé. La passerelle authentifie la requête. Leaderboard vérifie l’appartenance du héros auprès de Player et résout le compte pour l’explorateur. Le client ne fournit aucun identifiant de compte ou de portefeuille. Les réponses privées portent `Cache-Control: no-store`.
 
 ```http
-GET /api/leaderboard/v1/players/me/heroes/{heroId}/statistics/explorer?category=2&locale=fr
+GET /api/leaderboard/v1/players/me/heroes/{heroId}/statistics/explorer?category=2
 GET /api/leaderboard/v1/players/me/heroes/{heroId}/achievements
 GET /api/leaderboard/v1/players/me/achievements
 ```
@@ -16,7 +16,7 @@ La catégorie par défaut est 1. Les langues acceptées sont `en` par défaut et
 
 ## Catalogue et mesures
 
-La réponse contient `heroId`, `category`, `asOf` et les 312 entrées `items` triées par `number`. Le catalogue complet permet de chercher dans toutes les familles dès la première requête. Le serveur lit uniquement les valeurs de la famille demandée. Chaque ligne donne sa clé `key`, son libellé `label`, son numéro de catégorie `category`, sa famille `family`, sa portée `scope`, son unité `unit`, son état `status` et ses relevés `values`.
+La réponse contient `heroId`, `category`, `asOf` et les 312 entrées `items` dans l’ordre du catalogue. Le catalogue complet permet de chercher dans toutes les familles dès la première requête. Le serveur lit uniquement les valeurs de la famille demandée. Chaque ligne donne sa clé `key`, son libellé `label`, son numéro de catégorie `category`, sa famille `family`, sa portée `scope`, son unité `unit`, son état `status` et ses relevés `values`.
 
 | Catégorie | Famille | Portée | Mesures | Lecture |
 | ---: | --- | --- | ---: | --- |
@@ -45,9 +45,11 @@ La réponse contient `heroId`, `category`, `asOf` et les 312 entrées `items` tr
 | `partial` | Montrer les valeurs connues en signalant que la couverture est incomplète. |
 | `available` | Montrer les valeurs mesurées, y compris un zéro explicite. |
 
+An `unavailable` statistic can include `notOccurred: true` when verified records establish that there was no qualifying activity. For example, a confirmed defeat can leave the first victory date empty while the wins counter shows zero. An unavailable statistic without this flag has missing data.
+
 Un relevé contient un `label` de contexte, nul pour une mesure simple, et une `value` sous forme de chaîne. Les compteurs et montants restent exacts au-delà de la précision entière de JavaScript. Les unités sont `number`, `ratio` (0,125 représente 12,5 %), `seconds`, `date` (ISO 8601 UTC), `gold` (unité principale après application de l’échelle du registre) et `text`. Les valeurs par partie, étage, difficulté, origine ou version de collection sont séparées. Les listes par partie couvrent les 100 entrées les plus récentes et indiquent toute troncature. Les totaux portent sur l’historique consolidé disponible. En l’absence de nom dans les événements, les monstres, armes et objets sont numérotés dans le résultat. Ces numéros peuvent changer avec le contenu du catalogue.
 
-`asOf` correspond à la borne de consolidation du warehouse. Les requêtes d’une même réponse utilisent une transaction PostgreSQL en lecture répétable. Les six compteurs du résumé conservent les zéros publiés selon la version de projection. Les mesures 301, 302, 307 et 308 utilisent le profil courant de Player. Si le profil manque ou ne contient plus le héros, ces quatre valeurs restent indisponibles. Un portefeuille incomplet ne fournit aucun solde estimé.
+`asOf` correspond à la borne de consolidation du warehouse. Les requêtes d’une même réponse utilisent une transaction PostgreSQL en lecture répétable. Les six compteurs du résumé conservent les zéros publiés selon la version de projection. Les mesures `account_sessions`, `account_ng_plus`, `account_max_level` et `active_heroes` utilisent le profil courant de Player. Si le profil manque ou ne contient plus le héros, ces quatre valeurs restent indisponibles. Un portefeuille incomplet ne fournit aucun solde estimé.
 
 ## Succès
 
@@ -61,11 +63,11 @@ Il existe **100 règles actives**. Un héros dont la classe est connue voit 44 o
 | Héros, chaman | 8 | Les chamans publiés |
 | Compte | 40 | Chaque compte observé une seule fois, même avec plusieurs héros |
 
-Les [règles de héros](../Leaderboard.Infrastructure/Migrations/Hybrid/HeroCatalogue.sql) et les [règles de compte](../Leaderboard.Infrastructure/Migrations/Hybrid/PlayerCatalogue.sql) associent chaque identifiant à une condition en français et en anglais. Quatre anciens objectifs de héros exigeaient des mini-boss, des éliminations multiples en une seule action ou des soins aux alliés. Le catalogue actif les remplace par 100 monstres vaincus, 50 combats gagnés, 5 victoires en combat de suite et 3 combats dans un donjon terminé. Les anciennes règles et leurs éventuelles attributions restent dans l’historique.
+Les [règles de héros](../Leaderboard.Infrastructure/Migrations/Hybrid/HeroCatalogue.sql) et les [règles de compte](../Leaderboard.Infrastructure/Migrations/Hybrid/PlayerCatalogue.sql) associent chaque identifiant à un titre et à une condition en anglais. Le paramètre historique `locale` reste accepté par l’explorateur, qui renvoie le catalogue anglais. Quatre anciens objectifs de héros exigeaient des mini-boss, des éliminations multiples en une seule action ou des soins aux alliés. Le catalogue actif les remplace par 100 monstres vaincus, 50 combats gagnés, 5 victoires en combat de suite et 3 combats dans un donjon terminé. Les anciennes règles et leurs éventuelles attributions restent dans l’historique.
 
 ### Lire la réponse
 
-Chaque réponse contient `asOf` et `items`. La portée `scope` vaut `hero` ou `player`. `heroClass` est renseigné uniquement pour les objectifs de classe. Avant la première consolidation, la classe reçue de Player pendant le contrôle de propriété permet de présenter les bons seuils. Si la classe est inconnue, seules les 36 règles communes s’affichent. Les champs `label`, `labelEn`, `conditionFr` et `conditionEn` donnent les titres et les conditions.
+Chaque réponse contient `asOf` et `items`. La portée `scope` vaut `hero` ou `player`. `heroClass` est renseigné uniquement pour les objectifs de classe. Avant la première consolidation, la classe reçue de Player pendant le contrôle de propriété permet de présenter les bons seuils. Si la classe est inconnue, seules les 36 règles communes s’affichent. Les champs `label` et `conditionEn` donnent le titre et la condition en anglais. `labelEn` reprend le titre pour les clients existants.
 
 - `complete` indique si la mesure a pu être établie. Une valeur inconnue reste nulle. **Seul `grantedAt` confirme le déblocage.**
 - `classProgress` contient les codes validés pour les sept objectifs par classe. Un tableau vide signifie qu’aucune classe n’est validée. Les autres objectifs renvoient une valeur nulle.

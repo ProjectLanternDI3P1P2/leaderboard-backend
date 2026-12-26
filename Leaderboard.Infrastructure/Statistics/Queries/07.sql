@@ -10,61 +10,66 @@ WITH gaps AS (
     FROM combat_acceptances a LEFT JOIN warehouse_fight_proof p
         ON p.run_id=a.run_id::text AND p.combat_id=a.combat_id::text AND p.hero_id=@hero
     WHERE a.published AND a.hero_id=CAST(@hero AS uuid)
-), readings(number,label,value) AS (
-    SELECT v.number, NULL::text, v.value
+), readings(metric_key,label,value) AS (
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_ranking_combat_statistics t
     CROSS JOIN LATERAL (VALUES
-        (125, t.combats_fought::text),
-        (126, t.combats_won::text),
-        (127, t.combats_lost::text),
-        (128, t.combat_win_rate::text),
-        (129, t.knockouts::text),
-        (131, t.knockout_rate::text),
-        (133, t.max_combats_in_run::text),
-        (134, t.best_combat_streak::text),
-        (135, t.combat_team_only_wins::text),
-        (136, extract(epoch FROM t.combat_time)::text),
-        (137, extract(epoch FROM t.avg_combat_time)::text),
-        (138, t.combat_turns::text),
-        (139, t.avg_turns_to_win::text),
-        (140, t.fewest_turns_win::text),
-        (143, t.one_hp_wins::text)
-    ) v(number,value)
+        ('combats_fought', t.combats_fought::text),
+        ('combats_won', t.combats_won::text),
+        ('combats_lost', t.combats_lost::text),
+        ('combat_win_rate', t.combat_win_rate::text),
+        ('knockouts', t.knockouts::text),
+        ('knockout_rate', t.knockout_rate::text),
+        ('max_combats_in_run', t.max_combats_in_run::text),
+        ('best_combat_streak', t.best_combat_streak::text),
+        ('combat_team_only_wins', t.combat_team_only_wins::text),
+        ('combat_time', extract(epoch FROM t.combat_time)::text),
+        ('avg_combat_time', extract(epoch FROM t.avg_combat_time)::text),
+        ('combat_turns', t.combat_turns::text),
+        ('avg_turns_to_win', t.avg_turns_to_win::text),
+        ('fewest_turns_win', t.fewest_turns_win::text),
+        ('one_hp_wins', t.one_hp_wins::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, (CASE WHEN @locale='fr' THEN 'Étage ' ELSE 'Floor ' END) || t.floor, v.value
+    SELECT v.metric_key, 'Floor ' || t.floor, v.value
     FROM warehouse_ranking_combat_floors t
     CROSS JOIN LATERAL (VALUES
-        (130, t.knockout_floor::text),
-        (132, t.combat_wins_by_floor::text)
-    ) v(number,value)
+        ('knockout_floor', t.knockout_floor::text),
+        ('combat_wins_by_floor', t.combat_wins_by_floor::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero AND t.floor IS NOT NULL
     UNION ALL
-    SELECT 141, NULL::text, t.flawless_combat_wins::text
+    SELECT 'flawless_combat_wins', NULL::text, t.flawless_combat_wins::text
     FROM warehouse_defense t
     WHERE t.hero_id=@hero
     UNION ALL
-    SELECT v.number, NULL::text, v.value
+    SELECT v.metric_key, NULL::text, v.value
     FROM warehouse_action_statistics t
     CROSS JOIN LATERAL (VALUES
-        (142, t.low_hp_wins::text),
-        (144, t.no_item_combat_wins::text),
-        (145, t.no_skill_combat_wins::text),
-        (146, t.no_timeout_wins::text)
-    ) v(number,value)
+        ('low_hp_wins', t.low_hp_wins::text),
+        ('no_item_combat_wins', t.no_item_combat_wins::text),
+        ('no_skill_combat_wins', t.no_skill_combat_wins::text),
+        ('no_timeout_wins', t.no_timeout_wins::text)
+    ) v(metric_key,value)
     WHERE t.hero_id=@hero
 ), assessed AS (
-    SELECT number,label,value,(combat_gap OR CASE number
-        WHEN 141 THEN effects_gap
-        WHEN 142 THEN health_gap
-        WHEN 143 THEN end_hp_gap
-        WHEN 144 THEN items_gap
-        WHEN 145 THEN skills_gap
-        WHEN 146 THEN turns_gap
+    SELECT metric_key,label,value,(combat_gap OR CASE metric_key
+        WHEN 'flawless_combat_wins' THEN effects_gap
+        WHEN 'low_hp_wins' THEN health_gap
+        WHEN 'one_hp_wins' THEN end_hp_gap
+        WHEN 'no_item_combat_wins' THEN items_gap
+        WHEN 'no_skill_combat_wins' THEN skills_gap
+        WHEN 'no_timeout_wins' THEN turns_gap
         ELSE false END) AS partial
     FROM readings CROSS JOIN gaps
 )
-SELECT number,label,value,partial FROM assessed
+SELECT metric_key,label,value,partial,false AS not_occurred FROM assessed
 WHERE value IS NOT NULL
-    AND NOT (partial AND value::numeric=0 AND (number BETWEEN 141 AND 146))
+    AND NOT (partial AND value::numeric=0 AND (metric_key IN ('flawless_combat_wins','low_hp_wins','one_hp_wins','no_item_combat_wins','no_skill_combat_wins','no_timeout_wins')))
+UNION ALL
+SELECT metric_key,NULL,NULL,false,true
+FROM warehouse_ranking_combat_statistics CROSS JOIN gaps CROSS JOIN (VALUES ('avg_turns_to_win'),('fewest_turns_win')) absent(metric_key)
+WHERE hero_id=@hero AND complete AND NOT combat_gap AND combats_won=0
+    AND NOT EXISTS (SELECT FROM warehouse_hero_runs WHERE hero_id=@hero AND status<>'complete')
 ORDER BY 1,2

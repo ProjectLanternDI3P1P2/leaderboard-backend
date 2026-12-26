@@ -60,7 +60,6 @@ public sealed record HeroAchievement(
     string Scope = "hero",
     string? HeroClass = null,
     string? LabelEn = null,
-    string? ConditionFr = null,
     string? ConditionEn = null,
     string[]? ClassProgress = null
 );
