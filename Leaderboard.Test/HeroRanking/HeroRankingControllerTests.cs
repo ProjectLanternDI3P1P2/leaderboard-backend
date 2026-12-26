@@ -48,6 +48,79 @@ public sealed class HeroRankingControllerTests
         Assert.Same(ranking, Assert.IsType<OkObjectResult>(result).Value);
     }
 
+    [Fact]
+    public async Task Public_ranking_enriches_visible_heroes_without_replacing_the_ranked_data()
+    {
+        var entry = new HeroRankingEntry(
+            1,
+            null,
+            StatisticsHeroId,
+            "Aster",
+            "mage",
+            7,
+            42,
+            1,
+            0,
+            null,
+            null,
+            "Ari",
+            false
+        );
+        var ranking = new PublicHeroRanking(
+            null,
+            new RankingSeason("all-time", "All time", DateTimeOffset.UnixEpoch, null),
+            1,
+            [entry],
+            [new ClassLeader("mage", entry)],
+            [entry],
+            1,
+            50,
+            [entry]
+        );
+        var look = new HeroVisual(
+            new PublicHeroAppearance("male", 8, "bald", null),
+            [new PublicHeroEquipmentItem("ARMOR", "Ward", "RARE")]
+        );
+        var queries = new Mock<IHeroRankingQueries>();
+        queries
+            .Setup(query =>
+                query.GetPublicAsync(
+                    null,
+                    "all-time",
+                    null,
+                    "score",
+                    1,
+                    50,
+                    It.IsAny<CancellationToken>()
+                )
+            )
+            .ReturnsAsync(ranking);
+        var reader = new Mock<IHeroVisualReader>();
+        reader
+            .Setup(client =>
+                client.ReadAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(new Dictionary<string, HeroVisual> { [StatisticsHeroId] = look });
+        var controller = new HeroRankingController(
+            queries.Object,
+            Mock.Of<IPlayerHeroOwnershipClient>(),
+            Mock.Of<IPlayerIdentityClient>(),
+            reader.Object
+        );
+
+        var result = await controller.GetPublic(
+            TestContext.Current.CancellationToken,
+            includeVisuals: true
+        );
+
+        var enriched = Assert.IsType<PublicHeroRanking>(
+            Assert.IsType<OkObjectResult>(result).Value
+        );
+        Assert.Equal(entry with { Visual = look }, Assert.Single(enriched.Entries));
+        Assert.Equal(look, Assert.Single(enriched.Podium).Visual);
+        Assert.Equal(look, Assert.Single(enriched.LeadersByClass).Entry!.Visual);
+    }
+
     [Theory]
     [InlineData(null, "all-time", "total-xp", 0, 50, "Invalid pagination.")]
     [InlineData(null, "all-time", "total-xp", 1, 101, "Invalid pagination.")]
@@ -222,6 +295,123 @@ public sealed class HeroRankingControllerTests
             expected,
             Assert.IsType<HeroRankingDetail>(Assert.IsType<OkObjectResult>(result).Value).PlayerId
         );
+    }
+
+    [Fact]
+    public async Task Opted_in_account_views_add_the_visuals_after_reading_the_ranking()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var queries = QueriesWithHero();
+        var entry = new HeroRankingEntry(
+            1,
+            null,
+            "hero-1",
+            "Aster",
+            "mage",
+            7,
+            42,
+            1,
+            0,
+            null,
+            "me",
+            "Ari",
+            false
+        );
+        var otherEntry = entry with
+        {
+            Rank = 2,
+            HeroId = "hero-2",
+            HeroName = "Merlin",
+            PlayerId = null,
+        };
+        var page = new HeroRankingPage(
+            null,
+            "live",
+            new RankingStatusDetail(),
+            new RankingSeason("all-time", "All time", DateTimeOffset.UnixEpoch, null),
+            1,
+            50,
+            2,
+            [entry, otherEntry],
+            [entry]
+        );
+        queries
+            .Setup(query =>
+                query.GetPageAsync(
+                    new HeroRankingRequest(OwnerId, null, "all-time", null, "score", 1, 50),
+                    token
+                )
+            )
+            .ReturnsAsync(page);
+        var profile = new PlayerProfile(
+            "Ari",
+            "ari-11111111",
+            0,
+            0,
+            [new ProfileHero("hero-1", "Aster", "mage", 7, 42, 1, 1, 1, 0)],
+            [],
+            0,
+            1,
+            20,
+            false
+        );
+        queries
+            .Setup(query =>
+                query.GetProfileAsync(new ProfileRequest(OwnerId, null, null, 1), token)
+            )
+            .ReturnsAsync(new ProfileResult(profile));
+        var visual = new HeroVisual(new PublicHeroAppearance("male", 8, "bald", null), []);
+        var otherVisual = new HeroVisual(
+            new PublicHeroAppearance("female", 3, "dap1", 5),
+            [new PublicHeroEquipmentItem("WEAPON", "Moonblade", "RARE")]
+        );
+        var reader = new Mock<IHeroVisualReader>();
+        reader
+            .Setup(client => client.ReadAsync(It.IsAny<IEnumerable<string>>(), token))
+            .ReturnsAsync(
+                (IEnumerable<string> ids, CancellationToken _) =>
+                    ids.Distinct()
+                        .ToDictionary(id => id, id => id == "hero-1" ? visual : otherVisual)
+            );
+        var controller = new HeroRankingController(
+            queries.Object,
+            Mock.Of<IPlayerHeroOwnershipClient>(),
+            Lookup(OwnerId),
+            reader.Object
+        );
+
+        var result = await controller.GetHeroes(
+            new RankingPaging(),
+            token,
+            authenticatedPlayer: "keycloak-subject",
+            includeVisuals: true
+        );
+        var ranking = Assert.IsType<HeroRankingPage>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(
+            [entry with { Visual = visual }, otherEntry with { Visual = otherVisual }],
+            ranking.Entries
+        );
+        Assert.Equal(visual, Assert.Single(ranking.Me).Visual);
+
+        result = await controller.GetHero(
+            "hero-1",
+            "keycloak-subject",
+            token,
+            includeVisuals: true
+        );
+        var hero = Assert.IsType<HeroRankingDetail>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(visual, hero.Visual);
+
+        result = await controller.GetPlayerProfile(
+            "me",
+            token,
+            authenticatedPlayer: "keycloak-subject",
+            includeVisuals: true
+        );
+        var currentProfile = Assert.IsType<PlayerProfile>(
+            Assert.IsType<OkObjectResult>(result).Value
+        );
+        Assert.Equal(visual, Assert.Single(currentProfile.Heroes).Visual);
     }
 
     [Fact]

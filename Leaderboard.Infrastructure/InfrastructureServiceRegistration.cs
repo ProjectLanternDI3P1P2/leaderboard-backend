@@ -16,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Player.Contracts.V1;
+using Reward.Contracts.V1;
 
 namespace Leaderboard.Infrastructure;
 
@@ -47,11 +48,27 @@ public static class InfrastructureServiceRegistration
             services.AddGrpcClient<PlayerIdentityService.PlayerIdentityServiceClient>(options =>
                 options.Address = address
             );
+            services.AddGrpcClient<PlayerHeroService.PlayerHeroServiceClient>(options =>
+                options.Address = address
+            );
+        }
+
+        if (configuration.GetValue<Uri>("Grpc:Rewards:Address") is { } rewardsAddress)
+        {
+            if (!rewardsAddress.IsAbsoluteUri || rewardsAddress.Scheme is not ("http" or "https"))
+                throw new InvalidOperationException(
+                    "Grpc:Rewards:Address must be an absolute HTTP or HTTPS URI."
+                );
+
+            services.AddGrpcClient<RewardInventoryService.RewardInventoryServiceClient>(options =>
+                options.Address = rewardsAddress
+            );
         }
 
         return services
             .AddSingleton(Options.Create(player))
             .AddTransient<IPlayerIdentityClient, PlayerIdentityClient>()
+            .AddTransient<IHeroVisualReader, HeroVisualReader>()
             .AddSingleton(Options.Create(databaseOptions))
             .AddSingleton<IClock, SystemClock>()
             .AddScoped<IHeroRankingQueries, HeroRankingQueries>()
