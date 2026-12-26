@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Leaderboard.Domain.ValueObjects;
 
 namespace Leaderboard.Application.Features.HeroRanking;
@@ -20,7 +21,11 @@ public sealed record HeroRankingEntry(
     long Score = 0,
     long? SortValue = null,
     string? ProfileRef = null
-);
+)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HeroVisual? Visual { get; init; }
+}
 
 public sealed record RankingStatusDetail(
     int? LagSeconds = null,
@@ -139,6 +144,9 @@ public sealed record HeroRankingDetail(
 {
     public string? ProfileRef { get; init; }
     public bool BossesCovered { get; init; } = IsDemo;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HeroVisual? Visual { get; init; }
 }
 
 /// <summary>Progression read from the XP ledger, exact as soon as a combat is credited.</summary>

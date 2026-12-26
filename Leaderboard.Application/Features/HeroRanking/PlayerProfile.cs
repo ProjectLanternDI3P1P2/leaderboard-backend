@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Leaderboard.Application.Features.HeroRanking;
 
 public sealed record ProfileHero(
@@ -10,7 +12,11 @@ public sealed record ProfileHero(
     long Runs,
     long Victories,
     long BossesDefeated
-);
+)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HeroVisual? Visual { get; init; }
+}
 
 public sealed record PlayerProfile(
     string DisplayName,

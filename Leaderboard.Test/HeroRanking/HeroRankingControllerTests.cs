@@ -48,6 +48,79 @@ public sealed class HeroRankingControllerTests
         Assert.Same(ranking, Assert.IsType<OkObjectResult>(result).Value);
     }
 
+    [Fact]
+    public async Task Public_ranking_enriches_visible_heroes_without_replacing_the_ranked_data()
+    {
+        var entry = new HeroRankingEntry(
+            1,
+            null,
+            StatisticsHeroId,
+            "Aster",
+            "mage",
+            7,
+            42,
+            1,
+            0,
+            null,
+            null,
+            "Ari",
+            false
+        );
+        var ranking = new PublicHeroRanking(
+            null,
+            new RankingSeason("all-time", "All time", DateTimeOffset.UnixEpoch, null),
+            1,
+            [entry],
+            [new ClassLeader("mage", entry)],
+            [entry],
+            1,
+            50,
+            [entry]
+        );
+        var look = new HeroVisual(
+            new PublicHeroAppearance("male", 8, "bald", null),
+            [new PublicHeroEquipmentItem("ARMOR", "Ward", "RARE")]
+        );
+        var queries = new Mock<IHeroRankingQueries>();
+        queries
+            .Setup(query =>
+                query.GetPublicAsync(
+                    null,
+                    "all-time",
+                    null,
+                    "score",
+                    1,
+                    50,
+                    It.IsAny<CancellationToken>()
+                )
+            )
+            .ReturnsAsync(ranking);
+        var reader = new Mock<IHeroVisualReader>();
+        reader
+            .Setup(client =>
+                client.ReadAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync(new Dictionary<string, HeroVisual> { [StatisticsHeroId] = look });
+        var controller = new HeroRankingController(
+            queries.Object,
+            Mock.Of<IPlayerHeroOwnershipClient>(),
+            Mock.Of<IPlayerIdentityClient>(),
+            reader.Object
+        );
+
+        var result = await controller.GetPublic(
+            TestContext.Current.CancellationToken,
+            includeVisuals: true
+        );
+
+        var enriched = Assert.IsType<PublicHeroRanking>(
+            Assert.IsType<OkObjectResult>(result).Value
+        );
+        Assert.Equal(entry with { Visual = look }, Assert.Single(enriched.Entries));
+        Assert.Equal(look, Assert.Single(enriched.Podium).Visual);
+        Assert.Equal(look, Assert.Single(enriched.LeadersByClass).Entry!.Visual);
+    }
+
     [Theory]
     [InlineData(null, "all-time", "total-xp", 0, 50, "Invalid pagination.")]
     [InlineData(null, "all-time", "total-xp", 1, 101, "Invalid pagination.")]

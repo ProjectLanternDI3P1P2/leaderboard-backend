@@ -12,7 +12,8 @@ namespace Leaderboard.Presentation.Controllers;
 public sealed class HeroRankingController(
     IHeroRankingQueries queries,
     IPlayerHeroOwnershipClient ownership,
-    IPlayerIdentityClient identities
+    IPlayerIdentityClient identities,
+    IHeroVisualReader? visuals = null
 ) : ControllerBase
 {
     private const string UserIdHeader = RequireRoleAttribute.UserIdHeader;
@@ -25,7 +26,8 @@ public sealed class HeroRankingController(
         [FromQuery] string period = "all-time",
         [FromQuery] string? search = null,
         [FromQuery] string sort = RankingCatalogue.Score,
-        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer = null
+        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer = null,
+        [FromQuery] bool includeVisuals = false
     )
     {
         if (string.IsNullOrWhiteSpace(authenticatedPlayer))
@@ -40,20 +42,27 @@ public sealed class HeroRankingController(
         if (!identity.IsAvailable)
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
 
-        return Ok(
-            await queries.GetPageAsync(
-                new HeroRankingRequest(
-                    identity.PlayerId?.ToString("D"),
-                    heroClass,
-                    period,
-                    search,
-                    sort,
-                    paging.Page,
-                    paging.PageSize
-                ),
-                cancellationToken
-            )
+        var result = await queries.GetPageAsync(
+            new HeroRankingRequest(
+                identity.PlayerId?.ToString("D"),
+                heroClass,
+                period,
+                search,
+                sort,
+                paging.Page,
+                paging.PageSize
+            ),
+            cancellationToken
         );
+
+        if (!includeVisuals || visuals is null)
+            return Ok(result);
+
+        var looks = await visuals.ReadAsync(
+            result.Me.Select(entry => entry.HeroId),
+            cancellationToken
+        );
+        return Ok(result with { Me = WithVisuals(result.Me, looks) });
     }
 
     [HttpGet("public")]
@@ -64,23 +73,65 @@ public sealed class HeroRankingController(
         [FromQuery] string? search = null,
         [FromQuery] string sort = RankingCatalogue.Score,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 50
+        [FromQuery] int pageSize = 50,
+        [FromQuery] bool includeVisuals = false
     )
     {
         if (ValidateRankingRequest(heroClass, period, sort, page, pageSize) is { } validationError)
             return BadRequest(validationError);
+
+        var result = await queries.GetPublicAsync(
+            heroClass,
+            period,
+            search,
+            sort,
+            page,
+            pageSize,
+            cancellationToken
+        );
+        if (!includeVisuals || visuals is null)
+            return Ok(result);
+
+        var entries = result
+            .Entries.Concat(result.Podium)
+            .Concat(result.Top)
+            .Concat(
+                result.LeadersByClass.Select(leader => leader.Entry).OfType<HeroRankingEntry>()
+            );
+        var looks = await visuals.ReadAsync(
+            entries.Select(entry => entry.HeroId),
+            cancellationToken
+        );
         return Ok(
-            await queries.GetPublicAsync(
-                heroClass,
-                period,
-                search,
-                sort,
-                page,
-                pageSize,
-                cancellationToken
-            )
+            result with
+            {
+                Entries = WithVisuals(result.Entries, looks),
+                Podium = WithVisuals(result.Podium, looks),
+                Top = WithVisuals(result.Top, looks),
+                LeadersByClass = result
+                    .LeadersByClass.Select(leader =>
+                        leader.Entry is { } entry
+                            ? leader with
+                            {
+                                Entry = entry with
+                                {
+                                    Visual = looks.GetValueOrDefault(entry.HeroId),
+                                },
+                            }
+                            : leader
+                    )
+                    .ToArray(),
+            }
         );
     }
+
+    private static HeroRankingEntry[] WithVisuals(
+        IEnumerable<HeroRankingEntry> entries,
+        IReadOnlyDictionary<string, HeroVisual> looks
+    ) =>
+        entries
+            .Select(entry => entry with { Visual = looks.GetValueOrDefault(entry.HeroId) })
+            .ToArray();
 
     [HttpGet("public/players/{reference}")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
@@ -90,12 +141,21 @@ public sealed class HeroRankingController(
         [FromQuery] string? heroId = null,
         [FromQuery] string? outcome = null,
         [FromQuery] string? party = null,
-        [FromQuery] int page = 1
+        [FromQuery] int page = 1,
+        [FromQuery] bool includeVisuals = false
     )
     {
         if (string.Equals(reference, "me", StringComparison.OrdinalIgnoreCase))
             return Task.FromResult<IActionResult>(NotFound());
-        return ReadProfileAsync(reference, heroId, outcome, party, page, cancellationToken);
+        return ReadProfileAsync(
+            reference,
+            heroId,
+            outcome,
+            party,
+            page,
+            cancellationToken,
+            includeVisuals
+        );
     }
 
     [HttpGet("players/{playerId}/profile")]
@@ -107,7 +167,8 @@ public sealed class HeroRankingController(
         [FromQuery] string? outcome = null,
         [FromQuery] string? party = null,
         [FromQuery] int page = 1,
-        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer = null
+        [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer = null,
+        [FromQuery] bool includeVisuals = false
     )
     {
         if (string.IsNullOrWhiteSpace(authenticatedPlayer))
@@ -122,7 +183,15 @@ public sealed class HeroRankingController(
             playerId = owner.ToString("D");
         }
 
-        return await ReadProfileAsync(playerId, heroId, outcome, party, page, cancellationToken);
+        return await ReadProfileAsync(
+            playerId,
+            heroId,
+            outcome,
+            party,
+            page,
+            cancellationToken,
+            includeVisuals
+        );
     }
 
     private async Task<IActionResult> ReadProfileAsync(
@@ -131,7 +200,8 @@ public sealed class HeroRankingController(
         string? outcome,
         string? party,
         int page,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool includeVisuals = false
     )
     {
         if (
@@ -148,7 +218,28 @@ public sealed class HeroRankingController(
         );
         if (result.Unavailable)
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
-        return result.Profile is null ? NotFound() : Ok(result.Profile);
+        if (result.Profile is not { } profile)
+            return NotFound();
+        if (!includeVisuals || visuals is null || profile.IsDemo)
+            return Ok(profile);
+
+        var looks = await visuals.ReadAsync(
+            profile.Heroes.Select(hero => hero.HeroId),
+            cancellationToken
+        );
+        return Ok(
+            profile with
+            {
+                Heroes = profile
+                    .Heroes.Select(hero =>
+                        hero with
+                        {
+                            Visual = looks.GetValueOrDefault(hero.HeroId),
+                        }
+                    )
+                    .ToArray(),
+            }
+        );
     }
 
     [HttpGet("heroes/progress")]
@@ -179,7 +270,8 @@ public sealed class HeroRankingController(
     public async Task<IActionResult> GetHero(
         string heroId,
         [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        [FromQuery] bool includeVisuals = false
     )
     {
         if (string.IsNullOrWhiteSpace(authenticatedPlayer))
@@ -191,9 +283,15 @@ public sealed class HeroRankingController(
         if (!identity.IsAvailable)
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
 
+        var looks =
+            includeVisuals && visuals is not null && !detail.IsDemo
+                ? await visuals.ReadAsync([heroId], cancellationToken)
+                : null;
+
         return Ok(
             detail with
             {
+                Visual = looks?.GetValueOrDefault(heroId),
                 PlayerId =
                     identity.PlayerId is Guid owner && detail.PlayerId == owner.ToString("D")
                         ? "me"
