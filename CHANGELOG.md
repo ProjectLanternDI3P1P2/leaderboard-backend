@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.10.2](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.10.1...v2.10.2) (2026-12-29)
+
+
+### Fixed
+
+* **deps:** promote stable contracts to main (67cc597f96) ([7fe7b27](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/7fe7b27d6734d758d65ba80030cb74fefc97aba7))
+* **deps:** promote stable contracts to main (67cc597f96) ([d3a0741](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/commit/d3a0741cb985f3cfbc5e56e6fbc8826443a406f3))
+
 ## [2.10.1](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/compare/v2.10.0...v2.10.1) (2026-12-26)
 
 
