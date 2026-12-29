@@ -31,7 +31,7 @@ jobs:
 
       - name: Validate generated references and plan the release check
         id: plan
-        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@e2bdf75093ad11213cfc109cf49abe266bdba533
+        uses: ProjectLanternDI3P1P2/leaderboard-backend/.github/actions/contracts@0f8b179e35d1e8ddda2f37d3fa8604bb9c4e34bc
         with:
           operation: check
         env:
