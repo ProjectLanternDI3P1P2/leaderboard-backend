@@ -102,6 +102,8 @@ def update(files, package, current, target):
             if not any(Path(m[1]).name == f"{package}.csproj" for m in PACK.finditer(text)):
                 raise ValueError(f"Cannot identify the local pack command for {package}")
             updated = PACK.sub(lambda m: pack(m, package, current, target), text)
+            if MANIFEST in files and (graph.START in text or graph.END in text):
+                updated = graph.render_docker(updated, declarations)
         elif MANIFEST in files and graph.GROUP in text:
             project = Path(path).parent.name.split(".")[-1]
             updated = graph.render_project(text, project, declarations)

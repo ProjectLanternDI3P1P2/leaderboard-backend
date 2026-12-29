@@ -120,10 +120,13 @@ class GenerationTests(unittest.TestCase):
                 self.assertTrue(all(len(line) <= 100 for line in test.splitlines()))
                 docker = self.docker.read_text()
                 self.assertEqual(docker.count("RUN dotnet pack"), 1)
+                self.assertTrue(all(len(line) <= 120 for line in docker.splitlines()))
                 if "-pr" in target:
                     self.assertIn(f"-p:PackageVersion={target} ", docker)
+                    self.assertIn("Player.Contracts.csproj \\\n    ", docker)
                 else:
                     self.assertNotIn("-p:PackageVersion", docker)
+                    self.assertIn("Player.Contracts.csproj --configuration", docker)
                 for name in ("Infrastructure", "Test"):
                     root = ElementTree.parse(self.projects[name])
                     ref = root.find(".//PackageReference[@Include='Player.Contracts']")
