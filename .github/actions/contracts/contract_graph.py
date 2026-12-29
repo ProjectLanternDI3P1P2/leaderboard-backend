@@ -13,6 +13,7 @@ COMPOSE = "compose.backend.dev.yaml"
 START = "# BEGIN generated contracts"
 END = "# END generated contracts"
 GROUP = '  <ItemGroup Label="LanternContracts">'
+DOCKER_LINE_LIMIT = 120
 
 
 def parse(text):
@@ -123,10 +124,16 @@ def render_docker(text, deps):
     for package, spec in deps.items():
         name = package.split(".")[0].lower()
         version = spec["version"]
-        flag = "" if STABLE.fullmatch(version) else f" -p:PackageVersion={version}"
+        pack = f"RUN dotnet pack {package}/{package}.csproj"
+        options = "--configuration Release --output /local-packages"
+        if not STABLE.fullmatch(version):
+            options = f"-p:PackageVersion={version} {options}"
+        separator = " "
+        if len(pack) + len(options) + 1 > DOCKER_LINE_LIMIT:
+            separator = " \\\n    "
         output += [
             f"COPY --from={name}-contracts {package} {package}",
-            f"RUN dotnet pack {package}/{package}.csproj{flag} --configuration Release --output /local-packages",
+            pack + separator + options,
         ]
     return prefix + "\n".join([*output, END]) + suffix
 

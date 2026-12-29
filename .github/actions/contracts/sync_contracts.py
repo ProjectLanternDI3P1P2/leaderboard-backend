@@ -84,12 +84,25 @@ def pack(match, package, current, target):
     return command
 
 
+def update_pack_step(text, package, current, target, declarations):
+    if not any(Path(match[1]).name == f"{package}.csproj" for match in PACK.finditer(text)):
+        raise ValueError(f"Cannot identify the local pack command for {package}")
+    updated = PACK.sub(lambda match: pack(match, package, current, target), text)
+    if declarations is not None:
+        import contract_graph as graph
+
+        if graph.START in text or graph.END in text:
+            return graph.render_docker(updated, declarations)
+    return updated
+
+
 def update(files, package, current, target):
     """Update all consumer projects and the same project's local Compose pack step."""
 
     if dependencies(files).get(package) != current:
         raise ValueError(f"Could not update all references to {package} from {current}")
     result = {}
+    declarations = None
     if MANIFEST in files:
         import contract_graph as graph
 
@@ -99,10 +112,8 @@ def update(files, package, current, target):
         if path == MANIFEST:
             updated = manifest
         elif path == DOCKERFILE:
-            if not any(Path(m[1]).name == f"{package}.csproj" for m in PACK.finditer(text)):
-                raise ValueError(f"Cannot identify the local pack command for {package}")
-            updated = PACK.sub(lambda m: pack(m, package, current, target), text)
-        elif MANIFEST in files and graph.GROUP in text:
+            updated = update_pack_step(text, package, current, target, declarations)
+        elif declarations is not None and graph.GROUP in text:
             project = Path(path).parent.name.split(".")[-1]
             updated = graph.render_project(text, project, declarations)
         else:
