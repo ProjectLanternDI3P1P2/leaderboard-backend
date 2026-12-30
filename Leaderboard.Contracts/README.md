@@ -142,7 +142,7 @@ Les types inconnus sont archivés par Leaderboard mais exclus des statistiques :
 déployer le support d'un nouveau type côté Leaderboard avant que les producteurs l'émettent.
 
 Les fiches des cinq services, leurs routes et les fixtures sont dans le
-[catalogue de collecte](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/tree/main/docs/collection).
+[catalogue de collecte](https://github.com/ProjectLanternDI3P1P2/leaderboard-backend/blob/main/docs/contract-lifecycle.md#collecte-et-routage).
 Les règles d'accès suivent la [documentation GitHub Packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry).
 
 ## Événements détaillés

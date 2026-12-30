@@ -1,4 +1,4 @@
-# Configuration — contrats, stockage brut et warehouse
+# Configuration et exploitation
 
 Configuration de référence vérifiée dans le code le 30 décembre 2026.
 Pour les versions exactes, consulter [contracts.json](../contracts.json) et le
@@ -12,7 +12,7 @@ consomme aussi `Player.Contracts`, `Dungeon.Contracts` et `Reward.Contracts` dep
 GitHub Packages. Un build standard restaure ces paquets avec les accès NuGet.
 La variante de développement multi-services construit leurs sources depuis les
 dépôts producteurs voisins. Voir le [démarrage local](demarrage-local.md) et le
-[contrat commun](collection/contrat-commun.md).
+[contrat commun](contract-lifecycle.md).
 
 ## Réception RabbitMQ
 
@@ -59,7 +59,7 @@ Le mode `--migrate` existant applique uniquement les migrations PostgreSQL.
 
 `ConnectionStrings__DefaultConnection` pointe vers PostgreSQL ;
 `ConnectionStrings__PasswordFile` permet un mot de passe monté par secret.
-Voir [ADR-0038](adr/0038-rebuild-the-warehouse-into-a-new-generation-from-the-raw-event-store.md).
+Voir [ADR-0038](architecture.md).
 
 - `Warehouse__OperatorRole=operator` : rôle attendu dans la claim Keycloak
   `realm_access.roles`, transmise par la gateway dans `X-Roles` au format JSON.
@@ -83,8 +83,8 @@ exiger une reconstruction complète. Aucun événement n'est redemandé au produ
 Le classement reste celui de la dernière génération publiée pendant la construction.
 Une seule reconstruction peut être en attente ou en cours. Les contrôles de preuve
 restent globaux en présence de faits nouveaux ; une publication de profils seule
-peut les réutiliser. Voir les [fondations](statistics-foundation.md), le
-[classement](statistics-ranking.md) et la [fiabilisation](statistics-reliability.md).
+peut les réutiliser. Voir les [fondations](architecture.md), le
+[classement](architecture.md) et la [fiabilisation](architecture.md).
 
 ## Progression et preuves de combat
 
@@ -101,7 +101,7 @@ En plus des paramètres de connexion RabbitMQ, configurer :
 
 Ces options nécessitent `RabbitMq__Enabled=true`, les files et permissions provisionnées
 et `PlayerApi__BaseAddress` pour vérifier les départs. Le montant Reward est déjà net ;
-ne pas le déduire du score ou de C05. Voir le [circuit XP](collection/progression.md).
+ne pas le déduire du score ou de C05. Voir le [circuit XP](architecture.md).
 
 ## Identité du joueur et statistiques privées du héros
 
@@ -151,3 +151,87 @@ Le compte RabbitMQ des tests crée un utilisateur temporaire via le plugin de ge
 pour vérifier la consommation avec le seul droit de lecture.
 L'authentification MongoDB est nécessaire pour vérifier les permissions append-only.
 La CI démarre un unique MongoDB avec replica set et authentification.
+
+## Déployer une version coordonnée
+
+1. Relever les images par empreinte, les versions de contrats et l'historique des
+   migrations. Prévoir des sauvegardes restaurables. Pour un changement de format
+   touchant les parties, appliquer la fenêtre de transition prévue par la plateforme.
+2. Appliquer les migrations PostgreSQL avec le mode `--migrate` de la même image
+   que l'API, puis remplacer les lecteurs Leaderboard avant les producteurs des
+   nouveaux formats. Ce mode migre PostgreSQL uniquement ; il n'initialise pas MongoDB.
+3. Vérifier Player, puis Reward, Combat et Dungeon dans l'ordre de compatibilité
+   des RPC et preuves. Attendre la fin des migrations et le remplacement des
+   anciennes répliques à chaque étape. Le site doit recevoir les API hybrides prêtes.
+4. Pour D01 vers Reward, suivre le précontrôle `verify_images.py` de GitOps sur
+   les cinq versions candidates, enregistrer la baseline puis promouvoir la
+   définition complète dans le changement de plateforme prévu. Le manifeste
+   examiné le 30 décembre monte encore la définition historique sans cette liaison.
+5. Vérifier les liaisons et les rejets réels, puis jouer une partie incluant ouverture
+   d'inventaire R08, clôture R13, acceptation D04, confirmation R18, C05 et crédit XP.
+   Comparer les compteurs après rediffusion des mêmes identifiants en recette.
+6. Si l'historique exige une reprise, demander une reconstruction opérateur unique,
+   suivre son rapport jusqu'à `Completed` et contrôler `asOf`. Une migration seule
+   ne constitue pas une publication des compteurs. Une reconstruction ne relance
+   ni les tirages ni les crédits métier.
+
+Les premiers formats sans bilan conservé peuvent rester incomplets. Ne pas
+fabriquer un historique manquant au moment du déploiement.
+
+## Contrôler une publication
+
+- Vérifier les sondes `/health/live` et `/health/ready`, puis les erreurs de chaque
+  consommateur et les files de rejet. Une file vide ne prouve pas qu'un worker
+  en interrogation périodique fonctionne.
+- Rapprocher `EventsProcessed`, `EventsApplied`, `DuplicatesIgnored`, `EventsIgnored`
+  et `LagSeconds`. Ce dernier mesure la réception incluse jusqu'à la publication,
+  sans couvrir tout le délai du producteur et du broker.
+- Vérifier les dates `asOf`, la période et la couverture dans l'API. Sur une partie
+  témoin complètement reçue, mesurer le délai jusqu'à la publication ; la cible
+  de recette est inférieure à cinq minutes, sans garantie issue d'un simple test local.
+- Lire les [contrôles SQL](#reconstructions-opérateur) pour la couverture du score,
+  les séquences et les attributions à examiner.
+- Vérifier que les lectures privées des statistiques, succès et portefeuilles
+  refusent une requête anonyme et qu'un compte ne peut choisir un autre propriétaire.
+
+Les diagnostics détaillés contiennent des identifiants internes. Réserver leur
+lecture aux opérateurs autorisés ; ne pas journaliser les corps des messages,
+jetons ou soldes pour une simple sonde de santé.
+
+## Reprise et retour arrière
+
+Conserver le brut, les registres XP, décisions, attributions, marqueurs d'effacement
+et messages en attente. Préférer un retour applicatif compatible en gardant les
+migrations additives. Les descentes de schéma peuvent supprimer des preuves ou
+être refusées après des attributions et effacements.
+
+L'import des définitions RabbitMQ est additif : revenir au fichier historique ne
+retire pas une liaison D01 déjà installée. Une suppression de liaison et le traitement
+des messages en attente doivent suivre la procédure d'incident de la plateforme
+avant le retour à un ancien lecteur.
+
+## Reconstructions opérateur
+
+Ces routes requièrent une identité et le rôle `operator` transmis par la gateway :
+
+| Méthode et route sous `/api/leaderboard/v1` | Effet |
+| --- | --- |
+| `POST /warehouse/rebuilds` | Demande une reconstruction complète : 202, ou 409 si une demande existe déjà. |
+| `GET /warehouse/rebuilds/{id}` | État, progression, compteurs et point de reprise. |
+| `POST /warehouse/rebuilds/{id}/resume` | Reprend une demande interrompue ou échouée depuis son checkpoint. |
+
+Suivre la demande existante jusqu'à `Completed` ; ne pas en créer plusieurs pour
+compenser un retard. Les champs `EventsProcessed`, `EventsApplied`,
+`DuplicatesIgnored`, `EventsIgnored`, `CompletedAt` et `LagSeconds` décrivent le lot.
+Pour vérifier la cohérence des preuves sur une base de recette :
+
+```sql
+SELECT confirmed, count(*) FROM warehouse_score_coverage GROUP BY confirmed;
+SELECT event, complete, count(*) FROM warehouse_detail_checks GROUP BY event, complete;
+SELECT coherent, count(*) FROM warehouse_fight_integrity GROUP BY coherent;
+SELECT achievement_id, rule_version, count(*) FROM warehouse_grants_for_review GROUP BY 1, 2;
+```
+
+Les sauvegardes doivent couvrir aussi les registres et attributions qui ne se
+reconstruisent pas depuis la projection. Une migration additive conservée ne
+remplace pas un test de restauration et de reprise.
