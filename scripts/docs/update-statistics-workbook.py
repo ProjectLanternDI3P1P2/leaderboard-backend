@@ -429,12 +429,16 @@ def workbook_path(value):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=workbook_path, help="Existing .xlsx workbook in docs (defaults to --output)")
-    parser.add_argument("--output", type=workbook_path, default=str(DEFAULT), help="Destination .xlsx workbook in docs")
+    parser.add_argument("--input", help="Existing .xlsx workbook in docs (defaults to --output)")
+    parser.add_argument("--output", default=str(DEFAULT), help="Destination .xlsx workbook in docs")
     parser.add_argument("--as-of", type=date.fromisoformat)
     parser.add_argument("--check", action="store_true", help="Verify byte-for-byte regeneration without changing files")
     args = parser.parse_args()
-    template = args.input or args.output
+    try:
+        output = workbook_path(args.output)
+        template = workbook_path(args.input) if args.input else output
+    except argparse.ArgumentTypeError as error:
+        parser.error(str(error))
     as_of = args.as_of
     if as_of is None and args.check:
         with ZipFile(template) as archive:
@@ -442,12 +446,12 @@ def main():
             as_of = date.fromisoformat(properties.find("{http://purl.org/dc/terms/}modified").text[:10])
     content, summary = generate(template, as_of or date.today())
     if args.check:
-        if args.output.read_bytes() != content:
+        if output.read_bytes() != content:
             raise SystemExit("Workbook differs from current sources; regenerate it.")
         summary["check"] = "identical"
     else:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_bytes(content)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_bytes(content)
     print(json.dumps(summary, ensure_ascii=False))
 
 
