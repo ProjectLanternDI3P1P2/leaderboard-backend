@@ -1,7 +1,7 @@
 # Avancement de Leaderboard
 
 État vérifié dans les sources le **30 décembre 2026**, code applicatif de référence
-`55f6bc96`. La documentation et les anciens comptes rendus ont été regroupés ;
+`bc0344b`. La documentation et les anciens comptes rendus ont été regroupés ;
 le travail restant ci-dessous concerne le produit et sa mise en service.
 L'état du cluster, les migrations appliquées et le trafic réel restent à contrôler.
 
@@ -44,7 +44,7 @@ Les identifiants ci-dessous sont des repères de passation, pas des tickets exis
 | P0-3 | Vérifier les migrations réellement appliquées, les répliques et les attributions antérieures à la fiabilisation. | OPS et Leaderboard | Relevé daté des images et migrations, sauvegardes restaurables, couverture et `asOf` contrôlés, examen de `warehouse_grants_for_review`. L'état vivant doit être relevé indépendamment des manifestes de déploiement. |
 | P1-1 | Qualifier les recalculs sur un volume représentatif. Le recalcul des preuves reste global en présence de faits nouveaux. | Leaderboard et OPS | Temps de migration, mémoire, durée de publication, retard et capacité de rattrapage mesurés. Le banc de collecte k6 ne mesure pas toute cette chaîne. Décider ensuite des optimisations et de la rétention. |
 | P1-2 | Formaliser les conventions qui restent structurantes : départ, issue individuelle, périodes, changement de règle et quatrième classe éventuelle. | Produit et squads | Règles versionnées et cas d'acceptation. Les faits historiques incomplets gardent leur indisponibilité ; pas de révocation implicite des premières attributions. |
-| P1-3 | Suivre les évolutions des contrats avec les versions et sources réellement choisies. | Squads consommatrices | Compatibilité, manifeste `contracts.json`, projets, Docker et CI cohérents. Reward est en 15.0.0 côté producteur et Player ; Leaderboard, Combat et Dungeon épinglent encore 14.0.0 dans les sources examinées. Cet écart ne suffit pas à démontrer une incompatibilité. |
+| P1-3 | Suivre les évolutions des contrats avec les versions et sources réellement choisies. | Squads consommatrices | Compatibilité, manifeste `contracts.json`, projets, Docker et CI cohérents. Reward est en 15.0.0 côté producteur, Player et Leaderboard ; Combat et Dungeon épinglent encore 14.0.0 dans les sources examinées. Cet écart ne suffit pas à démontrer une incompatibilité. |
 | P2 | Livrer les 18 mesures réservées ci-dessous par mécanique. | Squads concernées | Contrat producteur, fait conservé, calcul, couverture, API et scénario intégré validés pour chaque nouvelle clé. |
 
 Pour P0-1, la procédure et les outils sont dans le dépôt `platform-gitops`, à
@@ -91,4 +91,7 @@ La génération conserve les noms, définitions métier et numéros initiaux de 
 `Catalogue`, puis relit les états et les règles dans le code. Mettre à jour cette
 page pour que la feuille `Priorités` reflète le travail restant. Le script peut
 recevoir `--as-of AAAA-MM-JJ` pour dater explicitement le relevé ; `--check` vérifie
-la régénération sans modifier le fichier. Les ADR et documents existants restent conservés.
+la régénération sans modifier le fichier. Les chemins `--input` et `--output`, s'ils
+sont précisés, doivent désigner des fichiers `.xlsx` dans `docs/`. La CI exécute les
+tests du générateur et vérifie que le classeur correspond aux sources. Les ADR et
+documents existants restent conservés.
