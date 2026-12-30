@@ -1,7 +1,9 @@
 # Classement et groupes (ADR-GLOB-015)
 
-Le classement reste **par héros** et le groupe ne donne **aucun bonus** : le score se calcule comme
-avant. Un groupe se voit, il ne se récompense pas.
+Le classement reste **par héros**. Le score utilise le montant XP net attribué par
+Reward : avec la formule 2, un run démarré à plusieurs héros subit une réduction
+de 15 % sur l'XP de combat. Les composantes de victoire et de boss gardent leurs
+poids publiés. Voir le [circuit de progression](collection/progression.md).
 
 ## Ce que le groupe ajoute
 
@@ -26,18 +28,21 @@ calculer ici, parce que les faits arrivent déjà filtrés :
   `games_completed`, comme tout héros présent au départ.
 - Ce qu'il a gagné **avant** de tomber lui reste acquis.
 
-**Pas couvert : les boss tués.** `bosses_killed` et `secondary_bosses_killed` viennent de
-`CombatCompleted`, que **aucun service ne publie encore** ; le contrat n'indique pas non plus quel
-héros est tombé dans le combat. Le jour où un producteur existera, il faudra ajouter ce fait au
-contrat (additif) et ne créditer que les héros debout.
+**Boss et preuves.** Combat publie C05 `CombatCompleted` après acceptation Dungeon
+et confirmation Reward pour une victoire. Leaderboard rapproche D04 et C05 avec
+les identités, le résultat et l'éligibilité du héros. Un KO, un départ antérieur
+ou une preuve incomplète excluent ces points. D14 permet aussi de vérifier les
+combats attendus. Une victoire de donjon seule ne prouve pas un boss tué.
+Voir le [classement](statistics-ranking.md) et la [fiabilisation](statistics-reliability.md).
 
 ## Rejeu et départs
 
 La projection v7 a introduit la taille du groupe. La [projection v8](statistics-foundation.md)
-ajoute la date, le propriétaire et les contrôles de rapprochement.
+ajoute la date, le propriétaire et les contrôles de rapprochement ; la version courante est la v9.
 
 Un membre peut quitter un run en cours. Player utilise aussi `ParticipantLeft` pour une sortie
-de lobby. Le message v1 seul ne précise pas la phase. La projection conserve donc les participants
+de lobby. Le contrat courant contient la phase, le run et la date effective ; les
+anciens messages peuvent en être dépourvus. La politique de résultats conserve les participants
 initiaux dans `games_completed` à la clôture. Un héros absent des vainqueurs ne reçoit aucune
 victoire individuelle. Une absence ne prouve jamais un KO. Toute modification du dénominateur
 proposé dans l’ADR-GLOB-015 doit être versionnée.

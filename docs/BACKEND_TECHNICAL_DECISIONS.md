@@ -3,9 +3,9 @@
 > This document records backend technical decisions shared by all five microservices.
 >
 > It answers **"what do we use?"** and carries conventions that no tool can enforce.
-> Repository-specific architectural decisions live in [docs/adr](./docs/adr).
+> Repository-specific architectural decisions live in [docs/adr](./adr).
 > Testing strategy lives in [BACKEND_TESTING_STRATEGY.md](./BACKEND_TESTING_STRATEGY.md).
-> Vocabulary lives in [CONTEXT.md](./CONTEXT.md).
+> Vocabulary lives in [CONTEXT.md](../CONTEXT.md).
 
 ---
 

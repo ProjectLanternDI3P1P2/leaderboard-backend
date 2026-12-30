@@ -1,5 +1,9 @@
 # Leaderboard Backend
 
+[Commencer par la passation : état du code et travaux restants](docs/passation/README.md)
+
+[Index de la documentation active](docs/README.md) · [Archives des anciens documents racine](docs/archives/2026-12-30-racine/README.md)
+
 [Automatisation des contrats et contrôles de livraison](docs/contract-lifecycle.md)
 
 [Consulter les 312 statistiques et les 100 succès de héros et de compte](docs/statistics-explorer.md)
@@ -58,7 +62,12 @@ dotnet run --project Leaderboard.Presentation/Leaderboard.Presentation.csproj
 
 ## Dependencies
 
-All current dependencies restore from nuget.org. No GitHub token is required.
+`NuGet.config` maps `Player.Contracts`, `Dungeon.Contracts` and `Reward.Contracts`
+to GitHub Packages. Their exact versions are declared in `contracts.json`; the
+other dependencies restore from nuget.org. Configure package read access before
+restoring. Host builds use `NuGetPackageSourceCredentials_github`; Compose passes
+`GITHUB_PACKAGES_CREDENTIALS` through a BuildKit secret. See the
+[local setup guide](docs/demarrage-local.md) for both modes.
 The central collection contract is defined in `leaderboard.collection.v1`; it is
 independent of the legacy `leaderboard.events.v1`. See the five producer guides
 under [docs/collection](docs/collection/README.md). The format is available here;
@@ -78,7 +87,7 @@ RabbitMQ management UI on <http://localhost:15672> (`leaderboard` / `leaderboard
 ```bash
 curl http://localhost:8080/health/live
 curl http://localhost:8080/health/ready
-docker compose down -v   # -v also drops the database volume
+docker compose down
 ```
 
 Apply the EF Core migrations before calling endpoints that persist data:
@@ -144,8 +153,10 @@ For the opt-in [k6 collector capacity test](scripts/collection/README.md), use a
 
 ## Warehouse rebuild
 
-The warehouse (player statistics, league table and hero rankings) is recalculated from the raw
-event store; the design is in
+The warehouse publishes player statistics, league tables and hero rankings as atomic
+generations. Projection v9 reuses the SQL fact history introduced in v8 and applies
+increments. A full rebuild or a new decoding of older receipts may still need the
+retained MongoDB bodies. The generation model is described in
 [ADR-0038](./docs/adr/0038-rebuild-the-warehouse-into-a-new-generation-from-the-raw-event-store.md).
 The rebuild endpoints require a trusted `X-User-Id` and the `operator` role in
 `X-Roles`. The gateway derives both from the validated Keycloak token. In local
@@ -164,7 +175,9 @@ until the new one is complete.
 | `POST /api/leaderboard/v1/warehouse/rebuilds/{id}/resume` | Resumes an interrupted or failed rebuild from its checkpoint |
 | `GET /api/leaderboard/v1/warehouse/rebuilds/{id}` | Report: status, events processed, applied, deduplicated, ignored, most recent one |
 | `GET /api/leaderboard/v1/players/me/heroes/{heroId}/statistics/explorer?category=1&locale=en` | Private catalogue and measurements for one family |
-| `GET /api/leaderboard/v1/players/me/heroes/{heroId}/achievements` | Private targets, progress and confirmed grants |
+| `GET /api/leaderboard/v1/players/me/heroes/{heroId}/achievements` | Private hero targets, progress and confirmed grants |
+| `GET /api/leaderboard/v1/players/me/achievements` | Private account targets, shared across heroes |
+| `GET /api/leaderboard/v1/players/me/wallet-statistics` | Private wallet aggregates for the resolved account |
 | `GET /api/leaderboard/v1/players/{playerId}/statistics` | Statistics of a player, from the last consolidated generation |
 | `GET /api/leaderboard/v1/leaderboard?page=1&pageSize=20` | League table, from the last consolidated generation |
 | `GET /api/leaderboard/v1/public?page=1&pageSize=50` | Public hero ranking, 50 heroes per page by descending score, with stable hero-ID ties |
@@ -237,9 +250,11 @@ preserves their ranks. The podium, top heroes and class leaders describe the ful
 filtered and sorted result. Anonymous responses include display names and omit
 player account IDs.
 
-The live warehouse exposes cumulative scores. Weekly and seasonal requests
-return empty results when these periods have no dedicated data. The Development
-seed provides period-specific rows.
+The warehouse publishes all-time, weekly and seasonal rankings. Weeks start on
+Monday at 00:00 UTC; seasons are UTC calendar quarters. Responses include
+`periodInfo` with boundaries and coverage. A period without data remains empty.
+Closed periods can receive revisions for late facts under their published rules.
+See [periods and ranking](docs/statistics-ranking.md).
 
 The hero ranking projection reads validated `HeroCreated`, `XpAwarded` and `LevelUp`
 events. A rebuild publishes hero scores only when its generation completes; an
@@ -255,18 +270,19 @@ The setting defaults to false and is ignored outside Development.
 ### Scoring rules
 
 The default score adds XP, 50 points per dungeon won, 5 per defeated boss and 2
-per defeated mini-boss. Each participating hero receives credit for defeated
-monsters in the accepted `combat.combat-completed.v1` result. The preceding
-`combat.combat-ended.v1` message carries the same monsters and earns no points.
+per defeated mini-boss. Monster credits require the matching Dungeon acceptance
+and `combat.combat-completed.v1` result for an eligible hero; a KO, an early
+departure or incomplete proof prevents those credits. Victory confirmations also
+require Reward proof. The preceding `combat.combat-ended.v1` earns no points.
 A dungeon victory alone never implies a boss kill. New statistics are excluded
 by default and their multiplier defaults to one.
 
-Apply the additive `PublishRankingScores` migration first. The first v5 projection
-replays older history once to recover monster results. The previous ranking and
-its XP-only scoring rules stay visible until publication. Subsequent rule changes
-trigger an incremental publication at the periodic check even without new events.
-Each update derives scores from the complete raw counters of the next generation.
-The score and its rules become visible in the same PostgreSQL transaction.
+Apply the complete EF migration history before deploying the current application.
+`PublishRankingScores` introduced scoring in projection v5; the current projection
+is v9. The [foundation guide](docs/statistics-foundation.md) explains the replay
+required for generations predating SQL facts. Rule changes can trigger a publication
+without new game events. Scores and their rules become visible in the same
+PostgreSQL transaction; readers keep the previous generation until then.
 
 Use identical `Ranking:Statistics` settings on every worker replica. For example,
 these environment overrides give 100 points per win and count completed matches
@@ -365,46 +381,24 @@ once per clone.
 
 ## Integration tests
 
-`Leaderboard.Test/Integration` contains a runnable REST controller example
-using `WebApplicationFactory`, PostgreSQL and Respawn.
-Start the database with `docker compose up -d postgres`, then run:
+The suite covers HTTP reads, MongoDB receipts, RabbitMQ collection, PostgreSQL
+projections, XP, periods and achievements. Start the three dependencies, then run:
 
-```powershell
-dotnet test --solution Leaderboard.Presentation.slnx --filter "FullyQualifiedName~Integration"
+```bash
+docker compose up -d --wait postgres mongo rabbitmq
+dotnet test --solution Leaderboard.Presentation.slnx --parallel none
 ```
+
+The append-only role checks require authenticated MongoDB as configured in CI.
+See [local tests and connection settings](docs/demarrage-local.md).
 
 Each fixture creates and drops a unique database, then applies the service
 migrations. Set
 `LEADERBOARD_TEST_DATABASE_CONNECTION` to use another administrative PostgreSQL
 connection; it is never reset itself.
 
-## Setting up a new repository from this template
-
-1. Create the repository **public** (SonarQube Cloud's free tier requires it).
-2. Import the organisation into SonarQube Cloud and create the project, then:
-   - **Branches**: delete the `dev` entry SonarQube Cloud created on its own,
-     then rename the main branch from `main` to `dev` — the rename is refused
-     while a branch of that name already exists. The free plan covers one
-     long-lived branch, and `dev` is the one that matters (ADR-0005).
-   - **Administration → Analysis method**: switch **Automatic Analysis off**.
-     Left on, it competes with the scanner and every CI analysis fails.
-   - **Administration → New code**: previous version (ADR-0005).
-3. Add `SONAR_TOKEN` and `BOT_TOKEN` as secrets. `BOT_TOKEN`, not the default
-   `GITHUB_TOKEN`: a pull request opened by the latter triggers no workflow, so
-   the release pull request would never get a CI run.
-4. Set `dev` as the default branch and protect both `dev` and `main`. Required
-   checks: `Lint / CSharpier`, `Test / dotnet test`, `Build / dotnet build`,
-   `Trivy Security Scan`, `GitHub Actions audit`, `Commitlint`,
-   `SonarQube Cloud scan` (ADR-0039). The last one is skipped on Dependabot pull
-   requests, which GitHub counts as a success. Keep "require linear history" **off**, or the merge
-   commits this flow depends on become impossible.
-5. Add one ruleset on `dev` and `main` allowing **merge commits** only, so the
-   merge strategy is enforced rather than merely written down (ADR-0007). No
-   bypass is needed. Disable squash and rebase merging in the repository
-   settings too.
-6. Enable auto-merge on the repository; the back-merge workflow uses it.
-7. Rename the template projects to your service name, and update `/k:` and
-   `/o:` in `.github/workflows/sonar.yaml`.
+La procédure historique de création depuis le template est conservée dans
+[l’historique de maintenance](docs/historique-implementation/initialisation-depot-template.md).
 
 ## Contrats et intégration des événements
 
@@ -417,6 +411,12 @@ PostgreSQL et sa reconstruction proviennent de la PR #14.
 Voir [décisions de fusion](docs/collection/integration-pr-10-14.md) et
 [configuration](docs/deployment-configuration.md).
 
-## Statistics foundation (projection v8)
+## Statistics and evidence (projection v9)
 
-See the [rollout, fact views, coverage and reconciliation checks](docs/statistics-foundation.md) before applying the StatisticsFoundation migration. Plan for one full replay of the retained event history.
+The current explorer contains 312 statistics in 17 families. There are 100 active
+achievement rules across heroes, classes and accounts. Unknown or partial proof
+must remain visible; the catalogue size does not certify production coverage.
+See the [API guide](docs/statistics-explorer.md),
+[proof reconciliation](docs/statistics-reliability.md) and
+[remaining work](docs/passation/README.md). Historical plans and release reports
+are kept in the [dated archive](docs/archives/2026-12-30-racine/README.md).

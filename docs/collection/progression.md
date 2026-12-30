@@ -12,7 +12,8 @@ Le topic durable `progression.events` transporte les gains déjà enregistrés. 
 1. Dungeon accepte le rapport de Combat et enregistre `dungeon.combat-resolved.v1`.
    Reward effectue un seul tirage par victoire, quels que soient les ennemis et le butin.
 2. Sur `rewards.progression`, la file `leaderboard.combat-xp` reçoit le Protobuf
-   `CombatXp` de `Reward.Contracts` 11 sous la clé `rewards.combat-xp.v1`.
+   `CombatXp` de `Reward.Contracts`, à la version épinglée dans
+   [contracts.json](../../contracts.json), sous la clé `rewards.combat-xp.v1`.
    Ces messages sont séparés du journal des événements de collecte.
 3. Avant de créditer, Progression consulte Player par
    `GET /internal/game-sessions/{sessionId}/runs/{runId}/departures`.
