@@ -1,5 +1,10 @@
 # Lot B · Classement et succès
 
+Cette fiche présente les mécanismes du lot B. Les 23 règles de départ sont
+historiques ; le [catalogue actif](statistics-explorer.md) comprend désormais
+100 règles. Les contrôles de preuve ci-dessous sont complétés par la
+[fiabilisation du lot E](statistics-reliability.md).
+
 ## Déploiement et reprise
 
 1. Provisionner les trois files de preuve, leurs files de rejet et les permissions définies dans GitOps. Vérifier les échanges existants. La file brute conserve sa liaison à chaque échange de collecte.
@@ -16,7 +21,11 @@ Préférer un retour applicatif en gardant les tables. Sauvegarder les décision
 - D04 est lu sur `dungeon.progression` indépendamment des crédits XP. Une ligne de `combat_acceptances` correspond à un héros admis. La défaite compte même sans XP. Le premier contrôle Player réussi est conservé sous le même verrou que la décision XP. Le départ doit précéder strictement la fin pour exclure le héros. Une indisponibilité laisse la livraison en attente.
 - Seul C05 apporte les monstres. Combat attend la preuve R18 pour une victoire et conserve le résultat en interne entre les deux confirmations. Leaderboard exige une correspondance avec D04, le même héros, le même propriétaire, le même combat, la même rencontre, la même heure et le même résultat. Un KO, un départ anticipé ou une preuve incomplète excluent les points. Un observateur ne figure pas parmi les combattants.
 - La règle initiale accorde un point par XP, 50 par victoire de donjon, 5 par boss et 2 par mini-boss. Les coefficients publiés restent consultables dans `warehouse_score_rules`. Une rencontre sans rang explicite de mini-boss ne donne aucun crédit de mini-boss.
-- La couverture des boss exige des combats observés et confirmés. Une fenêtre sans preuve ne certifie pas un zéro. Les contrôles exhaustifs de séquence par flux et la liste des combats attendus par run relèvent du lot C. Un événement absent des deux côtés ne peut pas encore être détecté.
+- La couverture des boss exige des combats observés et confirmés. Une fenêtre sans
+  preuve ne certifie pas un zéro. Les bilans du lot C et la fiabilisation E
+  rapprochent aussi les combats attendus de D14 avec D04 et C05 : une absence des
+  deux preuves peut ainsi rendre la couverture incomplète. Les archives sans bilan
+  attendu ne prouvent pas qu'aucun combat n'a manqué.
 
 ## Tables de contrôle
 

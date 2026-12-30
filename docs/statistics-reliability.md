@@ -2,16 +2,19 @@
 
 ## Publication coordonnée
 
-Les paquets proviennent des projets de contrats des quatre services. Chaque producteur doit restaurer la version exacte du projet propriétaire. Les paquets des branches se construisent indépendamment des solutions applicatives.
+Les correctifs du lot E décrits ici sont intégrés au code. Pour les versions
+actuelles, consulter les projets de contrats propriétaires et `contracts.json`
+dans chaque consommateur, selon le [cycle de vie des contrats](contract-lifecycle.md).
+Les anciens relevés de publication restent consultables dans l'historique Git.
 
-| Projet | Préversion à publier | Consommateurs à autoriser en lecture dans GitHub Actions |
-| --- | --- | --- |
-| Leaderboard.Contracts | 5.1.0-e.3 | Combat, Dungeon, Player, Reward |
-| Dungeon.Contracts | 13.1.0-e.1 | Combat, Leaderboard, Player, Reward |
-| Combat.Contracts | 7.1.0-e.1 | Dungeon |
-| Reward.Contracts | 12.1.0-e.1 | Combat, Dungeon, Leaderboard, Player |
+Chaque consommateur restaure la version exacte publiée par le projet propriétaire.
+Les paquets des branches se construisent indépendamment des solutions applicatives.
+Les droits de lecture GitHub Actions doivent couvrir toutes les dépendances déclarées.
 
-Le paquet Player.Contracts reste en 9.0.0. Les contrôles de publication stable conservent leurs conditions sur la branche principale. Une publication préliminaire se fait avec les droits de publication du paquet propriétaire.
+La séquence suivante concerne une installation ou un changement coordonné de versions.
+Vérifier d'abord les étapes déjà appliquées sur l'environnement. En particulier,
+l'activation D01 vers Reward reste une promotion GitOps séparée : voir le
+[reste à faire](avancement.md#travaux-à-traiter-en-priorité).
 
 1. Vérifier les paquets et restaurer chaque solution. Vérifier les définitions de files, dont la liaison D01 vers Reward. Garder la réception de cette liaison suspendue sur les anciennes images.
 2. Appliquer les migrations des services. Déployer d’abord le lecteur Leaderboard. Les champs 38 et 39 sont réservés à la lecture historique. Les producteurs émettent les variantes 40 et 41 sur les mêmes routes. D04 vient du contrat de progression publié par Dungeon.

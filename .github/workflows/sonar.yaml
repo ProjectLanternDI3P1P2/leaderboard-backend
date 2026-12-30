@@ -88,6 +88,13 @@ jobs:
       - name: Restore .NET tools
         run: dotnet tool restore
 
+      - name: Validate statistics workbook
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python3 -m unittest discover -s scripts/docs
+          python3 scripts/docs/update-statistics-workbook.py --check
+
       - name: Measure coverage of the shared contract action
         env:
           PYTHONDONTWRITEBYTECODE: "1"

@@ -1,9 +1,15 @@
 # Lot A · Exploitation des faits de classement
 
+Cette fiche décrit les faits et la reprise introduits par le lot A en projection v8.
+La version courante est la v9 : voir la [configuration actuelle](deployment-configuration.md)
+et les [règles de preuve fiabilisées](statistics-reliability.md). Les décomptes de ce
+lot constituent un sous-ensemble des 312 mesures de l'[explorateur](statistics-explorer.md).
+
 ## Mise en service
 
 Appliquer la migration EF `StatisticsFoundation` avant la nouvelle application. La lecture des
-crédits utilise Reward.Contracts 11.0.0. Les anciens messages restent lisibles. Le champ
+crédits utilise `Reward.Contracts` à la version épinglée dans [contracts.json](../contracts.json).
+Les anciens messages restent lisibles. Le champ
 `LevelUp.curve_version` est facultatif pour le passé. Les nouvelles écritures utilisent la courbe
 de `HeroProgress`. Voir le [circuit de progression](collection/progression.md).
 
@@ -108,4 +114,7 @@ Une liste vide attestée est différente d’une liste inconnue. Les doublons so
 Une arrivée tardive déclenche une nouvelle évaluation du seul périmètre touché avec une révision
 supérieure. La lecture de `warehouse_latest_evidence` sélectionne la révision maximale.
 Seul `complete` sur chacun des flux requis autorise une preuve. Une ligne absente, `unknown`,
-`pending` ou `incomplete` ne l’autorise jamais. Les futurs producteurs de bilans restent à raccorder.
+`pending` ou `incomplete` ne l’autorise jamais. Les lots suivants raccordent leurs bilans
+D14, C10 et R13 par des contrôles spécifiques ; voir les
+[preuves avancées](statistics-advanced.md). Cette fonction générique ne constitue
+pas à elle seule une attestation de couverture des producteurs.
