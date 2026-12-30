@@ -157,7 +157,15 @@ public sealed record HeroLiveProgress(
     long XpForNextLevel,
     Guid? LastCombatId,
     long? LastCombatXp
-);
+)
+{
+    /// <summary>Credited XP of the requested run only; omitted for ordinary progress reads.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? RunXp { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Guid>? RunCombatIds { get; init; }
+}
 
 public sealed record HeroStatistic(string Key, long Value);
 
@@ -219,7 +227,8 @@ public interface IHeroRankingQueries
     /// <summary>One entry per distinct hero, in the order asked.</summary>
     Task<IReadOnlyList<HeroLiveProgress>> GetProgressAsync(
         IReadOnlyCollection<Guid> heroIds,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Guid? runId = null
     );
     Task<IReadOnlyList<WalletStatistics>> GetWalletStatisticsAsync(
         Guid playerId,

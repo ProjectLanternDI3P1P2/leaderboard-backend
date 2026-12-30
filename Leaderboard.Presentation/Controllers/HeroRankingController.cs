@@ -253,13 +253,16 @@ public sealed class HeroRankingController(
     public async Task<IActionResult> GetHeroProgress(
         [FromQuery(Name = "heroId")] string[] heroIds,
         [FromHeader(Name = UserIdHeader)] string? authenticatedPlayer,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        [FromQuery] Guid? runId = null
     )
     {
         if (string.IsNullOrWhiteSpace(authenticatedPlayer))
             return Unauthorized();
         if (heroIds.Length is < 1 or > 10)
             return BadRequest("Between 1 and 10 hero IDs are required.");
+        if (runId == Guid.Empty)
+            return BadRequest("Invalid run ID.");
 
         var ids = new List<Guid>();
         foreach (string heroId in heroIds)
@@ -269,7 +272,7 @@ public sealed class HeroRankingController(
             ids.Add(id);
         }
 
-        return Ok(await queries.GetProgressAsync(ids, cancellationToken));
+        return Ok(await queries.GetProgressAsync(ids, cancellationToken, runId));
     }
 
     [HttpGet("heroes/{heroId}")]

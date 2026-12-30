@@ -217,10 +217,30 @@ public sealed partial class HeroRankingQueries(
 
     public async Task<IReadOnlyList<HeroLiveProgress>> GetProgressAsync(
         IReadOnlyCollection<Guid> heroIds,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Guid? runId = null
     )
     {
         Guid[] ids = heroIds.Distinct().ToArray();
+        // Read the run first: the live bar below can include a newer credit, but it
+        // must never lag behind the credits displayed as part of this expedition.
+        var runAwards = runId.HasValue
+            ? await dbContext
+                .HeroXpAwards.AsNoTracking()
+                .Where(a =>
+                    runId != null
+                    && a.RunId == runId
+                    && a.CombatId != null
+                    && ids.Contains(a.HeroId)
+                )
+                .Select(a => new
+                {
+                    a.HeroId,
+                    a.CombatId,
+                    a.Amount,
+                })
+                .ToListAsync(cancellationToken)
+            : [];
         // LATERAL stops at the first index entry of each hero. A LINQ GroupBy would
         // number every award the hero ever received.
         var latest = await dbContext
@@ -250,7 +270,19 @@ public sealed partial class HeroRankingQueries(
                     progress.ForNextLevel,
                     award?.CombatId,
                     award?.Amount
-                );
+                )
+                {
+                    RunXp = runId.HasValue
+                        ? runAwards.Where(a => a.HeroId == id).Sum(a => a.Amount)
+                        : null,
+                    RunCombatIds = runId.HasValue
+                        ? runAwards
+                            .Where(a => a.HeroId == id)
+                            .Select(a => a.CombatId!.Value)
+                            .Distinct()
+                            .ToArray()
+                        : null,
+                };
             })
             .ToList();
     }
