@@ -165,6 +165,10 @@ public sealed record HeroLiveProgress(
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Guid>? RunCombatIds { get; init; }
+
+    /// <summary>Settled combat credits, including confirmed exclusions that award no XP.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Guid>? RunSettledCombatIds { get; init; }
 }
 
 public sealed record HeroStatistic(string Key, long Value);

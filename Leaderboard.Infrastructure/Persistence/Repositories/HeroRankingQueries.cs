@@ -222,6 +222,17 @@ public sealed partial class HeroRankingQueries(
     )
     {
         Guid[] ids = heroIds.Distinct().ToArray();
+        // Read settlement before awards: a concurrently committed decision must
+        // never certify completeness against an older XP total from this request.
+        var settled = runId.HasValue
+            ? await (
+                from decision in dbContext.CombatXpDecisions.AsNoTracking()
+                join receipt in dbContext.CombatXpReceipts.AsNoTracking()
+                    on decision.CombatId equals receipt.CombatId
+                where receipt.RunId == runId && ids.Contains(decision.HeroId)
+                select new { decision.HeroId, decision.CombatId }
+            ).ToListAsync(cancellationToken)
+            : [];
         // Read the run first: the live bar below can include a newer credit, but it
         // must never lag behind the credits displayed as part of this expedition.
         var runAwards = runId.HasValue
@@ -279,6 +290,16 @@ public sealed partial class HeroRankingQueries(
                         ? runAwards
                             .Where(a => a.HeroId == id)
                             .Select(a => a.CombatId!.Value)
+                            .Distinct()
+                            .ToArray()
+                        : null,
+                    RunSettledCombatIds = runId.HasValue
+                        ? settled
+                            .Where(d => d.HeroId == id)
+                            .Select(d => d.CombatId)
+                            .Concat(
+                                runAwards.Where(a => a.HeroId == id).Select(a => a.CombatId!.Value)
+                            )
                             .Distinct()
                             .ToArray()
                         : null,
