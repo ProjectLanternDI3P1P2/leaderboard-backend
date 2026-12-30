@@ -78,6 +78,7 @@ public sealed class HeroProgressEndpointTests : IAsyncLifetime
 
     [Theory]
     [InlineData("", 1)]
+    [InlineData("?heroId=" + HeroId + "&runId=00000000-0000-0000-0000-000000000000", 1)]
     [InlineData("?heroId=", 1)]
     [InlineData("?heroId=not-a-guid", 1)]
     [InlineData("?heroId=" + HeroId + "&heroId=not-a-guid", 1)]
@@ -114,6 +115,98 @@ public sealed class HeroProgressEndpointTests : IAsyncLifetime
             .GetAsync(Route + query, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetHeroProgress_RunFilterCountsOnlyThatRunsCombatCredits()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var hero = Guid.Parse(HeroId);
+        var run = Guid.NewGuid();
+        var first = Award(hero, Guid.NewGuid(), 200, 200);
+        var second = Award(hero, Guid.NewGuid(), 90, 290);
+        var legacy = Award(hero, null, 8000, 8000);
+        first.RunId = second.RunId = legacy.RunId = run;
+        var later = Award(hero, Guid.NewGuid(), 1000, 1290);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LeaderboardDbContext>();
+            db.HeroXpAwards.AddRange(first, second, legacy, later);
+            await db.SaveChangesAsync(token);
+        }
+        using var response = await Client().GetAsync($"{Route}?heroId={hero}&runId={run}", token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
+        var progress = body.RootElement[0];
+        Assert.Equal(290, progress.GetProperty("runXp").GetInt64());
+        Assert.Equal(2, progress.GetProperty("level").GetInt32());
+        var credited = progress
+            .GetProperty("runCombatIds")
+            .EnumerateArray()
+            .Select(e => e.GetGuid())
+            .ToHashSet();
+        Assert.True(credited.SetEquals([first.CombatId!.Value, second.CombatId!.Value]));
+        var settled = progress
+            .GetProperty("runSettledCombatIds")
+            .EnumerateArray()
+            .Select(e => e.GetGuid())
+            .ToHashSet();
+        Assert.True(settled.SetEquals(credited));
+    }
+
+    [Fact]
+    public async Task GetHeroProgress_ConfirmedExclusionSettlesWithoutInventingAnAward()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var hero = Guid.Parse(HeroId);
+        var run = Guid.NewGuid();
+        var combat = Guid.NewGuid();
+        var otherCombat = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LeaderboardDbContext>();
+            foreach (var id in new[] { combat, otherCombat })
+            {
+                db.CombatXpReceipts.Add(
+                    new CombatXpReceipt
+                    {
+                        CombatId = id,
+                        RunId = id == combat ? run : Guid.NewGuid(),
+                        SourceMessageId = Guid.NewGuid(),
+                        DungeonMessageId = Guid.NewGuid(),
+                        SessionId = Guid.NewGuid(),
+                        DungeonLevel = 1,
+                        Floor = 1,
+                        FormulaVersion = 1,
+                        SchemaVersion = 1,
+                        Amount = 118,
+                        OccurredAt = DateTimeOffset.UnixEpoch,
+                        ReceivedAt = DateTimeOffset.UnixEpoch,
+                    }
+                );
+                db.CombatXpDecisions.Add(
+                    new CombatXpDecision
+                    {
+                        CombatId = id,
+                        HeroId = hero,
+                        PlayerId = Guid.NewGuid(),
+                        CheckedAt = DateTimeOffset.UnixEpoch,
+                        Eligible = false,
+                    }
+                );
+            }
+            await db.SaveChangesAsync(token);
+        }
+        using var response = await Client().GetAsync($"{Route}?heroId={hero}&runId={run}", token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
+        var progress = body.RootElement[0];
+        Assert.Equal(0, progress.GetProperty("runXp").GetInt64());
+        Assert.Equal(0, progress.GetProperty("runCombatIds").GetArrayLength());
+        Assert.Equal(
+            combat,
+            Assert.Single(progress.GetProperty("runSettledCombatIds").EnumerateArray()).GetGuid()
+        );
     }
 
     private HttpClient Client()
