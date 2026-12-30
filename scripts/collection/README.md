@@ -1,6 +1,10 @@
 # Recette de capacité du collecteur avec k6
 
+[US 1046](https://dev.azure.com/DI3-2027-P1-P2/Lantern%20Project/_workitems/edit/1046) · [Banc 1184](https://dev.azure.com/DI3-2027-P1-P2/Lantern%20Project/_workitems/edit/1184) · [Exécution 1185](https://dev.azure.com/DI3-2027-P1-P2/Lantern%20Project/_workitems/edit/1185)
+
 La recette envoie 50 événements v1 par seconde pendant 600 secondes. Elle mesure la collecte jusqu’à la confirmation durable de MongoDB. Le calcul du classement et la capacité des producteurs sont hors périmètre.
+
+[Rapport du 16 décembre 2026](results/AB1046-k6-2026-12-16.md) · [Données JSON](results/AB1046-k6-2026-12-16.json)
 
 ## Reproduire la recette
 
@@ -36,7 +40,7 @@ En fin de recette, `docker compose -p leaderboard-capacity down` arrête les con
 ## Ce que k6 pilote
 
 1. [k6](collector.k6.js) planifie un départ toutes les 20 ms avec `constant-arrival-rate`. Chaque itération demande une seule publication au processus de test via une adresse HTTP éphémère sur la boucle locale. Il n’y a aucune route de charge dans l’API déployée.
-2. Le [producteur de test](../../Leaderboard.Test/Collection/Capacity/CapacityProbe.cs) parcourt les routes du catalogue de fixtures. Il renouvelle les identifiants de message et de transaction, valide chaque enveloppe et publie le Protobuf persistant sur un échange topic isolé. Le code HTTP 204 signale la confirmation RabbitMQ d’une publication obligatoire.
+2. Le [producteur de test](../../Leaderboard.Test/Collection/Capacity/CapacityProbe.cs) parcourt les 16 routes du catalogue. Il renouvelle les identifiants de message et de transaction, valide chaque enveloppe et publie le Protobuf persistant sur un échange topic isolé. Le code HTTP 204 signale la confirmation RabbitMQ d’une publication obligatoire.
 3. Le consommateur enregistré par `AddMessaging` lit la file quorum. La configuration par défaut regroupe jusqu’à 100 messages pendant au plus 500 ms. Le banc observe le retour du vrai `MongoRawEventStore.AppendAsync` après écriture majoritaire avec journalisation. La notification des fins de partie vers PostgreSQL reste active.
 4. Le banc relève les messages prêts et ceux livrés en attente d’acquittement toutes les dix secondes. Les compteurs de gestion RabbitMQ sont rafraîchis périodiquement et peuvent décaler les observations. Après la charge, le banc attend les acquittements, arrête le consommateur et contrôle la file et les rejets. Il relit ensuite les documents MongoDB et rapproche les identifiants, les octets et les confirmations d’écriture.
 
@@ -48,6 +52,6 @@ Une recette complète passe uniquement si les conditions suivantes sont réunies
 
 - k6 termine les 600 secondes avec 30 000 demandes et confirmations, aucun départ abandonné et aucun seuil k6 en échec. Le retard maximal entre l’horaire k6 et le début de publication AMQP doit rester au plus égal à 200 ms, garde-fou de cadence du banc.
 - Les 30 000 identifiants distincts sont tous retrouvés avec un reçu valide, le même identifiant AMQP, un corps strictement identique et une écriture confirmée. Tout manque, ajout, doublon ou écart échoue. La file et la file de rejet doivent être vides après arrêt.
-- Les dix fenêtres suivent l’ordre des départs planifiés, par groupes de 3 000. Le p95 est la valeur de rang 2 850 dans chaque série triée. `ReceiptP95Ms` mesure la réception par le consommateur avant constitution du lot. `InsertP95Ms` mesure par horloge monotone la durée entre publication AMQP et insertion MongoDB confirmée. Le dernier p95 d’insertion doit être inférieur ou égal au premier et la pente des dix p95 par moindres carrés doit être nulle ou négative.
+- Les dix fenêtres suivent l’ordre des départs planifiés, par groupes de 3 000. Le p95 est la valeur de rang 2 850 dans chaque série triée. `ReceiptP95Ms` mesure la réception par le consommateur avant constitution du lot. `InsertP95Ms` mesure par horloge monotone la durée entre publication AMQP et insertion MongoDB confirmée. Selon le [protocole historique](../../docs/historique-implementation/US-COLLECTE-01-plan.md), le dernier p95 d’insertion doit être inférieur ou égal au premier et la pente des dix p95 par moindres carrés doit être nulle ou négative.
 
-Un essai complet qui enfreint une condition reçoit **FAIL**. Conserver les rapports avec la révision du banc et la description de l’environnement.
+Un essai complet qui enfreint une condition reçoit **FAIL**. Conserver les rapports avec la révision du banc et la description de l’environnement. Le [rapport historique](results/6fdb38fc-d57e-44d9-b857-7033395375bd.json) précède l’intégration des PR #10 et #14 et documente un échec de cadence.

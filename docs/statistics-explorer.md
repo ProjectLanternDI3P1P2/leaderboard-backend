@@ -1,4 +1,4 @@
-# API HTTP et gRPC
+# Consulter les statistiques et les succès
 
 Le site affiche l'explorateur de statistiques et les journaux de succès. Le jeu
 renvoie vers ces écrans du site et conserve la lecture d'XP en direct via
@@ -7,50 +7,9 @@ Le [catalogue embarqué](../Leaderboard.Infrastructure/Statistics/Catalogue.json
 reprend les clés du plan de collecte. Les 312 mesures comprennent 292 statistiques
 de héros, 14 de compte et 6 de portefeuille. Les numéros historiques 226, 250, 251,
 294 à 300 et 315 à 322 restent réservés aux
-[18 mesures hors périmètre](avancement.md).
+[18 mesures hors périmètre](avancement.md#les-18-mesures-du-lot-f).
 
-## Classement et profils
-
-Toutes les routes HTTP ci-dessous sont préfixées par `/api/leaderboard/v1`.
-La passerelle fournit l'identité authentifiée pour les routes privées.
-
-| Route GET | Accès et contenu |
-| --- | --- |
-| `/public` | Classement anonyme, podium, top et leaders de classe ; pas d'identifiant privé de compte. |
-| `/heroes` | Classement connecté, avec héros personnels même hors page. |
-| `/public/players/{reference}` | Profil public par handle ou UUID, héros actifs et historique. La référence `me` est refusée. |
-| `/players/{playerId}/profile` | Compatibilité authentifiée, accepte `me`. |
-| `/heroes/progress?heroId=…` | XP live de 1 à 10 identifiants distincts, sans attendre la publication. |
-| `/players/me/heroes/{heroId}/statistics/explorer` | Catalogue complet et valeurs d'une famille pour le héros possédé. |
-| `/players/me/heroes/{heroId}/achievements` | Objectifs et premières attributions du héros. |
-| `/players/me/achievements` | Objectifs de compte, accessibles sans héros actif. |
-| `/players/me/wallet-statistics` | Agrégats des portefeuilles vérifiés du compte résolu. |
-| `/players/{playerId}/statistics`, `/leaderboard` | Lectures de compatibilité des agrégats d'actions de la génération publiée. |
-
-Le classement accepte `class=warrior|mage|shaman`, `period=all-time|week|season`,
-`search`, `page` et `pageSize` (50 par défaut, au plus 100). Tris : `score`,
-`total-xp`, `level`, `win-rate`, `last-activity`, `dungeons_completed`.
-Un filtre ou tri invalide produit 400. La recherche intervient après le calcul des
-rangs et avant pagination ; elle conserve les rangs. Les réponses précisent
-`catalogue`, les coefficients et `periodInfo` avec bornes et couverture.
-
-Les profils acceptent `heroId`, `outcome=victory|defeat|abandoned`,
-`party=solo|group` et `page` ; l'historique comporte 20 runs par page. Un héros hors
-du roster actif donne 404 ; Player indisponible donne 503. `profileRef` et les
-handles publics servent aux liens. Les champs de carrière restent distincts des
-statistiques de la période sélectionnée. `includeVisuals=true` ajoute les apparences
-optionnelles aux lectures qui le proposent.
-
-La lecture XP exige `X-User-Id`. Un identifiant mal formé ou un nombre hors bornes
-donne 400, l'absence d'identité 401. La réponse contient `level`, `xpIntoLevel`,
-`xpForNextLevel`, `lastCombatId`, `lastCombatXp`. Sans crédit connu : niveau 1,
-0/1000 XP et les deux derniers champs nuls. Aucun cache HTTP.
-
-Les contrôleurs sont la référence des paramètres et codes :
-[HeroRankingController](../Leaderboard.Presentation/Controllers/HeroRankingController.cs),
-[StatisticsController](../Leaderboard.Presentation/Controllers/StatisticsController.cs).
-
-## Accès à l'explorateur
+## Accès
 
 Le journal du compte reste accessible sans héros actif. Pour les lectures par héros, le joueur connecté choisit un de ses héros, même si celui-ci n’est pas encore classé. La passerelle authentifie la requête. Leaderboard vérifie l’appartenance du héros auprès de Player et résout le compte pour l’explorateur. Le client ne fournit aucun identifiant de compte ou de portefeuille. Les réponses privées portent `Cache-Control: no-store`.
 
@@ -133,27 +92,3 @@ Chaque réponse contient `asOf` et `items`. La portée `scope` vaut `hero` ou `p
 Appliquer la migration EF `20261225000000_HybridAchievements` et déployer Leaderboard avant les interfaces. Laisser passer une consolidation du warehouse pour publier les progrès et vérifier `asOf`. Le calcul utilise les preuves disponibles dans les projections existantes. Les contrats Protobuf et le calcul du score restent inchangés. Le retour arrière de la migration est réservé à une installation sans progression ni effacement. Après utilisation, conserver la sauvegarde PostgreSQL pour retrouver les dates et les progrès historiques.
 
 Avec les services de test du dépôt, exécuter `dotnet test --solution Leaderboard.Presentation.slnx --parallel none`. Les tests `StatisticsExplorerTests` vérifient les 17 lectures, la numérotation et le cas sans publication. `HybridVictoryTests`, `PlayerAchievementTests` et `MatchEndTriggerTests` couvrent les classes, les totaux, la rareté, les suppressions, les versions et le rejeu.
-
-## Portefeuilles
-
-`/players/me/wallet-statistics` résout le propriétaire depuis l'identité ; le client
-ne choisit ni compte ni portefeuille. Une liste vide signifie qu'aucun portefeuille
-vérifié n'est disponible. Les montants sont des chaînes en unités mineures :
-`"1234"` pour `gold` à l'échelle 2 signifie 12,34. La réponse précise début de
-couverture et dernière séquence ; elle n'expose pas le journal des transactions.
-L'unité `gold` de l'explorateur est, elle, déjà exprimée en unité principale.
-
-## Rang interne par gRPC
-
-`leaderboard.v1.LeaderboardRankService.GetHeroRank` écoute sur le port interne
-HTTP/2 8081. Le [contrat](../Leaderboard.Contracts/Protos/leaderboard_rank_v1.proto)
-retourne `ranked`, `rank` et `ranked_heroes`, sur la génération active.
-Un héros inconnu ou sans score/XP est non classé, avec rang 0 ; un identifiant mal
-formé donne `INVALID_ARGUMENT`. Player utilise ce résultat pour le matchmaking.
-Le routage et les politiques réseau de plateforme doivent limiter cet accès interne.
-
-## Opérations
-
-Les routes de reconstruction sont décrites dans l'[exploitation](deployment-configuration.md).
-Les invariants d'XP, score, groupe, couverture et suppression sont regroupés dans
-l'[architecture](architecture.md).

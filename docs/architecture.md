@@ -1,5 +1,8 @@
 # Architecture et règles métier
 
+Cette synthèse complète les [documents d’architecture transversale](architecture)
+et les [ADR existants](adr), qui restent conservés dans le dépôt.
+
 ## Responsabilités
 
 | Service | Autorité métier |

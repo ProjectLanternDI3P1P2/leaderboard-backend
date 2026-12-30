@@ -46,12 +46,17 @@ Le premier déploiement des workflows nécessite leur intégration à `dev`, pui
 - Une PR de version applicative, la création du tag et la publication de l'image contrôlent que le contrat local correspond au tag stable et que les dépendances restaurées sont stables. Une promotion de contrat peut ainsi précéder la publication de l'application.
 - Le workflow GitOps vérifie sur l'image construite l'inventaire du fichier `.deps.json`, les versions d'assemblage et la présence des DLL. Les empreintes SHA-256 des DLL externes doivent correspondre à la restauration NuGet. Une divergence arrête le push.
 
-## Versions et compatibilité
+## Versions cibles
 
-Les versions à restaurer sont celles des projets propriétaires et de `contracts.json`.
-Une préversion automatique `X.0.0-prN.M` vise `X.0.0` ; les conventions manuelles
-`X.1.0-e.N` et `X.1.0-preview.N` visent la majeure suivante. Une préversion sélectionnée
-ne signifie pas que son format est compatible avec toutes les images déjà en service.
+| Préversion | Stable recherchée |
+|---|---|
+| Leaderboard.Contracts 5.1.0-e.3 | 6.0.0 |
+| Dungeon.Contracts 13.1.0-e.1 | 14.0.0 |
+| Combat.Contracts 7.1.0-e.1 | 8.0.0 |
+| Reward.Contracts 12.1.0-e.1 | 13.0.0 |
+| Player.Contracts 10.0.0-prN.M, exemple futur | 10.0.0 |
+
+Une préversion automatique `X.0.0-prN.M` cible `X.0.0`. La convention manuelle `X.0.0-preview.N` cible la même stable. Les conventions `X.1.0-e.N` et `X.1.0-preview.N` ciblent la majeure suivante. Les autres étiquettes manuelles ne définissent pas de cible automatique.
 
 Le consommateur vérifie les deux archives NuGet, puis la filiation des commits. Après une réécriture d’historique, les sources du projet doivent être identiques à la version et à la documentation près. Si le contrat a évolué entre la préversion et une stable descendante, le journal le signale et la CI de la PR vérifie l’intégration. Une version absente reste en attente. Une provenance incertaine fait échouer la vérification. Il n’y a pas de saut silencieux vers la majeure suivante.
 
@@ -64,101 +69,3 @@ Les inventaires sont revérifiés avant suppression. Une référence ambiguë, u
 ## Faire évoluer l’automatisation
 
 Les changements du code partagé se testent avec `python3 -B -m unittest discover -s .github/actions/contracts` depuis Leaderboard. Conserver les commits référencés des composants partagés lors de la fusion. Après modification de l’action, épingler son nouveau SHA dans les trois workflows réutilisables et les cinq publications stables, puis épingler le SHA des workflows partagés dans les cinq dépôts. Les PR de consommateurs vérifient la mise à jour en mémoire sur leurs vrais projets et leurs commandes Docker.
-
-## Collecte et routage
-
-Le [Protobuf officiel](../Leaderboard.Contracts/Protos/collection_events_v1.proto)
-définit `leaderboard.collection.v1.GameEventEnvelope`, namespace C#
-`Leaderboard.Contracts.Collection.V1`. Le package fournit les classes générées et
-`GameEventContract.Validate` ; ne pas recopier des sous-ensembles de schémas locaux.
-Le [README embarqué](../Leaderboard.Contracts/README.md) contient l'installation
-et un exemple producteur complet.
-
-L'enveloppe conserve `envelope_version=1`, `event_version=1`, `message_id` stable,
-`transaction_id`, `producer_squad`, `event_type` sans suffixe de version et l'instant
-métier UTC `occurred_at`. Les identifiants sont des GUID canoniques minuscules.
-Un même `transaction_id` peut porter plusieurs faits ; il n'est pas une clé de
-déduplication. Les valeurs explicitement nulles/inconnues ne sont pas un zéro.
-Appeler le validateur après construction et avant publication ; les bornes exactes
-et champs requis sont définis par le schéma et sa validation.
-
-Les producteurs utilisent `typed_evidence` au champ 40 et `typed_context` au champ
-41. Les variantes 38/39 restent lisibles pour les archives. Un montant d'effet
-d'objet utilise des centièmes entiers ; le portefeuille conserve ses unités mineures.
-Un changement d'équipement R06 peut exister hors run. Déployer le lecteur compatible
-avant les producteurs et conserver les octets originaux pour la reprise.
-
-### Routes de collecte
-
-Les 27 routes ci-dessous vont aux échanges topic durables `<squad>.events`.
-Le [manifeste](fixtures/us-collecte-01/manifest.json) et les fixtures donnent les
-cas valides/invalides ; les champs métier complets sont dans les sources Protobuf.
-
-| Producteur | Clé AMQP | Fixture de référence |
-| --- | --- | --- |
-| combat | `combat.bestiary-published.v1` | [combat-bestiary-published.json](fixtures/us-collecte-01/combat-bestiary-published.json) |
-| combat | `combat.combat-completed.v1` | [combat-completed-won.json](fixtures/us-collecte-01/combat-completed-won.json) |
-| combat | `combat.combat-ended.v1` | [combat-ended-won.json](fixtures/us-collecte-01/combat-ended-won.json) |
-| combat | `combat.combat-started.v1` | [combat-started.json](fixtures/us-collecte-01/combat-started.json) |
-| combat | `combat.consumable-used.v1` | [consumable-used.json](fixtures/us-collecte-01/consumable-used.json) |
-| combat | `combat.evidence-batch.v1` | [combat-evidence-batch.json](fixtures/us-collecte-01/combat-evidence-batch.json) |
-| combat | `combat.skill-used.v1` | [skill-positive.json](fixtures/us-collecte-01/skill-positive.json) |
-| dungeon | `dungeon.dungeon-run-ended.v1` | [run-ended-won.json](fixtures/us-collecte-01/run-ended-won.json) |
-| dungeon | `dungeon.dungeon-run-started.v1` | [run-started.json](fixtures/us-collecte-01/run-started.json) |
-| dungeon | `dungeon.evidence-batch.v1` | [dungeon-evidence-batch.json](fixtures/us-collecte-01/dungeon-evidence-batch.json) |
-| dungeon | `dungeon.floor-entered.v1` | [floor-first.json](fixtures/us-collecte-01/floor-first.json) |
-| player | `player.account-deleted.v1` | [player-account-deleted.json](fixtures/us-collecte-01/player-account-deleted.json) |
-| player | `player.dungeon-progress-recorded.v1` | [dungeon-progress-recorded.json](fixtures/us-collecte-01/dungeon-progress-recorded.json) |
-| player | `player.game-session-participant-joined.v1` | [participant-creator.json](fixtures/us-collecte-01/participant-creator.json) |
-| player | `player.game-session-participant-left.v1` | [participant-left.json](fixtures/us-collecte-01/participant-left.json) |
-| player | `player.hero-created.v1` | [hero-created.json](fixtures/us-collecte-01/hero-created.json) |
-| player | `player.lobby-closed.v1` | [player-lobby-closed.json](fixtures/us-collecte-01/player-lobby-closed.json) |
-| player | `player.lobby-hero-changed.v1` | [player-lobby-hero-changed.json](fixtures/us-collecte-01/player-lobby-hero-changed.json) |
-| player | `player.matchmaking-entry-resolved.v1` | [player-matchmaking-entry-resolved.json](fixtures/us-collecte-01/player-matchmaking-entry-resolved.json) |
-| progression | `progression.level-up.v1` | [level-up.json](fixtures/us-collecte-01/level-up.json) |
-| progression | `progression.xp-awarded.v1` | [xp-awarded.json](fixtures/us-collecte-01/xp-awarded.json) |
-| rewards | `rewards.evidence-batch.v1` | [rewards-evidence-batch.json](fixtures/us-collecte-01/rewards-evidence-batch.json) |
-| rewards | `rewards.gold-earned.v1` | [gold-player-wallet.json](fixtures/us-collecte-01/gold-player-wallet.json) |
-| rewards | `rewards.item-catalog-published.v1` | [rewards-item-catalog-published.json](fixtures/us-collecte-01/rewards-item-catalog-published.json) |
-| rewards | `rewards.item-equipped.v1` | [item-equipped.json](fixtures/us-collecte-01/item-equipped.json) |
-| rewards | `rewards.item-granted.v1` | [item-stackable.json](fixtures/us-collecte-01/item-stackable.json) |
-| rewards | `rewards.wallet-entry-posted.v1` | [rewards-wallet-entry-posted.json](fixtures/us-collecte-01/rewards-wallet-entry-posted.json) |
-
-### Livraison et validation
-
-Persister changement métier et outbox dans une même transaction. Après commit,
-publier le corps Protobuf persistant avec `application/x-protobuf`, `mandatory=true`,
-publisher confirms et traitement des retours non routables. AMQP MessageId reprend
-`message_id`. Une reprise conserve identifiant et octets. Les JSON de fixture ne
-sont pas les corps envoyés au broker.
-
-Le collecteur conserve toutes les réceptions, puis acquitte après l'écriture MongoDB
-durable. La projection déduplique par message ; le registre XP possède en plus sa
-clé métier. Une commande de compétence refusée n'émet pas `SkillUsed` ; une esquive
-après exécution en émet une. Déconnexion/reconnexion ne signifie pas sortie/entrée
-du lobby. La taille du groupe est celle du départ, sans déduire un état de KO d'une absence.
-
-### Circuits dédiés de preuve et d'XP
-
-| Échange / message | Lecture |
-| --- | --- |
-| `dungeon.progression` / D04 `dungeon.combat-resolved.v1` | Une file propre à Reward, Combat et Leaderboard ; résultat accepté et présence. |
-| `rewards.progression` / R18 `rewards.combat-confirmed.v1` | Confirmation de règlement attendue par Combat pour une victoire. |
-| `rewards.progression` / `rewards.combat-xp.v1` | Montant net vers le registre XP de Leaderboard, file `leaderboard.combat-xp`. |
-| `progression.events` / XP et niveau | Événements déjà persistés, collectés pour les statistiques ; Player reçoit ses montées de niveau. |
-
-Ces messages dédiés ne remplacent pas la collecte brute sur `*.events`.
-Les garanties de présence, calcul et rejeu sont dans l'[architecture](architecture.md).
-
-## Vérifier le paquet
-
-```powershell
-./scripts/contracts/verify-package.ps1
-```
-
-Depuis la racine du dépôt, ce script construit un paquet dans un répertoire neuf,
-vérifie identité/provenance, README, DLL et trois sources Protobuf, puis installe un
-consommateur indépendant avec cache isolé et fixtures. Les dépendances d'exécution
-du paquet sont `Google.Protobuf` et `Grpc.Core.Api`. Ce contrôle ne démarre pas de
-broker et ne publie rien. Le tag propriétaire est `leaderboard-contracts-vN.0.0` ;
-la version applicative reste indépendante. Accès NuGet : [démarrage](demarrage-local.md).
