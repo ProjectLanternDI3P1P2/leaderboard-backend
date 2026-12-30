@@ -1,6 +1,11 @@
 # Lot C · Combat, exploration et inventaire
 
-Le lot C apporte 126 mesures SQL et 13 règles de succès. Le catalogue des succès passe de 23 à 36. Les règles utilisent le service du [lot B](statistics-ranking.md). Les pondérations du classement public restent inchangées. Les mesures détaillées, en particulier les refus pour inventaire plein, restent internes au service.
+Le lot C a ajouté 126 mesures SQL et 13 règles de succès, portant alors le catalogue
+de 23 à 36. Le [catalogue actif](statistics-explorer.md) comprend désormais 100 règles.
+Les règles utilisent le service du [lot B](statistics-ranking.md) et les contrôles
+de la [fiabilisation E](statistics-reliability.md). Les pondérations du classement
+public restent inchangées. Les mesures sont maintenant consultables par leur
+propriétaire via l'explorateur ; les preuves et détails opérationnels restent internes.
 
 ## Ordre de mise en service
 

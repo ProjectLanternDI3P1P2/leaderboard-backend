@@ -1,6 +1,10 @@
 # Lot D · Sessions, collections et économie
 
-Le lot D ajoute 13 mesures SQL. Les pondérations publiques et les règles de succès du [lot C](statistics-advanced.md) restent inchangées. Les mesures de portefeuille sont privées. Un historique incomplet ne permet pas de déduire les mouvements antérieurs à sa date de début.
+Le lot D a ajouté les 13 mesures SQL décrites ici. Les pondérations publiques
+restent inchangées ; les [succès actifs](statistics-explorer.md) comprennent
+désormais les règles hybrides de héros et de compte. Les mesures de portefeuille
+sont privées et les statistiques sont accessibles dans l'explorateur du site.
+Un historique incomplet ne permet pas de déduire les mouvements antérieurs à sa date de début.
 
 ## Contrats de collecte
 
@@ -31,7 +35,7 @@ Dungeon réutilise `dungeon.evidence-batch.v1` au champ 40. D10 donne l'ordre d'
 | 268 | `item_collection_rate` | `warehouse_item_collection` | Définitions obtenues sur les définitions accessibles à la classe pour la version |
 | 275 | `best_gear_rarity` | `warehouse_gear_rarity` | Rareté la plus haute effectivement portée, selon la version associée à R08 ou R06 |
 | 288 | `gold_earned` | `warehouse_wallet_statistics` | Total des crédits de jeu validés hors annulations |
-| 289 | `gold_by_source` | `warehouse_wallet_sources` | Crédits de jeu par origine et propriétaire. La seule origine de jeu actuelle est `gameplay` |
+| 289 | `gold_by_source` | `warehouse_wallet_sources` | Crédits comptables `gameplay` ventilés par origine métier `origin_kind` et propriétaire ; origine historique inconnue dans `unclassified` |
 | 290 | `gold_balance` | `warehouse_wallet_statistics` | Dernier solde brut moins les réservations actives |
 | 291 | `gold_spent` | `warehouse_wallet_statistics` | Débits définitifs pour achat ou consommation hors annulations |
 | 292 | `largest_gold_gain` | `warehouse_wallet_statistics` | Plus gros crédit de jeu non annulé |

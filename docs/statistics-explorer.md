@@ -1,6 +1,13 @@
 # Consulter les statistiques et les succès
 
-Le site et le jeu partagent les mêmes lectures privées. Le [catalogue embarqué](../Leaderboard.Infrastructure/Statistics/Catalogue.json) reprend les numéros et clés du plan de collecte. Les 312 mesures comprennent 292 statistiques de héros, 14 de compte et 6 de portefeuille. Les numéros 226, 250, 251, 294 à 300 et 315 à 322 restent réservés aux 18 mesures hors périmètre.
+Le site affiche l'explorateur de statistiques et les journaux de succès. Le jeu
+renvoie vers ces écrans du site et conserve la lecture d'XP en direct via
+`GET /api/leaderboard/v1/heroes/progress` ; ses anciens panneaux intégrés ont été retirés.
+Le [catalogue embarqué](../Leaderboard.Infrastructure/Statistics/Catalogue.json)
+reprend les clés du plan de collecte. Les 312 mesures comprennent 292 statistiques
+de héros, 14 de compte et 6 de portefeuille. Les numéros historiques 226, 250, 251,
+294 à 300 et 315 à 322 restent réservés aux
+[18 mesures hors périmètre](avancement.md#les-18-mesures-du-lot-f).
 
 ## Accès
 
