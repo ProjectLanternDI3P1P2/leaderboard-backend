@@ -1,12 +1,20 @@
 # Configuration — contrats, stockage brut et warehouse
 
+Configuration de référence vérifiée dans le code le 30 décembre 2026.
+Pour les versions exactes, consulter [contracts.json](../contracts.json) et le
+[cycle de vie des contrats](contract-lifecycle.md).
+
 ## Contrats
 
 Le corps RabbitMQ est le Protobuf `leaderboard.collection.v1.GameEventEnvelope`.
-Le package de contrats est construit dans ce dépôt. Aucun package `Combat.Contracts`
-ni dépôt producteur voisin n'est nécessaire. Voir [contrat commun](collection/contrat-commun.md).
+Le package `Leaderboard.Contracts` est construit dans ce dépôt. L'application
+consomme aussi `Player.Contracts`, `Dungeon.Contracts` et `Reward.Contracts` depuis
+GitHub Packages. Un build standard restaure ces paquets avec les accès NuGet.
+La variante de développement multi-services construit leurs sources depuis les
+dépôts producteurs voisins. Voir le [démarrage local](demarrage-local.md) et le
+[contrat commun](collection/contrat-commun.md).
 
-## Réception RabbitMQ (PR #10)
+## Réception RabbitMQ
 
 Activer `RabbitMq__Enabled=true` et `RawEventConsumer__Enabled=true`.
 Les paramètres de connexion sont `RabbitMq__HostName`, `Port`, `VirtualHost`,
@@ -30,10 +38,10 @@ de lecture sur cette file. Si la file est absente, le consommateur retente la co
 `BatchSize=100`, `BatchTimeout=00:00:00.500`, `MaxAttempts=5`,
 `InitialBackoff=00:00:00.500`, `ReconnectDelay=00:00:05` sont les valeurs par défaut.
 L'ACK suit exclusivement l'écriture MongoDB confirmée. Les erreurs d'écriture
-suivent les retries par lot de la PR #10 puis la file de rejet durable.
+suivent les retries par lot puis la file de rejet durable.
 Les doublons du journal brut sont conservés. Aucun TTL/purge n'est configuré.
 
-## MongoDB (PR #10)
+## MongoDB
 
 `ConnectionStrings__Mongo` contient l'URI du replica set ; `Mongo__DatabaseName`
 vaut `progression_lake` et `Mongo__CollectionName` vaut `raw_events` par défaut.
@@ -47,7 +55,7 @@ de migration exécute `RawEventCollectionInitializer.EnsureAsync` avant le déma
 OPS fournit TLS, secrets, topologie et permissions RabbitMQ, sauvegardes et capacité.
 Le mode `--migrate` existant applique uniquement les migrations PostgreSQL.
 
-## PostgreSQL et reconstruction (PR #14)
+## PostgreSQL et reconstruction
 
 `ConnectionStrings__DefaultConnection` pointe vers PostgreSQL ;
 `ConnectionStrings__PasswordFile` permet un mot de passe monté par secret.
@@ -60,12 +68,40 @@ Voir [ADR-0038](adr/0038-rebuild-the-warehouse-into-a-new-generation-from-the-ra
 - `Warehouse__Rebuild__BatchSize=5000` : événements par transaction/checkpoint.
 - `Warehouse__Rebuild__IsWorkerEnabled=true` : exécution des reconstructions en attente.
 - `Warehouse__Rebuild__PollingInterval=00:00:02`.
+- `Warehouse__Rebuild__AutomaticInterval=00:01:00` : vérification périodique des faits,
+  profils, règles et publications nécessaires. Un signal de fin de partie peut
+  réveiller le worker avant cette échéance.
 - `Warehouse__Rebuild__HeartbeatTimeout=00:02:00`.
 
+La projection courante est la **v9**, définie par `HeroCounterDefinition.CurrentVersion`.
 La reconstruction conserve générations, activation atomique, reprise et déduplication
-par message de la PR #14. Elle ne redemande pas les événements aux producteurs.
-Le classement reste celui de la dernière génération reconstruite ; aucune projection
-incrémentale supplémentaire n'est introduite par cette fusion.
+par message. Une génération antérieure aux faits SQL v8 exige une reprise du brut
+MongoDB encore disponible. À partir de ces faits, les consolidations réutilisent
+l'historique SQL et appliquent les incréments ; un nouveau décodage peut encore
+exiger une reconstruction complète. Aucun événement n'est redemandé au producteur.
+
+Le classement reste celui de la dernière génération publiée pendant la construction.
+Une seule reconstruction peut être en attente ou en cours. Les contrôles de preuve
+restent globaux en présence de faits nouveaux ; une publication de profils seule
+peut les réutiliser. Voir les [fondations](statistics-foundation.md), le
+[classement](statistics-ranking.md) et la [fiabilisation](statistics-reliability.md).
+
+## Progression et preuves de combat
+
+En plus des paramètres de connexion RabbitMQ, configurer :
+
+| Paramètre | Fonction |
+| --- | --- |
+| `RabbitMq__ConsumeCombatAcceptances=true` | Consommer D04 sur la file dédiée `leaderboard.dungeon-acceptance`. |
+| `RabbitMq__AcceptanceQueueName` | Nom de cette file, si différent de la valeur par défaut. |
+| `RabbitMq__ConsumeCombatXp=true` | Consommer les montants Reward sur `leaderboard.combat-xp`. |
+| `RabbitMq__CombatXpQueueName` | Nom de la file XP, si différent de la valeur par défaut. |
+| `RabbitMq__PublishXpAwards=true` | Publier les crédits et changements de niveau persistés vers `progression.events`. Obligatoire si la consommation XP est activée. |
+| `RawEventConsumer__Enabled=true` | Archiver notamment les événements de progression utilisés par le classement. |
+
+Ces options nécessitent `RabbitMq__Enabled=true`, les files et permissions provisionnées
+et `PlayerApi__BaseAddress` pour vérifier les départs. Le montant Reward est déjà net ;
+ne pas le déduire du score ou de C05. Voir le [circuit XP](collection/progression.md).
 
 ## Identité du joueur et statistiques privées du héros
 
@@ -73,7 +109,7 @@ Sur les lectures connectées du classement et du détail d’un héros, Leaderbo
 résout le sujet Keycloak transmis par la Gateway avec le service gRPC
 `PlayerIdentityService.ResolvePlayerId` de `Player.Contracts` 9.0.0. Déployer
 Player avec cette méthode avant de mettre Leaderboard à jour.
-Configurer `Grpc__Player__Address` dans l’environnement. Compose fournit
+Configurer `Grpc__Player__Address` dans l’environnement. La pile Compose partagée fournit
 `http://player:8081` et k3s fournit `http://player-api.player.svc.cluster.local:8081`
 sur leurs réseaux internes. Utiliser une adresse HTTPS si le service termine TLS.
 Sans adresse, la résolution est indisponible et le classement public reste accessible.
@@ -84,14 +120,20 @@ Si la résolution échoue ou dépasse le délai configuré par
 La lecture publique ne dépend pas de cet appel. La vérification des statistiques
 privées conserve le sujet Keycloak d’origine.
 
-`PlayerApi__BaseAddress` pointe vers l’API HTTP interne de Player. Compose utilise
+`PlayerApi__BaseAddress` pointe vers l’API HTTP interne de Player. La pile partagée utilise
 `http://player:8080` et k3s `http://player-api.player.svc.cluster.local:8080`.
 Leaderboard transmet le `X-User-Id` de la gateway à Player pour vérifier que le
 héros appartient au compte avant de lire ses statistiques.
 
-La génération active expose `lobbies_joined` à partir des événements
-`ParticipantJoined` validés et dédupliqués. Le worker reprogramme automatiquement
-une génération complète si la génération active précède cette projection.
+`Grpc__Rewards__Address` configure le client gRPC d'inventaire utilisé pour les
+lectures visuelles optionnelles des héros. Les lectures de statistiques et de
+succès restent soumises aux contrôles Player. La pile autonome de ce dépôt ne
+configure pas les adresses de ces services voisins.
+
+La génération active expose les compteurs issus des événements validés et dédupliqués.
+L'explorateur privé comprend 312 clés ; il lit les valeurs d'une famille par requête.
+Les périodes et les 100 règles de succès sont décrites dans le
+[guide de consultation](statistics-explorer.md).
 
 ## Développement et tests
 

@@ -1,5 +1,12 @@
 # US-COLLECTE-01 — catalogue d'événements
 
+Le périmètre initial de cette US comptait 16 événements. Le contrat courant et les
+lots suivants couvrent **27 routes** : voir le [catalogue actuel](collection/README.md).
+Les exclusions du périmètre initial ci-dessous ne décrivent pas les extensions
+déjà livrées, dont le changement de héros, l'équipement et les détails de partie.
+Cette fiche conserve le cadrage historique ; utiliser les fiches par producteur
+et la [passation](avancement.md) pour une nouvelle intégration.
+
 Leaderboard définit le format commun d'ingestion distribué aux cinq producteurs dans `Leaderboard.Contracts` : [contrat et guides détaillés](collection/README.md) et [package NuGet](collection/package-nuget.md). Le contrat protobuf `leaderboard.collection.v1` et ses fixtures sont présents dans ce dépôt. La publication du package et son adoption effective par les squads doivent être vérifiées séparément.
 
 Les cinq fiches couvrent les déclencheurs, champs, types, présence, bornes, unités, enums, routage et exemples : [Dungeon](collection/dungeon.md), [Combat](collection/combat.md), [Player](collection/player.md), [Rewards](collection/rewards.md), [Progression](collection/progression.md). Le manifeste des exemples est [ici](fixtures/us-collecte-01/manifest.json).
