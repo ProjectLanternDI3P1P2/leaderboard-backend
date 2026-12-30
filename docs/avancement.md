@@ -5,6 +5,13 @@
 le travail restant ci-dessous concerne le produit et sa mise en service.
 L'état du cluster, les migrations appliquées et le trafic réel restent à contrôler.
 
+Le [catalogue métier Excel du 23 décembre 2026](catalogue-statistiques-2026-12-23.xlsx)
+permet de parcourir les **330 indicateurs initialement prévus**, leurs définitions et
+leurs familles. Ses colonnes d'état et ses 36 exemples de succès sont des relevés
+initiaux. L'état actuel figure ci-dessous : **312 statistiques exposées et 100 règles
+de succès actives**. Les contrats, requêtes et catalogues du code font référence
+pour les calculs et les règles appliquées.
+
 ## Ce que l'équipe reprend
 
 | Sujet | État vérifié dans le code | Référence à maintenir |

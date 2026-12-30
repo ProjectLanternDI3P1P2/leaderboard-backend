@@ -4,6 +4,9 @@
 
 [Architecture des communications](docs/architecture/ARCHITECTURE_DES_COMMUNICATIONS_MICROSERVICES.fr.md) · [Décisions architecturales](docs/adr)
 
+[Catalogue métier des 330 statistiques — XLSX du 23 décembre 2026](docs/catalogue-statistiques-2026-12-23.xlsx).
+Le classeur conserve les définitions et relevés initiaux ; l'avancement indique l'état actuel.
+
 [Automatisation des contrats et contrôles de livraison](docs/contract-lifecycle.md)
 
 [Consulter les 312 statistiques et les 100 succès de héros et de compte](docs/statistics-explorer.md)
