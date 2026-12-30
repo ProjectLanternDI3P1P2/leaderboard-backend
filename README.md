@@ -4,8 +4,9 @@
 
 [Architecture des communications](docs/architecture/ARCHITECTURE_DES_COMMUNICATIONS_MICROSERVICES.fr.md) · [Décisions architecturales](docs/adr)
 
-[Catalogue métier des 330 statistiques — XLSX du 23 décembre 2026](docs/catalogue-statistiques-2026-12-23.xlsx).
-Le classeur conserve les définitions et relevés initiaux ; l'avancement indique l'état actuel.
+[Catalogue actuel des statistiques et succès — XLSX](docs/catalogue-statistiques.xlsx).
+Le classeur distingue les 312 clés exposées, les 18 réservées et les 100 règles de succès,
+avec les priorités et les sources du code. Sa régénération est décrite dans l'avancement.
 
 [Automatisation des contrats et contrôles de livraison](docs/contract-lifecycle.md)
 

@@ -5,12 +5,14 @@
 le travail restant ci-dessous concerne le produit et sa mise en service.
 L'état du cluster, les migrations appliquées et le trafic réel restent à contrôler.
 
-Le [catalogue métier Excel du 23 décembre 2026](catalogue-statistiques-2026-12-23.xlsx)
-permet de parcourir les **330 indicateurs initialement prévus**, leurs définitions et
-leurs familles. Ses colonnes d'état et ses 36 exemples de succès sont des relevés
-initiaux. L'état actuel figure ci-dessous : **312 statistiques exposées et 100 règles
-de succès actives**. Les contrats, requêtes et catalogues du code font référence
-pour les calculs et les règles appliquées.
+Le [classeur des statistiques et succès](catalogue-statistiques.xlsx), actualisé au
+30 décembre 2026, comprend le catalogue métier des 330 indicateurs avec l'état du
+code : **312 clés exposées, 18 réservées et 100 règles de succès actives**.
+Disponibilités, unités et libellés API viennent du catalogue embarqué ; seuils,
+classes et conditions des succès viennent des migrations SQL. Les priorités sont
+reprises de cette page et les sources portent leur empreinte de contrôle.
+Les définitions métier sont conservées comme référence ; les lectures SQL font
+autorité pour les calculs. La couverture de production n'est pas déduite du classeur.
 
 ## Ce que l'équipe reprend
 
@@ -75,3 +77,18 @@ pas une recette intégrée du classement avec les versions retenues.
 La recette complète reste à exécuter avec PostgreSQL, MongoDB authentifié et
 RabbitMQ ; les conditions et commandes sont dans le [démarrage](demarrage-local.md)
 et les [règles de développement](GIT_RULES.md#tests).
+
+## Actualiser le classeur
+
+Depuis la racine du dépôt, avec Python 3, sans base ni dépendance supplémentaire :
+
+```bash
+python3 scripts/docs/update-statistics-workbook.py
+python3 scripts/docs/update-statistics-workbook.py --check
+```
+
+La génération conserve les noms, définitions métier et numéros initiaux de la feuille
+`Catalogue`, puis relit les états et les règles dans le code. Mettre à jour cette
+page pour que la feuille `Priorités` reflète le travail restant. Le script peut
+recevoir `--as-of AAAA-MM-JJ` pour dater explicitement le relevé ; `--check` vérifie
+la régénération sans modifier le fichier. Les ADR et documents existants restent conservés.
