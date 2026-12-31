@@ -15,6 +15,71 @@ import contract_graph as graph
 import sync_contracts as sync
 from contract_versions import OWNER, PRODUCERS, STABLE, Registry
 
+VERSION_ATTRIBUTE = re.compile(r"(\bVersion\s*=\s*)([\"'])(.*?)\2", re.DOTALL)
+
+
+def literal_version(value):
+    """Compare literal NuGet versions without guessing properties or version ranges."""
+    exact = value.startswith("[") and value.endswith("]")
+    version = value[1:-1] if exact else value
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,3}", version):
+        raise ValueError(f"Dependency alignment needs a literal stable version: {value!r}")
+    parts = tuple(map(int, version.split(".")))
+    return parts + (0,) * (4 - len(parts)), version, exact
+
+
+def reference_version(ref):
+    if ref.get("VersionOverride") is not None or any(
+        child.tag.rsplit("}", 1)[-1] in {"Version", "VersionOverride"} for child in ref
+    ):
+        raise ValueError("Dependency alignment needs a single Version attribute")
+    return ref.get("Version", "")
+
+
+def contract_dependencies(text):
+    versions = {}
+    for ref in ElementTree.fromstring(text).iter():
+        if ref.tag.rsplit("}", 1)[-1] != "PackageReference":
+            continue
+        name, value = ref.get("Include"), reference_version(ref)
+        if not name or not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
+            raise ValueError("Contract dependencies need literal Include and Version attributes")
+        literal_version(value)
+        name = name.lower()
+        if versions.setdefault(name, value) != value:
+            raise ValueError(f"Conflicting contract dependency versions for {name}")
+    return versions
+
+
+def align_dependencies(text, required):
+    """Raise existing direct references to the contract's minimum, preserving project bytes."""
+
+    def align(match):
+        tag = match[0]
+        if tag.startswith("<!--"):
+            return tag
+        ref = ElementTree.fromstring(tag if tag.endswith("/>") else tag[:-1] + "/>")
+        name = (ref.get("Include") or ref.get("Update") or "").lower()
+        if name not in required:
+            return tag
+        current, _, pinned = literal_version(ref.get("Version", ""))
+        target, version, _ = literal_version(required[name])
+        if current >= target:
+            return tag
+        value = f"[{version}]" if pinned else version
+        return VERSION_ATTRIBUTE.sub(lambda m: m[1] + m[2] + value + m[2], tag, count=1)
+
+    updated = sync.REFERENCE.sub(align, text)
+    # Verify complete elements too: an override or an unsupported XML layout must stop promotion.
+    for ref in ElementTree.fromstring(updated).iter():
+        name = (ref.get("Include") or ref.get("Update") or "").lower()
+        if ref.tag.rsplit("}", 1)[-1] == "PackageReference" and name in required:
+            current, _, _ = literal_version(reference_version(ref))
+            target, _, exact = literal_version(required[name])
+            if current < target or (exact and current != target):
+                raise ValueError(f"Cannot automatically align {name} with {required[name]}")
+    return updated
+
 
 def checkout_sha():
     return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -98,7 +163,7 @@ class Proposal:
 
 
 def producer_promotion(service, released, development):
-    """Only copy changed contract sources, never application code or release metadata."""
+    """Promote contract sources and the minimum dependency edits needed by main's projects."""
     folder = service + ".Contracts"
     project = f"{folder}/{folder}.csproj"
 
@@ -111,13 +176,20 @@ def producer_promotion(service, released, development):
     changed = {
         path: content
         for path, content in development.items()
-        if path.endswith((".csproj", ".cs", ".proto", ".props", ".targets"))
+        if path.startswith(folder + "/")
+        and path.endswith((".csproj", ".cs", ".proto", ".props", ".targets"))
         and released.get(path) != content
     }
-    if released.keys() - development.keys():
+    if any(path.startswith(folder + "/") for path in released.keys() - development.keys()):
         raise ValueError("Contract deletions need a reviewed manual promotion")
     if not changed:
         return None
+    required = contract_dependencies(development[project])
+    for path, text in released.items():
+        if path.endswith(".csproj") and not path.startswith(folder + "/"):
+            updated = align_dependencies(text, required)
+            if updated != text:
+                changed[path] = updated
     return Proposal(
         f"automation/promote/{service.lower()}-contracts-from-{version(released)}",
         f"feat(contracts): promote {folder} to main",
@@ -162,9 +234,10 @@ def main_proposal(service, head, main):
     if ancestor != main:
         print("Waiting for dev to contain main")
         return None
-    return producer_promotion(service, load_files(main, folder), load_files(head, folder)) or (
-        pin_promotion(load_files(main), load_files(head))
-    )
+    released, development = load_files(main), load_files(head)
+    return producer_promotion(
+        service, released | load_files(main, folder), development | load_files(head, folder)
+    ) or pin_promotion(released, development)
 
 
 def compose_proposal(data):
