@@ -2,6 +2,7 @@ bin/
 obj/
 .vs/
 .vscode/
+.idea/
 
 *.user
 *.suo
@@ -12,6 +13,8 @@ coverage/
 *.trx
 *.coverage
 *.coveragexml
+coverage.xml
+coverage.cobertura.xml
 
 appsettings.Local.json
 *.Development.local.json
@@ -24,6 +27,6 @@ appsettings.Local.json
 
 logs/
 *.log
-coverage.xml
 
-/documentation/
+.DS_Store
+Thumbs.db
