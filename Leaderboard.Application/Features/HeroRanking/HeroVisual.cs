@@ -13,4 +13,7 @@ public sealed record PublicHeroAppearance(
     int? HairColor
 );
 
-public sealed record PublicHeroEquipmentItem(string Type, string Name, string Rarity);
+public sealed record PublicHeroEquipmentItem(string Type, string Name, string Rarity)
+{
+    public string VisualKey { get; init; } = string.Empty;
+}

@@ -105,7 +105,10 @@ public sealed class HeroVisualReader(
                     .Slots.Where(slot => slot.EquippedItem is not null)
                     .Select(slot => slot.EquippedItem)
                     .DistinctBy(item => item.ItemInstanceId)
-                    .Select(item => new PublicHeroEquipmentItem(item.Type, item.Name, item.Rarity)),
+                    .Select(item => new PublicHeroEquipmentItem(item.Type, item.Name, item.Rarity)
+                    {
+                        VisualKey = item.VisualKey,
+                    }),
             ];
         }
         catch (RpcException exception) when (!cancellationToken.IsCancellationRequested)
