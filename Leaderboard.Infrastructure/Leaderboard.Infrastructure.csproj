@@ -52,7 +52,7 @@
   </ItemGroup>
 
   <ItemGroup Label="LanternContracts">
-    <PackageReference Include="Player.Contracts" Version="[9.0.0]" />
+    <PackageReference Include="Player.Contracts" Version="[9.1.0]" />
     <PackageReference Include="Reward.Contracts" Version="[15.1.0]" />
     <PackageReference Include="Dungeon.Contracts" Version="[14.0.0]" />
   </ItemGroup>
