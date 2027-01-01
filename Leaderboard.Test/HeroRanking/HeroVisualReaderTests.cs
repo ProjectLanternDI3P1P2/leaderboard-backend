@@ -31,6 +31,7 @@ public sealed class HeroVisualReaderTests
             Type = "TWO_HANDED_SWORD",
             Name = "Moonblade",
             Rarity = "RARE",
+            VisualKey = "twinblade",
         };
         var rewards = new Mock<RewardInventoryService.RewardInventoryServiceClient>();
         rewards
@@ -65,7 +66,10 @@ public sealed class HeroVisualReaderTests
         var visual = Assert.Single(result).Value;
         Assert.Equal(new PublicHeroAppearance("male", 8, "dap1", 4), visual.Appearance);
         Assert.Equal(
-            new PublicHeroEquipmentItem(item.Type, item.Name, item.Rarity),
+            new PublicHeroEquipmentItem(item.Type, item.Name, item.Rarity)
+            {
+                VisualKey = item.VisualKey,
+            },
             Assert.Single(visual.Equipment!)
         );
         player.Verify(
